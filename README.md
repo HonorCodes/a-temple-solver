@@ -1,78 +1,119 @@
-# Temple Solver
+<p align="center">
+  <img src="logo.svg" width="72" alt="">
+</p>
 
-Build a long route through Atziri's Temple in Path of Exile 2. Match your temple to the board, then enter your cards and medallions. The solver numbers the moves, suggests which cards to skip and estimates how your room bonuses will change.
+<h1 align="center">Temple Solver</h1>
 
-**[Open Temple Solver](https://honorcodes.github.io/a-temple-solver/)**
+<p align="center">
+  Plan your next Vaal Temple run in Path of Exile 2.<br>
+  See where to place each card, which medallions to use and how your bonuses change.
+</p>
+
+<p align="center">
+  <strong><a href="https://honorcodes.github.io/a-temple-solver/">Open Temple Solver</a></strong>
+  &nbsp; · &nbsp; <a href="#try-a-turn">Try a turn</a>
+  &nbsp; · &nbsp; <a href="#farm-the-temple">Farming</a>
+  &nbsp; · &nbsp; <a href="#run-locally">Run locally</a>
+</p>
+
+[![A solved turn with four numbered placements, a B7 upgrade, C8 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
 
 ## Try a turn
 
-1. Select **Try example** to load a temple, six cards, and two medallions.
+In the example above, you draw six cards and play four. The Spymaster at **C7** converts the Garrison you place at **C8** into Legion Barracks.
+
+1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/) and select **Try example**.
 2. Select **Lock layout**, then **Solve turn**.
-3. Compare **Current** with **This turn**. Each number on the board matches a move in the list.
-4. Open **Future route** to see which rooms could extend the chain over later turns.
-5. Return to **This turn**. Select **Confirm turn** to save only the moves for this hand.
+3. Switch between **Current** and **This turn** to compare bonuses below the board.
+4. Open **Turn details** to see the two unused Paths and the room changes.
 
-Loading the example replaces your saved temple. To get it back, use **Undo** before you reload or close the tab.
+Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25.9%**. Select **Modifiers** for the full list.
 
-## Match your temple
+> [!IMPORTANT]
+> The example replaces your saved temple. To restore it, undo the changes before you close or reload the tab.
 
-Start at the entrance in E9. Tap a tile to choose its room and tier. For repeated placements, select a room brush and tap each destination. Match the exits on each Path to the card in the game.
+## Plan your own turn
 
-Lock the layout when it matches the game. Locking prevents accidental edits. To protect a room in the game, use a Juatalotli medallion.
+1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. Use a brush for repeated rooms.
+2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room for one destabilisation.
+3. **Enter your hand.** Add each card, including duplicates. Select **Add Medallion...** only for drops you have. For Uromoti, choose the room it grants.
+4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
+5. **Apply the highlighted actions.** If you use Puhuarte, select **Record reroll** and enter the replacement cards.
+6. **Confirm turn** once the board matches the game. Only this turn’s moves carry over.
 
-Add each offered card, including duplicates. Medallion drops are random. Select **Add Medallion...** for each one you have. For Uromoti, choose the room on the medallion.
+If you skip the entire hand, hold **Ctrl** and click **Run Temple** or accept the controller prompt. Unused cards expire.
 
-## Choose a strategy
+### Choose a strategy
 
-**Efficient** is the default. If the solver would skip your entire hand, it checks for one more move. It can add a room bonus, reconnect isolated tiles or open space with a Path. It avoids closing a loop or spending a room medallion for that extra move.
+| Mode                    | When the solver would skip the whole hand                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Efficient** · default | Looks for one move that adds a bonus, reconnects rooms or opens space. This extra move avoids loops and uses only a card from your hand. |
+| **Optimal**             | Passes if none of the plans it checked improves the route score.                                                                         |
 
-**Optimal** skips the hand if none of the plans it checks beat the current route score. You can switch modes while reviewing a turn. Both use the same cards and medallions.
+Switch modes during review to compare the same hand. Both favor long connected routes, rare monsters, pack count, effectiveness and item rarity.
 
-Place the numbered cards in order, then apply any highlighted upgrades or protections. If you see **Use Uromoti first**, use it before placing that card. **Turn details** lists unused cards, saved medallions and room changes.
+<p align="center">
+  <img src="docs/images/current.jpg" width="47%" alt="Current layout on a phone with 18 occupied tiles">
+  &nbsp;
+  <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone with a possible chain across 74 tiles">
+</p>
 
-Check the moves in game before you confirm. If you skip every card, hold Ctrl and click **Run Temple** or accept the prompt on controller. Unused cards expire.
+**Current** shows your saved board. **Future route** shows one possible extension if your rooms survive and the right cards appear.
 
-## Update after a run
+## Farm the temple
 
-The grid stays 9 × 9. After you close the temple, select **Update after run** and match the board to the Temple Console.
+Each run costs **six Energised Crystals**. You can keep running the rooms that survive. When the temple closes, destabilisation can remove a room or turn it into a Path.
 
-- Use **Erase** for lost rooms and Paths. Check reward rooms and Royal Access after a boss fight.
-- Tap a room to set its tier, replace it or select **Turn into a Path** and match the exits.
-- If the Architect moved, select **Move Architect** and tap the new tile. Erase any lost room there first.
+- **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
+- **Leave room for repairs.** Keep expendable branches and save room medallions for breaks in the chain. A long chain alone cannot protect the rooms inside it.
+- **Choose when to fight bosses.** Defeating the Architect or Atziri increases destabilisation. Accessible restricted rooms also disappear when the temple closes.
+- **Match the board after each run.** Select **Update after run**. Erase lost tiles, change tiers and use **Turn into a Path** where needed. If the Architect moved, select **Move Architect** and tap the new empty tile.
 
-Lock the updated layout and enter the next hand. Select **Add Medallion...** to record drops. Remove any medallions you spent outside the plan.
+Lock the updated layout, remove any medallions you spent outside the plan and enter the next hand.
 
-## Estimate maps to finish
+### What does “84 maps left” mean?
 
-The panel below the board shows up to six bonuses. Select **Modifiers** for the full list. Switch between **Current** and **This turn** to compare the totals before and after your placements.
+Tap the estimate below the board to change your goal and pace. The default goal is **50 connected rooms that give bonuses**. Paths, the Architect and utility rooms do not count.
 
-Tap the map estimate below the bonuses to set a goal and adjust your pace. The defaults are 50 connected rooms that give bonuses, three crystals per map and one room gained per run after losses. Paths, the Architect and utility rooms take up space without counting toward the goal.
+The example starts with eight qualifying rooms, so you need 42 more. At one room gained per run after losses, that takes 42 runs. Starting with zero crystals, those runs cost 252 crystals.
 
-If you need 12 more rooms and keep two per run, allow six runs. At six crystals per run and three crystals per map, that takes about 12 maps. The estimate starts with zero crystals and assumes no new medallions. Update your pace if your temple starts losing more rooms. If the goal no longer fits, replace utility tiles or lower the goal.
+| Average crystals per map | Maps to gain 42 rooms at that pace | Maps for 10 more runs |
+| -----------------------: | ---------------------------------: | --------------------: |
+|                        3 |                                 84 |                    20 |
+|                        5 |                                 51 |                    12 |
+|                        6 |                                 42 |                    10 |
 
-## How the solver chooses moves
+Measure your pace over several runs. If you keep two new rooms over four runs, enter **0.5** for **Net rooms per run**. If you lose as many rooms as you add, the estimate no longer applies.
 
-The solver compares placement orders and keeps a shortlist of promising boards after each move. It can leave cards unused. It favors long connected routes, rare monsters, monster packs, effectiveness, and item rarity. It discounts repeated room bonuses after the third copy.
+The room goal is a planning target. You can earn currency before you reach it. To compare strategies, include time spent collecting crystals, building and repairing the temple.
 
-Both modes weigh the maps and runs left to your goal against the bonuses each move adds. A room that reconnects part of the temple can save several runs. The solver favors saving room medallions when spending several would add little value. It suggests a reroll when at least three unrestricted cards remain or when it would skip the whole hand and at least one card can be rerolled.
+<details>
+<summary><strong>How the solver compares moves</strong></summary>
 
-The preview estimates room conversions, upgrades, and modifier changes. It can suggest a room to protect or upgrade, use a named room card, or recommend a reroll. Record the result of a reroll before you continue. You manage crystal capacity, Waystone modifiers, and restricted rewards in the game.
+The solver tests placement orders and keeps a shortlist of promising boards after each move. It discounts repeated bonuses after the third copy. It weighs the estimated maps and runs left against the bonuses each move adds.
 
-A long chain can still lose rooms in the middle. The solver cannot predict destabilisation, Spymaster assassinations, random rewards, or currency drops. The future route assumes that the board survives. You may find a better route, and the game can reject a placement.
+If you have Puhuarte, the solver suggests a reroll when at least three unrestricted cards remain. It can also suggest one when it would skip the hand and at least one card qualifies.
 
-## Where your temple is saved
+You handle crystal capacity, Waystone modifiers and restricted rewards in the game. The solver assumes no future medallion drops. It cannot predict room losses, Spymaster assassinations, future hands or currency drops. Check placements in the game before you confirm.
 
-The solver saves your current temple in this browser on this device. You can close the tab and pick up where you left off. Clearing site data removes the save. Undo history lasts until you reload or close the tab.
+</details>
+
+<details>
+<summary><strong>Where your temple is saved</strong></summary>
+
+Your temple and settings stay in this browser on this device. Clearing site data removes the save. Undo history lasts until you close or reload the tab.
+
+</details>
 
 ## Run locally
 
-Serve the files from the repository directory. There is no build step.
+Serve the repository directory with Python 3. There is no build step.
 
 ```sh
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open [localhost:8000](http://localhost:8000/). Run the solver tests with a recent version of Node.js.
+Open [localhost:8000](http://localhost:8000/). Run the tests with a recent version of Node.js.
 
 ```sh
 node --test engine.test.mjs
