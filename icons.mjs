@@ -18,8 +18,6 @@ const drawings = {
   down: 'm6 9 6 6 6-6',
   spark: 'm12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z',
   example: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
-  save: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
-  upload: 'M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5',
   info: 'M12 11v6m0-10v.4M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
 }

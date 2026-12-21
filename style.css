@@ -28,13 +28,9 @@ body {
     linear-gradient(180deg, #0b090953 0, #100f1020 130px, var(--bg) max(480px, 40vw)),
     url(temple.webp) center top / max(100%, 1450px) auto no-repeat;
 }
-button,
-input,
-textarea {
+button {
   font: inherit;
   color: inherit;
-}
-button {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -58,10 +54,7 @@ button:disabled {
   opacity: 0.38;
   cursor: default;
 }
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible {
+button:focus-visible {
   outline: 3px solid #ffda85;
   outline-offset: 2px;
   z-index: 7;
@@ -137,9 +130,6 @@ small {
 }
 strong {
   font-weight: 600;
-}
-a {
-  color: var(--gold);
 }
 .icon {
   display: inline-block;
@@ -684,10 +674,9 @@ dialog {
   margin: 9px 0 15px;
   font-size: 14px;
 }
-.actions {
-  justify-content: start;
+.example {
+  display: flex;
   margin: -4px -7px 13px;
-  gap: 8px;
 }
 .bar {
   border-top: 1px solid var(--line);
@@ -795,6 +784,9 @@ footer {
   border-radius: 50%;
   background: #8eb597;
   margin: 0 7px 2px 0;
+}
+#save.unsaved:before {
+  background: #e6a45b;
 }
 .chips {
   display: flex;
@@ -939,16 +931,6 @@ dialog .row:first-child {
 }
 .addmed {
   padding: 12px 0;
-}
-input,
-textarea {
-  display: block;
-  margin: 14px 0;
-  width: 100%;
-  padding: 10px;
-  background: #171616;
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 #notice:not(:empty) {
   position: fixed;
@@ -1247,7 +1229,7 @@ textarea {
   .controls {
     scroll-margin-top: 8px;
   }
-  .actions {
+  .example {
     margin-bottom: 6px;
   }
   .content > h2 {
@@ -1258,7 +1240,7 @@ textarea {
   }
   .mapfoot .small,
   .bar .small,
-  .actions .small,
+  .example,
   .tools button,
   .addmed,
   .medrow button {

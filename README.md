@@ -1,6 +1,6 @@
 # Temple Solver
 
-Plan Atziri’s Temple in Path of Exile 2, one hand at a time. Enter the rooms you have and the cards you drew. The solver marks each placement on the board, suggests which cards to skip, and shows how the room bonuses could change.
+Build a long route through Atziri's Temple in Path of Exile 2. Match your temple to the board, then enter your cards and medallions. The solver numbers the moves, suggests which cards to skip and estimates how your room bonuses will change.
 
 **[Open Temple Solver](https://honorcodes.github.io/a-temple-solver/)**
 
@@ -12,13 +12,13 @@ Plan Atziri’s Temple in Path of Exile 2, one hand at a time. Enter the rooms y
 4. Open **Future route** to see which rooms could extend the chain over later turns.
 5. Return to **This turn**. Select **Confirm turn** to save only the moves for this hand.
 
-The example replaces your current board. Export your save first if you want to keep it.
+Loading the example replaces your saved temple. To get it back, use **Undo** before you reload or close the tab.
 
 ## Match your temple
 
 Start at the entrance in E9. Tap a tile to choose its room and tier. For repeated placements, select a room brush and tap each destination. Match the exits on each Path to the card in the game.
 
-Lock the layout when it matches the game. The lock prevents accidental edits in the planner. Only a medallion can protect a room in the game.
+Lock the layout when it matches the game. Locking prevents accidental edits. To protect a room in the game, use a Juatalotli medallion.
 
 Add each offered card, including duplicates. Under **Medallions**, select **Manage** to record drops. For Uromoti, choose the room on the medallion.
 
@@ -32,15 +32,13 @@ The preview estimates room conversions, upgrades, and modifier changes. It can s
 
 A long chain can still lose rooms in the middle. The solver cannot predict destabilisation, Spymaster assassinations, random rewards, or currency drops. The future route assumes that the board survives. You may find a better route, and the game can reject a placement.
 
-## Saves and imports
+## Where your temple is saved
 
-Your browser stores the current temple on this device. There is no account or cloud sync. Use **Menu → Export save** to move a temple between devices or keep a backup. Clearing site data removes the local save.
-
-**Import** accepts a saved JSON file or a layout link from [Tetriszocker’s planner](https://tetriszocker.github.io/atziri-temple-editor/). Check Path exits and reward rooms after importing older layouts.
+The solver saves your current temple in this browser on this device. You can close the tab and pick up where you left off. Clearing site data removes the save. Undo history lasts until you reload or close the tab.
 
 ## Run locally
 
-The app uses static files and has no build step. From the repository directory, run the following command.
+Serve the files from the repository directory. There is no build step.
 
 ```sh
 python3 -m http.server 8000 --bind 127.0.0.1
@@ -51,11 +49,3 @@ Open [localhost:8000](http://localhost:8000/). Run the solver tests with a recen
 ```sh
 node --test engine.test.mjs
 ```
-
-## References
-
-- [PoE2DB room data](https://poe2db.tw/us/Atziris_Temple) supplies the base room bonuses.
-- [The community wiki](https://www.poe2wiki.net/wiki/Atziri%27s_Temple) describes placement rules, medallions, and diminishing returns.
-- [Grinding Gear Games’ 0.5.0 patch notes](https://www.pathofexile.com/forum/view-thread/3932540) explain how destabilisation changed.
-
-Temple Solver is an unofficial fan project. Grinding Gear Games does not endorse it.

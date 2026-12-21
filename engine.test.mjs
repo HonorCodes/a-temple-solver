@@ -16,7 +16,7 @@ import {
   solve,
   future,
 } from './engine.mjs'
-import { demo, initial, readLayout, restore, medallions } from './state.mjs'
+import { demo, initial, restore, medallions } from './state.mjs'
 
 test('the board never wraps across a row boundary', () => {
   assert.equal(coord(76), 'E9')
@@ -106,7 +106,7 @@ test('future route is connected and does not change the committed board', () => 
   assert.equal(reachable(f.board).size, f.steps.length + 1)
   assert.deepEqual(b, start())
 })
-test('save import rejects invalid room IDs, tiers and inventory', () => {
+test('local save rejects invalid room IDs, tiers and inventory', () => {
   const s = initial()
   const load = () => restore(JSON.stringify(s))
   assert.equal(load().board[76].id, 'path')
@@ -118,15 +118,19 @@ test('save import rejects invalid room IDs, tiers and inventory', () => {
   s.inventory = ['add:<script>']
   assert.throws(load)
 })
-test('planner imports decode barracks, tiers and the reward placeholder', () => {
-  const b = readLayout('#L=' + btoa('G7G4S3J1' + '_1'.repeat(77)))
-  assert.equal(b[0].id, 'legion')
-  assert.equal(b[0].t, 3)
-  assert.equal(b[1].id, 'transcendent')
-  assert.equal(b[1].t, 2)
-  assert.equal(b[2].t, 3)
-  assert.equal(b[3].id, 'reward')
-  assert.throws(() => readLayout('#L=bad'))
+test('reopening a turn keeps Path exits, room tiers and unspent medallions', () => {
+  const board = Array(81).fill(null)
+  board[76] = { id: 'path', mask: 5, t: 1 }
+  board[67] = { id: 'legion', mask: 15, t: 3, locked: true }
+  const hand = [{ id: 'path', mask: 12, t: 1 }]
+  const inventory = ['upgrade', 'add:armoury']
+  const turn = restore(JSON.stringify({ board, hand, inventory, turn: 4, phase: 'plan' }))
+  assert.equal(turn.turn, 4)
+  assert.equal(turn.phase, 'plan')
+  assert.equal(turn.board[76].mask, 5)
+  assert.deepEqual(turn.board[67], board[67])
+  assert.equal(turn.hand[0].mask, 12)
+  assert.deepEqual(turn.inventory, inventory)
 })
 
 test('a chain can pass through an Architect or Royal Access Chamber', () => {

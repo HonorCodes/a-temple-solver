@@ -1,6 +1,6 @@
 import { rooms } from './rooms.mjs'
 import { icon, glyph, medal } from './icons.mjs'
-import { initial, restore, readLayout, minimum, offered, medallions, demo } from './state.mjs'
+import { initial, restore, minimum, offered, medallions, demo } from './state.mjs'
 import {
   coord,
   tile,
@@ -267,7 +267,7 @@ const ids = [
 function setup() {
   return `<h2>Match your temple</h2>
   <p>Tap a tile to choose its room and tier. To place several of the same room, pick a brush first.</p>
-  <div class="row actions">${button('demo', icon('example') + ' Try example', 'small')}${button('import', icon('upload') + ' Import', 'small')}</div>
+  ${button('demo', icon('example') + ' Try example', 'small example')}
   <div class="bar"><strong class="desktop">${brush ? (brush.id === 'erase' ? 'Eraser' : rooms[brush.id].name) : 'Room brushes'}</strong>
     ${button('palette', brush && brush.id !== 'erase' ? glyph(brush.id, brush.mask) + rooms[brush.id].name : icon('plus') + ' Pick brush', 'mobile small')}
     ${brush && brush.id !== 'erase' ? tierRow(brush, 'tier') : ''}
@@ -401,7 +401,9 @@ function render() {
     $('.controls'),
     `${steps()}<div class="content">${{ setup, plan: planning, review }[state.phase]()}</div>`,
   )
-  $('#save').textContent = storageError ? 'Local save unavailable. Export a copy.' : 'Saved on this device'
+  const status = $('#save')
+  status.classList.toggle('unsaved', storageError)
+  status.textContent = storageError ? 'Could not save. Keep this tab open.' : 'Saved on this device'
   if (scroll && $('.controls .picker')) $('.controls .picker').scrollTop = scroll
   if (focus?.dataset.act && !focus.isConnected)
     document.querySelector(`[data-act="${focus.dataset.act}"]`)?.focus({ preventScroll: true })
@@ -492,21 +494,13 @@ function showStats() {
 function showGuide() {
   dialog(
     'Quick guide',
-    `<h3>1. Match your temple</h3><p>Start at E9, just up and right from the entrance. Use Zoom in to enlarge the board, then scroll to move around. Place the rooms you see in game, including the Architect. Choose the tier before placing or tap a room to change it. The board saves here as you go.</p>
-  <h3>2. Lock and add cards</h3><p>Locking prevents edits in the planner. It does not protect rooms in game. Add each offered card and any medallions you have. Match Path exits exactly.</p>
-  <h3>3. Follow the numbers</h3><p>Place the numbered cards in order. Compare the current board, this turn and a possible future route. Skip unwanted cards. They expire when you run the temple.</p>
-  <h3>4. Update after a run</h3><p>Confirm your moves, then use Edit to match any rooms lost, converted or promoted in game. An interior room can become a Path, even in a long chain.</p>
-  <h3>How plans are ranked</h3><p>The solver compares a limited set of move orders. It favors rare monsters, pack count, effectiveness, item rarity and long routes. It estimates adjacency bonuses and discounts repeated rooms. It cannot predict drops, assassinations or random damage to the temple.</p>
-  <p>Check unusual connections and upgrades in game. The game takes priority. See <a href="https://poe2db.tw/us/Atziris_Temple" target="_blank" rel="noreferrer">PoE2DB</a> and the <a href="https://www.poe2wiki.net/wiki/Atziri%27s_Temple" target="_blank" rel="noreferrer">community wiki</a>.</p>
-  <p>Room and medallion artwork © Grinding Gear Games, via PoE2DB.</p>${button('close', 'Got it', 'primary')}`,
+    `<h3>1. Match your temple</h3><p>Start at E9, just up and right from the entrance. Tap a tile to set its room and tier. Include the Architect. Tap a Path to match its exits. Zoom in for a closer look.</p>
+  <h3>2. Enter your cards</h3><p>Lock the layout to prevent accidental edits. Add each card you drew, including duplicates. Open Manage under Medallions to add your drops.</p>
+  <h3>3. Solve the turn</h3><p>Follow the numbers on the board. You can leave cards unused. They expire when you run the temple. Check the moves in game before you confirm. Future route shows what you could build over later turns.</p>
+  <h3>4. Update after a run</h3><p>Select Edit to record lost rooms, conversions and tier changes. Even a room in the middle of a long chain can become a Path.</p>
+  <h3>How the solver ranks moves</h3><p>The solver compares a limited set of move orders. It favors long routes, rare monsters, pack count, effectiveness and item rarity. It estimates bonuses from nearby rooms and discounts repeated rooms. It cannot predict drops, assassinations or destabilisation.</p>
+  ${button('close', 'Got it', 'primary')}`,
   )
-}
-function download() {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }))
-  a.download = 'temple-turn-' + state.turn + '.json'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 function commitTurn(reroll) {
   const inventory = state.inventory.filter((_, i) => !plan.spend.some((s) => s.n === i))
@@ -533,18 +527,8 @@ function act(action) {
     case 'menu':
       return dialog(
         'Temple menu',
-        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('demo', icon('example') + ' Try example')}${button('export', icon('save') + ' Export save')}${button('import', icon('upload') + ' Import layout')}${button('reset', icon('reset') + ' New temple')}</div>`,
+        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('demo', icon('example') + ' Try example')}${button('reset', icon('reset') + ' New temple')}</div>`,
       )
-    case 'export':
-      download()
-      return modal.close()
-    case 'import':
-      return dialog(
-        'Import layout',
-        `<p>Choose a Temple Solver save or paste a Tetriszocker layout link. Check Path exits and reward rooms after import. You can undo this change.</p><input type="file" accept=".json" id="file" aria-label="Temple save"><textarea id="url" aria-label="Layout link" placeholder="Paste layout link" maxlength="4096"></textarea>${button('read', 'Import layout', 'primary')}`,
-      )
-    case 'read':
-      return importBoard()
     case 'close':
       return modal.close()
     case 'guide':
@@ -677,20 +661,6 @@ function act(action) {
     case 'confirm':
     case 'reroll':
       return commitTurn(a === 'reroll')
-  }
-}
-async function importBoard() {
-  try {
-    const file = $('#file').files[0]
-    if (file?.size > 50000) throw Error()
-    const s = file ? restore(await file.text()) : { ...initial(), board: readLayout($('#url').value) }
-    if (s.board[76]?.id !== 'path' || !(s.board[76].mask & 4)) throw Error()
-    modal.close()
-    brush = null
-    enlarged = false
-    change(s)
-  } catch {
-    $('#error').textContent = 'Could not read this layout. Check the save or paste the full link.'
   }
 }
 document.addEventListener('click', (e) => {

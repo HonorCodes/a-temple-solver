@@ -57,35 +57,6 @@ export function restore(raw) {
     phase,
   }
 }
-export function readLayout(raw) {
-  const encoded = raw.trim().split('#L=').pop()
-  if (!/^[a-zA-Z0-9+/]{216}$/.test(encoded)) throw Error()
-  const str = atob(encoded)
-  const ids = {
-    P: 'path',
-    G: 'garrison',
-    C: 'commander',
-    A: 'armoury',
-    B: 'smithy',
-    D: 'generator',
-    S: 'spymaster',
-    Y: 'synth',
-    F: 'surgeon',
-    W: 'golem',
-    L: 'alchemy',
-    T: 'thaumaturge',
-    R: 'corruption',
-    Z: 'sacrifice',
-    J: 'reward',
-  }
-  return Array.from({ length: 81 }, (_, i) => {
-    const code = str[2 * i],
-      t = Number(str[2 * i + 1])
-    if (code === '_') return null
-    if (code === 'G' && t >= 4 && t <= 7) return tile(t > 5 ? 'legion' : 'transcendent', (t % 2) + 2)
-    return cleanTile(tile(ids[code], t))
-  })
-}
 export function demo() {
   const s = initial()
   for (const [id, positions] of Object.entries({
