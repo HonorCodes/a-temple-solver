@@ -376,11 +376,8 @@ dialog {
   background: #651f21;
   border-color: #c75551;
 }
-.tools span {
-  height: 18px;
-  width: 1px;
-  background: #4b4136;
-  margin: 0 6px;
+.tools button:nth-child(3) {
+  margin-left: 8px;
 }
 .small {
   font-size: 14px;
@@ -950,13 +947,6 @@ footer {
   padding: 7px 2px;
   font-size: 14px;
   min-height: 36px;
-}
-.after-run {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
 }
 .atlas-tip {
   width: 100%;
@@ -1577,19 +1567,36 @@ summary {
   background: #94efd6;
   color: #09261e;
 }
-.slotPrompt {
-  padding: 10px 13px;
-  background: #27221c;
-  border: 1px solid #5c4b33;
-  border-radius: 9px;
-  margin: 10px 0;
+.rewardCard {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 5px;
 }
-.slotPrompt p {
-  margin: 0 0 6px;
+.rewardCard > button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  text-align: left;
   font-size: 14px;
+  padding: 6px 10px;
+  border-color: #53463a;
 }
-.slotPrompt .chips {
-  margin-bottom: 0;
+.rewardCard > button.active {
+  border-color: var(--gold);
+}
+.rewardCard .glyph {
+  width: 30px;
+  height: 30px;
+}
+.rewardCard small {
+  display: block;
+  font-size: 13px;
+  color: #c8ebdb;
+  margin-top: 1px;
+}
+.addReward summary {
+  padding: 11px 4px;
+  font-size: 14px;
 }
 .content .switch {
   margin: 0 0 10px;
@@ -1721,6 +1728,58 @@ summary {
   background: #482b26;
   border: 1px dashed #f4ad8a;
 }
+.cell.lost .icon {
+  position: absolute;
+  transform: var(--upright);
+  color: #ffb5a4;
+  width: 65%;
+  height: 65%;
+}
+.cell.amended {
+  --gold-edge: #8be5cb;
+  background: #14302c;
+}
+.runTools {
+  margin: 0 0 4px;
+}
+.runTools .glyph {
+  width: 20px;
+  height: 20px;
+}
+.runTools .passage {
+  width: 15px;
+  height: 15px;
+}
+.runBoss {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.runBoss .glyph {
+  width: 50px;
+  height: 50px;
+}
+.runBoss span,
+.areaOptions summary {
+  color: var(--gold);
+  font-size: 14px;
+}
+.runBoss + .small {
+  margin-top: 12px;
+}
+.guided .primary .glyph {
+  width: 28px;
+  height: 28px;
+}
+.guided .chips:empty {
+  display: none;
+}
+.guided .summary:empty {
+  display: none;
+}
+.guided .order {
+  margin-top: 14px;
+}
 .estimateNote,
 .spyNotice {
   font-size: 14px;
@@ -1773,6 +1832,44 @@ summary {
 }
 .lossRow[aria-pressed='false'] strong {
   color: #8de7d0;
+}
+.lossRow.correction {
+  grid-template-columns: auto 1fr auto auto;
+}
+.correction .icon {
+  width: 15px;
+  color: var(--gold);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  .guided .board-column {
+    display: contents;
+  }
+  .guided .summary {
+    order: 1;
+    width: 100%;
+    margin: 0;
+  }
+}
+@media (max-width: 420px) {
+  .runTools button {
+    gap: 4px;
+  }
+  .runTools:has(button:nth-child(4)) button {
+    flex-direction: column;
+    padding: 4px;
+  }
+  .guided .tools button:nth-child(3) {
+    margin-left: 0;
+    gap: 2px;
+  }
 }
 .partial button[aria-pressed='true'],
 [data-act='markUpgrade'][aria-pressed='true'] {

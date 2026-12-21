@@ -40,7 +40,8 @@ Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25
 3. **Enter your hand.** Add each card, including duplicates. Select **Add Medallion...** only for drops you have. For Uromoti, choose the room it grants.
 4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
 5. **Apply the highlighted actions.** If you use Puhuarte, select **Record reroll** and enter the replacement cards. Select **Solve turn** again and follow the new steps.
-6. **Confirm turn** once the board matches the game. Only this turn’s moves carry over.
+6. **Confirm turn** once the board matches the game. If a boss is within reach, record the fight or skip it.
+7. **Check the board after the run.** Tap lost rooms or restore any that survived. Select **Confirm changes** or **No changes** to enter your next hand.
 
 If you skip the entire hand, hold **Ctrl** and click **Run Temple** or accept the controller prompt. Unused cards expire.
 
@@ -70,7 +71,7 @@ Turn on **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s In
 
 1. In a level 75+ temple, mark the Architect where he appears in game. Add Royal Access only if it’s already on your board. Lock the layout and enter your cards.
 2. Select **Solve rush**. Follow the numbered placements. **Boss route** highlights the route in teal. Dashed tiles show gaps you still need to fill.
-3. Defeat the Architect to open his console. Select **Architect defeated** and mark only the tiles highlighted for Royal Access. Place the chamber, close the temple and update the layout. If you already have Royal Access, skip this step.
+3. Select **Architect defeated** after the fight. Tap the tiles highlighted for Royal Access and select **Find best tile**. If you already have Royal Access, skip this step.
 4. **Keep Royal Access disconnected until you can also reach E1.** You can reach E1 first or finish both routes in one turn. If you run with only Royal Access connected, you lose the chamber on exit.
 5. When both connect to the entrance, complete the Royal Access ritual. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
@@ -93,11 +94,11 @@ Use three **Temple Tablets** when you have the slots. Look for a **5–10% chanc
 
 ### Place the Architect’s rewards
 
-Match the Architect’s Chamber during setup. After defeating the Architect, tap **Architect defeated** in Plan or open the chamber on the map. Use **Before Doryani** for the early console without a boss fight.
+Match the Architect’s Chamber during setup. When you connect it, the solver asks about the fight. Select **Architect defeated** to enter the rewards. If you’re already at the console, you can also open it from the map in **Plan**.
 
-1. Choose the temple’s level range. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
+1. Check the level range. Use **Before Doryani** for the early console without a fight. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
 2. Select each card the console offers. Mark only the tiles the game highlights for that card. If every card shares the same options, select **Use these tiles for all cards**.
-3. Select **Solve rewards**. Check the numbered tiles and confirm. This keeps your ordinary hand and turn count.
+3. Select **Solve rewards**. Check the numbered tiles and confirm. When the temple closes, tap the Architect’s new tile. The solver keeps your new rewards for the next run.
 
 Estazunti adds a placement slot. Mark it when it appears. Hayoxi rerolls one reward. Replace that card with the new one. Puhuarte only rerolls ordinary cards.
 
@@ -113,9 +114,9 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
 - **Leave room for repairs.** Keep expendable branches and save room medallions for breaks in the chain. A long chain alone cannot protect the rooms inside it.
 - **Choose when to fight bosses.** Defeating the Architect or Atziri increases destabilisation. Check which restricted rooms survived before updating your board.
-- **Match the board after each run.** Select **Update after run**. Erase lost tiles, change tiers and use **Turn into a Path** where needed. If the Architect moved, select **Move Architect** and tap the new empty tile.
+- **Match the board after each run.** A red × marks a likely loss. Tap it to restore the room. Tap any other lost room to remove it. Select **Path** to match new exits or **Edit** to change a tier.
 
-Lock the updated layout. If nothing changed, select **No changes** instead. Remove any medallions you spent outside the plan.
+Confirm the changes to start your next hand. The layout stays locked between runs. Remove any medallions you spent outside the plan.
 
 ### Estimate time and maps
 

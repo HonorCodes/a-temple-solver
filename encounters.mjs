@@ -88,7 +88,7 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
     next[i] = card
     return { board: next, moves: [{ index, i, card }] }
   }
-  const projected = afterRun(board, { ...rules, architectDefeated: true }).board
+  const projected = afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board
   const active = reachable(projected)
   const priority = ['access', 'reward', 'gems', 'extraction']
   if (atlasReady) priority.push(priority.shift())

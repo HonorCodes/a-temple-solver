@@ -1,6 +1,18 @@
-import { restoreEncounter } from './encounters.mjs'
+import { architect, newEncounter, pool, restoreEncounter } from './encounters.mjs'
 import { rooms, offered, restricted } from './rooms.mjs'
-import { start, tile, paths, defaultFarm, validFarm, forecast, roomCount } from './engine.mjs'
+import {
+  afterRun,
+  atlasRules,
+  atziriDoor,
+  reachable,
+  start,
+  tile,
+  paths,
+  defaultFarm,
+  validFarm,
+  forecast,
+  roomCount,
+} from './engine.mjs'
 export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
 export const medallions = {
   lock: ['Juatalotli', 'Protect one room for the next destabilisation.'],
@@ -23,6 +35,7 @@ export const initial = () => ({
   rush: false,
   consoleUsed: false,
   encounter: null,
+  run: null,
   pending: null,
   turnStart: null,
   farm: defaultFarm,
@@ -60,6 +73,7 @@ export function restore(raw) {
     farm,
     encounter,
     consoleUsed,
+    run,
   } = JSON.parse(raw)
   if (
     board.length !== 81 ||
@@ -88,7 +102,7 @@ export function restore(raw) {
     throw Error()
   const layout = board.map((c) => (c === null ? null : cleanTile(c)))
   const migrated = cards.length !== hand.length || items.length !== inventory.length
-  return {
+  const state = {
     board: layout,
     hand: cards.map(cleanTile),
     inventory: items,
@@ -109,7 +123,10 @@ export function restore(raw) {
         ? { before: pending.before, sent: pending.sent, ...(pending.rush === true ? { rush: true } : {}) }
         : null,
     turnStart: roomCount(turnStart) ? turnStart : null,
+    run: null,
   }
+  if (phase === 'plan' && (run || (state.pending && !cards.length))) state.run = restoreRun(state, run)
+  return state
 }
 export function demo() {
   const s = initial()
@@ -171,16 +188,110 @@ export function finishRun({ pending, farm, board }) {
   const sample = { ...pending, kept: forecast(board).count }
   return { pending: null, farm: { ...farm, history: [...farm.history, sample].slice(-6) } }
 }
+
+export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
+  const active = reachable(board)
+  const access = board.findIndex((c) => c?.id === 'access')
+  let step = 'update'
+  if (active.has(access) && active.has(atziriDoor)) step = 'atziri'
+  else if (!consoleUsed && (!rush || access < 0) && active.has(architect(board))) step = 'architect'
+  return { step, rewards: [], edits: {}, atziri: false, architectDefeated: false, sacrificed: false }
+}
+
+function restoreRun(state, saved) {
+  const { board, consoleUsed } = state
+  const run = beginRun(board, state)
+  if (consoleUsed || saved?.step === 'update') run.step = 'update'
+  run.architectDefeated = consoleUsed && (!saved || saved.architectDefeated === true)
+  run.atziri = saved?.atziri === true
+  run.sacrificed = saved?.sacrificed === true
+  board.forEach((c, i) => {
+    if (
+      consoleUsed &&
+      restricted.includes(c?.id) &&
+      (!saved || (Array.isArray(saved.rewards) && saved.rewards.includes(i)))
+    )
+      run.rewards.push(i)
+    if (!Object.hasOwn(saved?.edits ?? {}, i)) return
+    const edit = saved.edits[i]
+    if (i === 76 && !(edit?.id === 'path' && edit.mask & 4)) return
+    run.edits[i] = edit === null ? null : cleanTile(edit)
+  })
+  return run
+}
+
+export function consoleCards(state) {
+  const event = newEncounter('console', state.atlasReady)
+  if (state.run && state.rush && pool(state.board, event).includes('access'))
+    event.cards.push({ id: 'access', tiles: [] })
+  return event
+}
+
+export function runLayout(state) {
+  const { run, board } = state
+  const entered = board.slice()
+  for (const i of run.rewards) entered[i] = null
+  const result = afterRun(entered, { ...atlasRules(state), architectDefeated: run.architectDefeated })
+  for (const i of run.rewards) result.board[i] = board[i]
+  for (const [i, c] of Object.entries(run.edits)) result.board[i] = c
+  const changes = []
+  const original = board.map((c, i) => {
+    const next = result.board[i]
+    if (
+      c?.id !== next?.id ||
+      c?.mask !== next?.mask ||
+      c?.t !== next?.t ||
+      !!c?.upgraded !== !!next?.upgraded
+    )
+      changes.push(i)
+    return c?.locked ? { ...c, locked: false } : c
+  })
+  return {
+    ...result,
+    original,
+    changes,
+    needsArchitect: run.architectDefeated && architect(result.board) < 0,
+  }
+}
+
+export function amendRun(run, board, i, card) {
+  const edits = { ...run.edits, [i]: card }
+  const old = architect(board)
+  if (card?.id === 'architect' && old >= 0 && old !== i) edits[old] = null
+  return { ...run, edits }
+}
+
+export function completeRun(state, board) {
+  return { ...finishRun({ ...state, board }), board, run: null, consoleUsed: false, encounter: null }
+}
+
 export function applyEncounter(state, board) {
-  const rushConsole = state.rush && state.encounter.kind === 'console'
+  const consoleUsed = state.encounter.kind === 'console'
+  let run = state.run
+  if (consoleUsed) {
+    const rewards = board.flatMap((c, i) => (c && !state.board[i] ? [i] : []))
+    run = {
+      ...(run ?? beginRun(state.board)),
+      step: 'update',
+      rewards,
+      architectDefeated: state.encounter.area !== 'Present',
+    }
+  }
+  if (run) {
+    const edits = { ...run.edits }
+    for (const i of Object.keys(edits)) if (state.board[i] !== board[i]) delete edits[i]
+    run = { ...run, edits, sacrificed: run.sacrificed || !consoleUsed }
+  }
   return {
     board,
+    run,
     encounter: null,
-    consoleUsed: state.encounter.kind === 'console' || state.consoleUsed,
-    pending: rushConsole
-      ? trackTurn(state, board, false).pending
-      : state.pending
-        ? { ...state.pending, sent: forecast(board).count }
-        : null,
+    consoleUsed: consoleUsed || state.consoleUsed,
+    pending:
+      state.rush && consoleUsed && !state.run
+        ? trackTurn(state, board, false).pending
+        : state.pending && !consoleUsed
+          ? { ...state.pending, sent: forecast(board).count }
+          : state.pending,
   }
 }

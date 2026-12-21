@@ -26,6 +26,11 @@ import {
 import {
   demo,
   initial,
+  beginRun,
+  consoleCards,
+  runLayout,
+  amendRun,
+  completeRun,
   finishRun,
   applyEncounter,
   trackTurn,
@@ -990,4 +995,110 @@ test('Spymaster risk distinguishes expendable rooms, bridges and protected rooms
   const uncertain = afterRun(b)
   assert.deepEqual(uncertain.spies.sort(), [67, 75])
   assert.deepEqual(uncertain.board, b)
+})
+
+test('a confirmed layout prompts for reachable fights and prioritises Atziri over the Architect', () => {
+  const board = start()
+  board[58] = tile('architect')
+  assert.equal(beginRun(board).step, 'update')
+  board[67] = tile('path')
+  assert.equal(beginRun(board).step, 'architect')
+  assert.equal(beginRun(board, { consoleUsed: true }).step, 'update')
+  board[4] = tile('access')
+  assert.equal(beginRun(board, { rush: true }).step, 'update')
+  for (const i of [49, 40, 31, 22, 13]) board[i] = tile('path')
+  assert.equal(beginRun(board).step, 'atziri')
+  board[4] = tile('path')
+  board[0] = tile('access')
+  assert.equal(beginRun(board).step, 'architect')
+})
+
+test('Rush resumes a marked console, then moves the Architect without consuming new Royal Access', () => {
+  const state = { ...initial(), rush: true, phase: 'plan' }
+  for (let i = 67; i >= 13; i -= 9) state.board[i] = tile('path')
+  state.board[75] = tile('architect')
+  state.run = beginRun(state.board, state)
+  Object.assign(state, trackTurn(state, state.board, false))
+  state.encounter = consoleCards(state)
+  assert.deepEqual(state.encounter.cards, [{ id: 'access', tiles: [] }])
+  state.encounter.cards[0].tiles = [4, 3]
+  const loaded = restore(JSON.stringify(state))
+  const plan = encounterPlan(loaded.board, loaded.encounter, false, true)
+  assert.deepEqual(
+    plan.moves.map((m) => m.i),
+    [4],
+  )
+  Object.assign(loaded, applyEncounter(loaded, plan.board))
+  const draft = runLayout(loaded)
+  assert.ok(draft.needsArchitect)
+  assert.equal(draft.board[75], null)
+  assert.equal(loaded.board[75].id, 'architect')
+  assert.equal(draft.board[4].id, 'access')
+  loaded.run = amendRun(loaded.run, draft.board, 1, tile('architect'))
+  const resumed = restore(JSON.stringify(loaded))
+  const next = runLayout(resumed)
+  assert.equal(next.needsArchitect, false)
+  assert.equal(next.board[1].id, 'architect')
+  assert.equal(next.board[4].id, 'access')
+  Object.assign(resumed, completeRun(resumed, next.board))
+  assert.equal(resumed.pending, null)
+  assert.equal(resumed.run, null)
+  assert.equal(resumed.consoleUsed, false)
+  assert.deepEqual(resumed.farm.history, [])
+  assert.equal(beginRun(resumed.board).step, 'atziri')
+})
+
+test('the early console leaves the Architect in place and new rewards cannot expose old rooms retroactively', () => {
+  const state = { ...initial(), phase: 'plan' }
+  state.board[67] = tile('architect')
+  state.board[74] = tile('gems')
+  state.board[77] = tile('reward')
+  state.run = beginRun(state.board)
+  state.encounter = consoleCards(state)
+  assert.deepEqual(state.encounter.cards, [])
+  state.encounter.area = 'Present'
+  state.encounter.cards = [{ id: 'reward', tiles: [75] }]
+  const plan = encounterPlan(state.board, state.encounter, false)
+  Object.assign(state, applyEncounter(state, plan.board))
+  const draft = runLayout(restore(JSON.stringify(state)))
+  assert.equal(draft.board[67].id, 'architect')
+  assert.equal(draft.board[75].id, 'reward')
+  assert.equal(draft.board[74].id, 'gems')
+  assert.deepEqual(draft.changes, [77])
+  assert.equal(draft.needsArchitect, false)
+})
+
+test('only confirmed corrections count toward farming history and protected rooms lose only the lock', () => {
+  const state = { ...initial(), phase: 'plan' }
+  state.board[67] = tile('reward')
+  state.board[58] = tile('path')
+  state.board[75] = tile('spymaster')
+  state.board[77] = { ...tile('garrison'), locked: true }
+  Object.assign(state, trackTurn(state, state.board, false))
+  const loaded = restore(JSON.stringify(state))
+  const draft = runLayout(loaded)
+  assert.deepEqual(draft.board[67], tile('path', 1, 5))
+  assert.equal(draft.board[77].locked, false)
+  assert.equal(loaded.board[77].locked, true)
+  loaded.run = amendRun(loaded.run, draft.board, 67, draft.original[67])
+  loaded.run = amendRun(loaded.run, draft.board, 75, null)
+  const resumed = restore(JSON.stringify(loaded))
+  const corrected = runLayout(resumed)
+  assert.deepEqual(corrected.changes, [75])
+  assert.equal(corrected.board[67].id, 'reward')
+  assert.deepEqual(resumed.farm.history, [])
+  Object.assign(resumed, completeRun(resumed, corrected.board))
+  assert.deepEqual(resumed.farm.history, [{ before: 2, sent: 2, kept: 1 }])
+  assert.deepEqual(finishRun(resumed), {})
+})
+
+test('the Architect can be skipped and a confirmed kill with no reward still prompts for relocation', () => {
+  const state = { ...initial(), phase: 'plan', rush: true }
+  state.board[67] = tile('architect')
+  state.run = { ...beginRun(state.board), step: 'update' }
+  assert.equal(runLayout(restore(JSON.stringify(state))).board[67].id, 'architect')
+  state.encounter = consoleCards(state)
+  Object.assign(state, applyEncounter(state, state.board))
+  assert.ok(runLayout(state).needsArchitect)
+  assert.deepEqual(state.run.rewards, [])
 })
