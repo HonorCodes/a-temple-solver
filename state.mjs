@@ -153,3 +153,11 @@ export function finishRun({ pending, farm, board }) {
   const sample = { ...pending, kept: forecast(board).count }
   return { pending: null, farm: { ...farm, history: [...farm.history, sample].slice(-6) } }
 }
+export function applyEncounter(state, board) {
+  return {
+    board,
+    encounter: null,
+    consoleUsed: state.encounter.kind === 'console' || state.consoleUsed,
+    pending: state.pending ? { ...state.pending, sent: forecast(board).count } : null,
+  }
+}

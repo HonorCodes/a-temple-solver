@@ -561,7 +561,7 @@ export function sacrificePlan(board, targets) {
     if (!c || c.locked || utility.has(c.id) || i === altar) continue
     const copy = board.slice()
     copy[i] = null
-    const next = place(copy, altar, tile('sacrifice', board[altar].t + 1))
+    const next = place(copy, altar, { ...board[altar], t: board[altar].t + 1 })
     const connected = reachable(next)
     if (!connected.has(altar) || [...active].some((j) => j !== i && !connected.has(j))) continue
     const gain = value(totals(next, connected))

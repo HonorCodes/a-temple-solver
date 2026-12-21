@@ -1,7 +1,17 @@
 import { architect, chamber, canMark, newEncounter, pool, encounterPlan } from './encounters.mjs'
 import { rooms, restricted, offered } from './rooms.mjs'
 import { icon, glyph, medal } from './icons.mjs'
-import { initial, trackTurn, finishRun, restore, editTile, minimum, medallions, demo } from './state.mjs'
+import {
+  initial,
+  trackTurn,
+  applyEncounter,
+  finishRun,
+  restore,
+  editTile,
+  minimum,
+  medallions,
+  demo,
+} from './state.mjs'
 import {
   coord,
   tile,
@@ -548,7 +558,7 @@ function eventAction(a, x, i) {
       return reveal('.map')
     case 'applyEvent':
       if (e.kind === 'console') notify('After the run, update lost rooms and move the Architect.')
-      change({ board: plan.board, encounter: null, consoleUsed: e.kind === 'console' || state.consoleUsed })
+      change(applyEncounter(state, plan.board))
       return reveal('.map')
     case 'exitEvent':
       return change({ encounter: null })

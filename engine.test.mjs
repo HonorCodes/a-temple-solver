@@ -19,7 +19,16 @@ import {
   solve,
   future,
 } from './engine.mjs'
-import { demo, initial, finishRun, trackTurn, restore, medallions, editTile } from './state.mjs'
+import {
+  demo,
+  initial,
+  finishRun,
+  applyEncounter,
+  trackTurn,
+  restore,
+  medallions,
+  editTile,
+} from './state.mjs'
 
 test('the board never wraps across a row boundary', () => {
   assert.equal(coord(76), 'E9')
@@ -539,4 +548,24 @@ test('sacrifice upgrades the chamber only for an offered target that preserves t
   assert.equal(solve(board, [tile('sacrifice')], ['add:sacrifice']).moves.length, 0)
   board[67] = tile('sacrifice', 3)
   assert.deepEqual(encounterPlan(board, e, false).moves, [])
+})
+
+function altarTurn() {
+  const state = initial()
+  state.board[67] = { ...tile('sacrifice'), locked: true }
+  state.board[77] = tile('synth')
+  state.pending = { before: 1, sent: 2 }
+  state.encounter = newEncounter('altar', false)
+  state.encounter.cards[0].tiles = [77]
+  const plan = encounterPlan(state.board, state.encounter, false)
+  return { ...state, ...applyEncounter(state, plan.board) }
+}
+test('upgrading a protected chamber preserves its protection', () => {
+  assert.deepEqual(altarTurn().board[67], { ...tile('sacrifice', 2), locked: true })
+})
+test('a deliberate sacrifice does not raise the observed loss rate', () => {
+  const state = altarTurn()
+  assert.deepEqual(finishRun(state).farm.history, [{ before: 1, sent: 1, kept: 1 }])
+  state.board[67] = null
+  assert.deepEqual(finishRun(state).farm.history, [{ before: 1, sent: 1, kept: 0 }])
 })
