@@ -94,7 +94,7 @@ Use three **Temple Tablets** when you have the slots. Look for a **5–10% chanc
 
 ### Place the Architect’s rewards
 
-Match the Architect’s Chamber during setup. When you connect it, the solver asks about the fight. Select **Architect defeated** to enter the rewards. If you’re already at the console, you can also open it from the map in **Plan**.
+Match the Architect’s Chamber during setup. When you connect it, the solver asks about the fight. Select **Architect defeated** to enter the rewards. If you’re already at the console, you can also open it from the map in **Plan**. Selecting **Finish turn** clears unused cards.
 
 1. Check the level range. Use **Before Doryani** for the early console without a fight. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
 2. Select each card the console offers. Mark only the tiles the game highlights for that card. If every card shares the same options, select **Use these tiles for all cards**.

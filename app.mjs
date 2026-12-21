@@ -4,12 +4,11 @@ import { rooms, restricted, offered } from './rooms.mjs'
 import { icon, glyph, medal } from './icons.mjs'
 import {
   initial,
-  beginRun,
+  submitHand,
   consoleCards,
   runLayout,
   amendRun,
   completeRun,
-  trackTurn,
   applyEncounter,
   finishRun,
   restore,
@@ -627,10 +626,12 @@ function specialPanel() {
           (moves.some((m) => m.card.id === 'access') && !active.has(atziriDoor)
             ? '<p>Keep Royal Access separate until E1 connects.</p>'
             : '')
+    const confirm =
+      !altar && !state.run && !state.pending ? 'Finish turn' : moves.length ? 'Confirm changes' : 'Done'
     return (
       header +
       instructions +
-      `<div class="cta pair">${button('reviseEvent', 'Edit tiles', 'secondary')}${button('applyEvent', moves.length ? 'Confirm changes' : 'Done', 'primary')}</div>`
+      `<div class="cta pair">${button('reviseEvent', 'Edit tiles', 'secondary')}${button('applyEvent', confirm, 'primary')}</div>`
     )
   }
   const marked = current?.tiles ?? []
@@ -1309,16 +1310,7 @@ function commitTurn(reroll) {
   if (!reroll && royalAtRisk(plan.board)) return notify('Connect E1 before running the temple.')
   const inventory = state.inventory.filter((_, i) => !plan.spend.some((s) => s.n === i))
   if (reroll) inventory.splice(inventory.indexOf('reroll'), 1)
-  const board = plan.board
-  change({
-    ...trackTurn(state, board, reroll),
-    board,
-    inventory,
-    hand: [],
-    run: reroll ? null : beginRun(board, state),
-    turn: state.turn + Number(!reroll),
-    phase: 'plan',
-  })
+  change({ ...submitHand(state, plan.board, reroll), inventory })
   reveal(adjustment ? '.map' : '.controls')
   if (reroll) notify('Enter your new cards.')
 }

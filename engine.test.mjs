@@ -27,6 +27,7 @@ import {
   demo,
   initial,
   beginRun,
+  submitHand,
   consoleCards,
   runLayout,
   amendRun,
@@ -1101,4 +1102,29 @@ test('the Architect can be skipped and a confirmed kill with no reward still pro
   Object.assign(state, applyEncounter(state, state.board))
   assert.ok(runLayout(state).needsArchitect)
   assert.deepEqual(state.run.rewards, [])
+})
+
+test('a console opened in Plan expires the hand once and excludes a new vault from room counts', () => {
+  for (const confirmed of [false, true]) {
+    const state = { ...initial(), phase: 'plan', turn: 4, turnStart: 0, hand: [tile('vault')] }
+    state.board[67] = tile('architect')
+    state.board[75] = tile('garrison')
+    if (confirmed) Object.assign(state, submitHand(state, state.board))
+    state.encounter = consoleCards(state)
+    state.encounter.cards = [{ id: 'reward', tiles: [77] }]
+    const plan = encounterPlan(state.board, state.encounter, false)
+    assert.equal(state.hand.length, confirmed ? 0 : 1)
+    Object.assign(state, applyEncounter(state, plan.board))
+    assert.deepEqual(state.hand, [])
+    assert.equal(state.turn, 5)
+    assert.equal(state.turnStart, null)
+    assert.deepEqual(state.pending, { before: 0, sent: 1 })
+    const draft = runLayout(state)
+    assert.ok(reachable(draft.board).has(77))
+    assert.equal(draft.board[77].id, 'reward')
+    state.run = amendRun(state.run, draft.board, 0, tile('architect'))
+    Object.assign(state, completeRun(state, runLayout(state).board))
+    assert.equal(state.turn, 5)
+    assert.deepEqual(state.farm.history, [{ before: 0, sent: 1, kept: 1 }])
+  }
 })

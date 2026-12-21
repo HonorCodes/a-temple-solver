@@ -198,6 +198,17 @@ export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
   return { step, rewards: [], edits: {}, atziri: false, architectDefeated: false, sacrificed: false }
 }
 
+export function submitHand(state, board, reroll = false) {
+  return {
+    ...trackTurn(state, board, reroll),
+    board,
+    hand: [],
+    run: reroll ? null : beginRun(board, state),
+    turn: state.turn + Number(!reroll),
+    phase: 'plan',
+  }
+}
+
 function restoreRun(state, saved) {
   const { board, consoleUsed } = state
   const run = beginRun(board, state)
@@ -267,8 +278,11 @@ export function completeRun(state, board) {
 
 export function applyEncounter(state, board) {
   const consoleUsed = state.encounter.kind === 'console'
-  let run = state.run
+  const entry = consoleUsed && !state.run && !state.pending ? submitHand(state, state.board) : {}
+  let run = entry.run ?? state.run
+  let pending = entry.pending ?? state.pending
   if (consoleUsed) {
+    if (state.rush && pending) pending = { ...pending, rush: true }
     const rewards = board.flatMap((c, i) => (c && !state.board[i] ? [i] : []))
     run = {
       ...(run ?? beginRun(state.board)),
@@ -276,22 +290,18 @@ export function applyEncounter(state, board) {
       rewards,
       architectDefeated: state.encounter.area !== 'Present',
     }
-  }
+  } else if (pending) pending = { ...pending, sent: forecast(board).count }
   if (run) {
     const edits = { ...run.edits }
     for (const i of Object.keys(edits)) if (state.board[i] !== board[i]) delete edits[i]
     run = { ...run, edits, sacrificed: run.sacrificed || !consoleUsed }
   }
   return {
+    ...entry,
     board,
     run,
     encounter: null,
     consoleUsed: consoleUsed || state.consoleUsed,
-    pending:
-      state.rush && consoleUsed && !state.run
-        ? trackTurn(state, board, false).pending
-        : state.pending && !consoleUsed
-          ? { ...state.pending, sent: forecast(board).count }
-          : state.pending,
+    pending,
   }
 }
