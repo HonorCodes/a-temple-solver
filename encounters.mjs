@@ -1,6 +1,6 @@
 import { royalSlot } from './rush.mjs'
 import { restricted, biomes } from './rooms.mjs'
-import { reachable, tile, adj, connects, sacrificePlan } from './engine.mjs'
+import { royalAtRisk, reachable, tile, adj, connects, sacrificePlan } from './engine.mjs'
 
 export const chamber = (board) => board.findIndex((c) => c?.id === 'sacrifice' && c.t < 3)
 export const architect = (board) => board.findIndex((c) => c?.id === 'architect')
@@ -67,12 +67,13 @@ export function restoreEncounter(board, event) {
 export function encounterPlan(board, event, atlasReady, rush = false) {
   if (event.kind === 'altar') return sacrificePlan(board, event.cards[0].tiles)
   const allowed = pool(board, event)
-  if (rush && allowed.includes('access')) {
+  if (rush && event.kind === 'console') {
+    if (!allowed.includes('access')) return { board, moves: [] }
     const index = event.cards.findIndex((c) => c.id === 'access')
     if (index < 0) return { board, moves: [] }
     const slots = event.cards[index].tiles.filter((i) => canMark(board, 'console', i))
     const i = royalSlot(board, slots)
-    if (i === undefined) return { board, moves: [] }
+    if (i === undefined) return { board, moves: [], noSafeSlot: true }
     const next = board.slice()
     const card = tile('access')
     next[i] = card
@@ -117,5 +118,21 @@ export function encounterPlan(board, event, atlasReady, rush = false) {
     next[i] = card
     return { i, index, card }
   }).sort((a, b) => rank(a.card.id) - rank(b.card.id))
-  return { board: next, moves }
+  if (!royalAtRisk(next)) return { board: next, moves }
+
+  const safe = board.slice()
+  const kept = []
+  for (const move of moves) {
+    const alternatives = taken.get(move.i).choices.filter((j) => !taken.has(j))
+    for (const i of [move.i, ...alternatives]) {
+      if (safe[i]) continue
+      safe[i] = move.card
+      if (!royalAtRisk(safe)) {
+        kept.push({ ...move, i })
+        break
+      }
+      safe[i] = null
+    }
+  }
+  return { board: safe, moves: kept }
 }

@@ -722,3 +722,131 @@ test('a Rush console opened mid-run never adds a farming sample', () => {
     assert.equal(finishRun(next).farm, undefined)
   }
 })
+
+test('a fresh Rush goes through the Architect console before routing to Atziri', () => {
+  const board = editTile(start(), 58, tile('architect'))
+  const console = newEncounter('console', false)
+  console.cards = [{ id: 'access', tiles: [4] }]
+  assert.deepEqual(encounterPlan(board, console, false, true).moves, [])
+  const first = rushPlan(board, [tile('path')], [])
+  assert.equal(first.route.stage, 'architect')
+  assert.equal(first.route.ready, true)
+  assert.equal(first.board[4], null)
+
+  const placement = encounterPlan(first.board, console, false, true)
+  assert.equal(placement.board[4].id, 'access')
+  const afterRun = editTile(placement.board, 0, tile('architect'))
+  const next = rushPlan(
+    afterRun,
+    Array.from({ length: 6 }, () => tile('path')),
+    [],
+  )
+  assert.equal(next.route.stage, 'atziri')
+  assert.equal(next.route.ready, true)
+  assert.ok(reachable(next.board).has(4))
+  assert.equal(reachable(next.board).has(0), false)
+})
+
+test('Royal Access at H2 stays isolated when the last card would leave E1 empty', () => {
+  const board = start()
+  for (const i of [67, 58, 49, 40, 31]) board[i] = tile('path')
+  board[57] = tile('garrison')
+  board[39] = tile('garrison', 2)
+  board[30] = tile('armoury', 2)
+  board[29] = tile('commander', 2)
+  board[20] = tile('thaumaturge')
+  board[16] = tile('access')
+  board[42] = tile('golem')
+  board[23] = tile('synth')
+  const hand = ['commander', 'garrison', 'commander', 'garrison'].map((id) => tile(id))
+  const partial = rushPlan(board, hand, ['reroll'])
+  assert.equal(reachable(partial.board).has(16), false)
+  assert.ok(reachable(partial.board).has(4))
+  assert.equal(partial.route.ready, false)
+
+  const full = rushPlan(board, [...hand, tile('commander')], [])
+  assert.ok(full.route.ready)
+  let current = board
+  for (const { index, i } of full.moves) {
+    current = place(current, i, full.cards[index])
+    const active = reachable(current)
+    if (active.has(16)) assert.ok(active.has(4))
+  }
+  assert.ok(reachable(current).has(16))
+})
+
+test('crossing Royal Access requires a playable finish in the same hand', () => {
+  const board = start()
+  for (const i of [67, 58, 49, 40, 31]) board[i] = tile('path')
+  board[13] = tile('access')
+  const hand = [tile('path')]
+  for (const plan of [
+    rushPlan(board, hand, ['reroll']),
+    rushPlan(board, [...hand, tile('path')], []),
+    solve(board, hand, []),
+  ]) {
+    assert.equal(reachable(plan.board).has(13), false)
+  }
+  const complete = rushPlan(board, hand, ['add:garrison'])
+  assert.deepEqual(
+    complete.moves.map((m) => coord(m.i)),
+    ['E3', 'E1'],
+  )
+  assert.ok(complete.route.ready)
+  assert.deepEqual(complete.spend, [{ n: 0, i: 4 }])
+})
+
+test('an occupied but isolated E1 does not make a Royal Access slot safe', () => {
+  const board = editTile(start(), 67, tile('architect'))
+  board[4] = tile('path')
+  const event = newEncounter('console', true)
+  for (const rush of [false, true]) {
+    event.cards = [{ id: 'access', tiles: [58] }]
+    assert.deepEqual(encounterPlan(board, event, true, rush).moves, [])
+    event.cards[0].tiles.push(72)
+    assert.equal(encounterPlan(board, event, true, rush).board[72].id, 'access')
+  }
+  for (const i of [58, 49, 40, 31, 22, 13]) board[i] = tile('path')
+  event.cards[0].tiles = [77]
+  assert.equal(encounterPlan(board, event, true, true).board[77].id, 'access')
+})
+
+test('a reward cannot bridge an isolated chamber before E1', () => {
+  const board = editTile(start(), 67, tile('architect'))
+  board[49] = tile('access')
+  const event = newEncounter('console', true)
+  event.cards = [{ id: 'reward', tiles: [58, 0] }]
+  const plan = encounterPlan(board, event, true)
+  assert.equal(plan.board[0].id, 'reward')
+  assert.equal(plan.board[58], null)
+})
+
+test('an already exposed chamber needs a complete rescue in either mode', () => {
+  const board = start()
+  board[77] = tile('access')
+  for (const i of [67, 58, 49, 40, 31, 22]) board[i] = tile('path')
+  for (const rush of [true, false]) {
+    const state = { board, rush, hand: [tile('path')], inventory: ['reroll'] }
+    const stalled = calculatePlan(state)
+    assert.deepEqual(stalled.moves, [])
+    assert.deepEqual(stalled.spend, [])
+    const rescue = calculatePlan({ ...state, hand: [tile('path'), tile('path')] })
+    assert.ok(reachable(rescue.board).has(4))
+    assert.ok(rescue.route.ready)
+  }
+})
+
+test('short Path hands can detour around Royal Access without opening it early', () => {
+  let board = start()
+  board[58] = tile('access')
+  const hand = Array.from({ length: 3 }, () => tile('path'))
+  for (let turn = 0; turn < 5; turn++) {
+    const plan = rushPlan(board, hand, [])
+    assert.ok(plan.moves.length)
+    board = plan.board
+    if (reachable(board).has(58)) break
+  }
+  const active = reachable(board)
+  assert.ok(active.has(4))
+  assert.ok(active.has(58))
+})

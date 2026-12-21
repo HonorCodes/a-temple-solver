@@ -29,6 +29,10 @@ export function reachable(b, from = 76) {
   for (const i of seen) for (const j of linked(b, i)) seen.add(j)
   return seen
 }
+export const atziriDoor = 4
+export function royalAtRisk(board, active = reachable(board)) {
+  return !active.has(atziriDoor) && active.has(board.findIndex((c) => c?.id === 'access'))
+}
 export const labels = {
   packs: 'Monster packs',
   rare: 'Rare monsters',
@@ -350,6 +354,7 @@ function moves(state, cards, limit, farm) {
     for (const { i, degree, end, onward, join, bends, upgrades } of choices.slice(0, limit)) {
       const next = place(b, i, card)
       const access = reachable(next)
+      if (royalAtRisk(next, access)) continue
       if (!access.has(i) || access.size <= active.size || [...active].some((j) => !access.has(j))) continue
       const score = value(totals(next, access))
       const path = card.id === 'path'

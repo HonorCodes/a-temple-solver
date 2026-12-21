@@ -1679,6 +1679,11 @@ summary {
   font-size: 14px;
   line-height: 1.5;
 }
+.rushNote.danger {
+  background: #361e1d;
+  border-color: #fa9289;
+  color: #ffd5cc;
+}
 .rushNote span {
   display: block;
   color: #ded8cc;

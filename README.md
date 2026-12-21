@@ -65,10 +65,11 @@ The solver changes priorities as your temple grows. The label below the board sh
 
 Turn on **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s Infamy can drop there. Boss kills increase destabilisation, so leave Rush off when you want to keep a long chain.
 
-1. Match your level 75+ temple, including the Architect or an existing Royal Access Chamber. Lock it and enter your cards.
+1. In a level 75+ temple, mark the Architect where he appears in game. Add Royal Access only if it’s already on your board. Lock the layout and enter your cards.
 2. Select **Solve rush**. Follow the numbered placements. **Boss route** highlights the route in teal. Dashed tiles show gaps you still need to fill.
-3. If you need Royal Access, defeat the Architect. Select **Architect defeated** and mark the tiles offered for Royal Access. Confirm the placement, close the temple and update the layout.
-4. Once Royal Access and **E1** both connect to the entrance, complete the ritual first. Defeat Atziri and use her Medallion at the vault. Update the board before the next run.
+3. Defeat the Architect to open his console. Select **Architect defeated** and mark only the tiles highlighted for Royal Access. Place the chamber, close the temple and update the layout. If you already have Royal Access, skip this step.
+4. **Keep Royal Access disconnected until you can also reach E1.** You can reach E1 first or finish both routes in one turn. If you run with only Royal Access connected, you lose the chamber on exit.
+5. When both connect to the entrance, complete the Royal Access ritual. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
 Rush favors fewer gaps and short paths. It can use spare Path cards to approach E1 before you have Royal Access. The route can change after a new hand or a room loss. Rush runs stay out of the farming estimate.
 

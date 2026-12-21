@@ -21,6 +21,8 @@ import {
   direction,
   linked,
   reachable,
+  royalAtRisk,
+  atziriDoor,
   totals,
   forecast,
   pace,
@@ -329,30 +331,32 @@ function routeStatus(route) {
   )
 }
 function rushAction(route, board) {
-  if (route.stage === 'missing') return 'Place the Architect. If you have Royal Access, mark it instead.'
+  if (route.stage === 'missing') return 'Mark the Architect from your Temple Console.'
   if (!route.tiles.length) return 'Check the blocked route in Edit.'
   const at = coord(route.target)
   if (route.stage === 'architect')
     return route.ready
-      ? 'Defeat the Architect at ' + at + '. Choose Royal Access.'
+      ? 'Defeat the Architect at ' + at + '. Open the console and choose Royal Access.'
       : 'Connect the Architect at ' + at + ' in a level 75+ temple.'
   if (!route.ready) {
     const active = reachable(board)
-    if (active.has(route.target)) return 'Connect E1 before starting the ritual.'
-    if (active.has(4) || route.target === 4) return 'Connect Royal Access at ' + at + '.'
-    return 'Connect Royal Access at ' + at + ' and E1. Wait to start the ritual.'
+    if (active.has(atziriDoor)) return 'E1 connected. Royal Access at ' + at + ' is next.'
+    if (route.target === atziriDoor) return 'Connect Royal Access at E1.'
+    return 'Keep Royal Access at ' + at + ' disconnected until you can reach E1.'
   }
   return (
     'Complete the ritual at ' +
     at +
-    (route.target === 4 ? '. Defeat Atziri.' : '. Enter at E1 and defeat Atziri.') +
+    (route.target === atziriDoor ? '. Defeat Atziri.' : '. Enter at E1 and defeat Atziri.') +
     (route.tiles.some((i) => board[i]?.id === 'architect') ? ' This route crosses the Architect.' : '')
   )
 }
 function rushNote(board) {
+  if (royalAtRisk(board))
+    return '<div class="rushNote danger" role="alert"><strong>Do not run the temple.</strong> Connect E1 this turn or lose Royal Access.</div>'
   const route = bossRoute(board)
-  const done = state.consoleUsed && state.pending
-  const text = done ? 'Close the temple. Update the layout before the next run.' : rushAction(route, board)
+  const done = state.consoleUsed && state.pending && state.phase === 'plan'
+  const text = done ? 'Close the temple. Update lost rooms and move the Architect.' : rushAction(route, board)
   const vault = !done && route.stage === 'atziri' && route.ready
   return `<div class="rushNote"><strong>${text}</strong>${vault ? '<span>Use Atziri’s Medallion to open her vault.</span>' : ''}</div>`
 }
@@ -463,7 +467,7 @@ function setup() {
   const afterRun = state.turn > 1
   const moving = brush?.id === 'architect'
   let hint = state.rush
-    ? 'Match your level 75+ temple. Include the Architect or your Royal Access Chamber.'
+    ? 'Mark the Architect in your level 75+ temple. Add Royal Access only if it’s already on the map.'
     : 'Tap a tile to choose its room and tier. To place several of the same room, pick a brush first.'
   if (afterRun) hint = 'Erase lost tiles. Tap a room to change its tier, replace it or turn it into a Path.'
   if (moving) hint = 'Tap an empty tile for the Architect. The old chamber will clear automatically.'
@@ -514,23 +518,27 @@ function specialPanel() {
     const { moves, board } = plan
     const active = reachable(board)
     const remaining = e.cards.filter((_, i) => !moves.some((m) => m.index === i))
-    const instructions = altar
-      ? moves.length
-        ? `<div class="use">${glyph('sacrificial')}<span>Sacrifice ${name(state.board[moves[0].i])} · ${coord(moves[0].i)}<br>Upgrade ${coord(chamber(state.board))} to ${roman[board[chamber(state.board)].t]}</span></div>`
-        : '<p>Skip this card. Keep your rooms.</p>'
-      : moves.map((m, n) => placement(m, n, m.card)).join('') +
-        (remaining.length ? '<p>Skip · ' + remaining.map((c) => rooms[c.id].name).join(' · ') + '</p>' : '') +
-        (moves.some((m) => !active.has(m.i))
-          ? '<p>Connect later · ' +
-            moves
-              .filter((m) => !active.has(m.i))
-              .map((m) => coord(m.i))
-              .join(', ') +
-            '</p>'
-          : '') +
-        (moves.some((m) => m.card.id === 'access') && !active.has(4)
-          ? '<p>Connect E1 before the Royal Access ritual.</p>'
-          : '')
+    const instructions = plan.noSafeSlot
+      ? '<p class="warning"><strong>Skip Royal Access.</strong> No safe route from the marked tiles.</p>'
+      : altar
+        ? moves.length
+          ? `<div class="use">${glyph('sacrificial')}<span>Sacrifice ${name(state.board[moves[0].i])} · ${coord(moves[0].i)}<br>Upgrade ${coord(chamber(state.board))} to ${roman[board[chamber(state.board)].t]}</span></div>`
+          : '<p>Skip this card. Keep your rooms.</p>'
+        : moves.map((m, n) => placement(m, n, m.card)).join('') +
+          (remaining.length
+            ? '<p>Skip · ' + remaining.map((c) => rooms[c.id].name).join(' · ') + '</p>'
+            : '') +
+          (moves.some((m) => !active.has(m.i))
+            ? '<p>Connect later · ' +
+              moves
+                .filter((m) => !active.has(m.i))
+                .map((m) => coord(m.i))
+                .join(', ') +
+              '</p>'
+            : '') +
+          (moves.some((m) => m.card.id === 'access') && !active.has(atziriDoor)
+            ? '<p>Keep Royal Access disconnected until you can reach E1.</p>'
+            : '')
     return (
       header +
       instructions +
@@ -659,7 +667,7 @@ function planning() {
         )
   return `<h2>Plan turn ${state.turn}</h2>
     ${state.pending ? `<div class="after-run">${button('edit', icon('edit') + ' Update after run', 'small update')}${button('unchanged', 'No changes', 'small')}</div>` : ''}
-    ${state.rush ? rushNote(state.board) : ''}
+    ${state.rush || royalAtRisk(state.board) ? rushNote(state.board) : ''}
     ${encounterButtons()}
     <div class="row"><strong>Room cards <small>${state.hand.length}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
     <div class="chips">${state.hand.map((c, i) => button('remove:' + i, glyph(c.id, c.mask) + (c.id === 'path' ? 'Path' : rooms[c.id].name) + icon('close'), 'chip', `aria-label="Remove ${name(c)}" title="${name(c)}"`)).join('') || '<span>Tap a card for each copy you drew.</span>'}</div>
@@ -776,23 +784,32 @@ function review() {
     .join('')
   const keep = state.inventory.filter((_, n) => !plan.spend.some((s) => s.n === n))
   const remaining = plan.skipped.length
+  const unsafe = royalAtRisk(plan.board)
   const reroll =
     keep.includes('reroll') &&
-    (state.rush
+    (plan.route
       ? !plan.route.ready && plan.route.tiles.length > 0 && remaining > 0
       : remaining >= 3 || (!moves && remaining > 0))
   if (reroll) keep.splice(keep.indexOf('reroll'), 1)
+  if (unsafe && !reroll)
+    return (
+      rushNote(plan.board) +
+      '<div class="cta pair">' +
+      button('back', icon('back') + ' Cards', 'secondary') +
+      button('edit', 'Edit layout', 'primary') +
+      '</div>'
+    )
   const skip = !moves && !reroll && (state.hand.length || state.rush)
   return `<h2>Turn ${state.turn}</h2>
     <div aria-live="polite">${moves ? '<h3 class="order">Place in order</h3>' + moves : ''}
     ${spend}
-    ${state.rush && !reroll ? rushNote(plan.board) : ''}
+    ${unsafe || (plan.route && !reroll) ? rushNote(plan.board) : ''}
     ${reroll ? `<div class="use">${medal('reroll')}<span>Reroll ${remaining} ${remaining === 1 ? 'card' : 'cards'} · Puhuarte</span></div>` : ''}
     ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Ctrl + Run Temple or confirm on controller.</p>' : ''}
     ${!moves && !spend && !reroll && !skip ? '<p class="skip">No changes needed.</p>' : ''}
     </div>${turnDetails(keep)}
     <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Record reroll', 'primary') : button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>
-    ${reroll ? button('confirm', 'Finish without reroll', 'small finish') : ''}`
+    ${reroll && !unsafe ? button('confirm', 'Finish without reroll', 'small finish') : ''}`
 }
 $('#nav').innerHTML =
   button('guide', icon('guide') + '<span>Quick guide</span>', 'navbtn', 'aria-label="Quick guide"') +
@@ -1014,7 +1031,7 @@ function showGuide() {
     `
  <h3>Atziri Rush</h3>
  <p>For a shot at Zerphi’s Infamy, open Atziri’s Vault. Start with a level 75+ temple. You can rush while earning Atlas points.</p>
- <ol><li>Mark the Architect, lock the layout and enter your cards. Follow the numbers.</li><li>Defeat the Architect. Select <strong>Architect defeated</strong> and mark the offered Royal Access tiles. Update the board after the run.</li><li>Connect Royal Access and E1. Complete the ritual, defeat Atziri and use her Medallion at the vault. Update the layout before repeating.</li></ol>
+ <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Defeat him and open his console. Select <strong>Architect defeated</strong> and mark only the highlighted Royal Access tiles. Place the chamber and update the board after the run.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> If you run too early, you lose the chamber.</li><li>Once both connect to the entrance, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
  <p>Both bosses increase room loss. Fight them on separate runs. Switch Rush off to build a long chain.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
@@ -1037,6 +1054,7 @@ function showGuide() {
   )
 }
 function commitTurn(reroll) {
+  if (!reroll && royalAtRisk(plan.board)) return notify('Connect E1 before running the temple.')
   const inventory = state.inventory.filter((_, i) => !plan.spend.some((s) => s.n === i))
   if (reroll) inventory.splice(inventory.indexOf('reroll'), 1)
   const board = plan.board.map((c) => (c && !reroll ? tile(c.id, c.t, c.mask) : c))
@@ -1127,6 +1145,12 @@ function act(action) {
       change({ phase: 'setup', encounter: null })
       return reveal('.map')
     case 'lock':
+      if (state.rush && bossRoute(state.board).stage === 'missing') {
+        brush = tile('architect')
+        render()
+        notify('Mark the Architect shown in your temple.')
+        return reveal('.map')
+      }
       if (state.board[76]?.id !== 'path' || !(state.board[76].mask & 4))
         return notify('Place a Path with a southwest exit at E9 first.')
       brush = null

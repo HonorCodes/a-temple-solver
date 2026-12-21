@@ -1,5 +1,7 @@
 import {
   adj,
+  atziriDoor as door,
+  royalAtRisk,
   connects,
   eligible,
   options,
@@ -13,7 +15,6 @@ import {
 import { offered, restricted } from './rooms.mjs'
 
 const entrance = 76
-const door = 4
 const gapCost = 10000
 
 const ends = new Set(['vault', ...restricted.filter((id) => id !== 'access')])
@@ -81,7 +82,9 @@ export function royalSlot(board, tiles) {
   for (const i of tiles) {
     const copy = board.slice()
     copy[i] = tile('access')
-    const { cost } = bossRoute(copy)
+    const active = reachable(copy)
+    if (royalAtRisk(copy, active)) continue
+    const { cost } = bossRoute(copy, active)
     if (cost < best || (cost === best && i === door)) {
       best = cost
       pick = i
@@ -90,9 +93,15 @@ export function royalSlot(board, tiles) {
   return pick
 }
 
-function priority(state) {
-  const { route, moves, stored } = state
-  return route.gaps.length * 1000000 + moves.length * 5000 + stored * 2500 + (route.cost % gapCost)
+function comparePlans(a, b) {
+  return (
+    a.route.gaps.length - b.route.gaps.length ||
+    a.moves.length - b.moves.length ||
+    Number(a.openedEarly) - Number(b.openedEarly) ||
+    Number(b.active.has(door)) - Number(a.active.has(door)) ||
+    a.stored - b.stored ||
+    a.route.cost - b.route.cost
+  )
 }
 
 function extend(state, cards) {
@@ -117,7 +126,11 @@ function extend(state, cards) {
         !adj[i].some((j) => (card.id === 'path' ? path.tiles : path.gaps).includes(j))
       )
         continue
+      const exposed = royalAtRisk(b, connected)
+      if (exposed && path.gaps.length >= remaining.length) continue
       const candidate = {
+        exposed,
+        openedEarly: state.openedEarly || exposed,
         board: b,
         active: connected,
         route: path,
@@ -131,27 +144,46 @@ function extend(state, cards) {
   return next
 }
 
+function doorDistances(board, access) {
+  const isolated = reachable(board, access)
+  const costs = board.map((card, i) => {
+    if (i === door) return 0
+    if (card) return card.id === 'path' && !isolated.has(i) ? 1 : Infinity
+    return adj[i].some((j) => isolated.has(j)) ? Infinity : 1
+  })
+  return distances(board, costs, door, new Set()).distance
+}
+
 function prepareDoor(state, cards) {
-  if (state.route.stage !== 'architect' || !state.route.ready || state.active.has(door)) return
-  const distance = (i) => Math.floor(i / 9) + Math.abs(4 - (i % 9))
-  for (;;) {
+  const { board, route, active } = state
+  if (active.has(door) || !route.tiles.length || royalAtRisk(board, active)) return
+  const beforeConsole = route.stage === 'architect'
+  if (beforeConsole && !route.ready) return
+  if (!beforeConsole && (state.moves.length || route.target === door)) return
+  const distance = beforeConsole
+    ? board.map((_, i) => Math.floor(i / 9) + Math.abs(door - (i % 9)))
+    : doorDistances(board, route.target)
+  while (!state.active.has(door)) {
     let pick
-    let closest = Math.min(...[...state.active].map(distance))
+    let closest = Math.min(...[...state.active].map((i) => distance[i]))
     for (const [i, near] of options(state.board, state.active)) {
-      if (i === door || distance(i) >= closest) continue
+      if ((beforeConsole && i === door) || distance[i] >= closest) continue
       const index = state.remaining.find(
         (n) => cards[n].id === 'path' && eligible(state.board, i, cards[n], near),
       )
       if (index === undefined) continue
-      closest = distance(i)
+      closest = distance[i]
       pick = { i, index }
     }
     if (!pick) break
+    const next = place(state.board, pick.i, cards[pick.index])
+    const connected = reachable(next)
+    if (royalAtRisk(next, connected)) break
     state.moves.push(pick)
     state.remaining = state.remaining.filter((n) => n !== pick.index)
-    state.board = place(state.board, pick.i, cards[pick.index])
-    state.active = reachable(state.board)
-    state.route = bossRoute(state.board)
+    state.board = next
+    state.active = connected
+    state.route = bossRoute(next, connected)
   }
 }
 
@@ -159,6 +191,7 @@ export function rushPlan(board, hand, inventory) {
   const cards = turnCards(hand, inventory)
   let best = {
     board,
+    openedEarly: false,
     route: bossRoute(board),
     active: reachable(board),
     moves: [],
@@ -171,20 +204,23 @@ export function rushPlan(board, hand, inventory) {
     depth < cards.length && beam.length && !best.route.ready && best.route.tiles.length;
     depth++
   ) {
-    const candidates = beam.flatMap((s) => extend(s, cards)).sort((a, b) => priority(a) - priority(b))
+    const candidates = beam.flatMap((s) => extend(s, cards)).sort(comparePlans)
+    const safe = []
+    const provisional = []
     const seen = new Set()
-    beam = []
     for (const candidate of candidates) {
+      const group = candidate.exposed ? provisional : safe
+      if (group.length >= 14) continue
       const key = candidate.moves
         .map((m) => cards[m.index].id + ':' + cards[m.index].mask + '@' + m.i)
         .sort()
         .join()
       if (seen.has(key)) continue
       seen.add(key)
-      beam.push(candidate)
-      if (beam.length === 14) break
+      group.push(candidate)
     }
-    if (beam.length && priority(beam[0]) < priority(best)) best = beam[0]
+    if (safe.length && comparePlans(safe[0], best) < 0) best = safe[0]
+    beam = safe.concat(provisional)
   }
   prepareDoor(best, cards)
   const result = best.board.slice()
@@ -205,5 +241,5 @@ export function rushPlan(board, hand, inventory) {
 
 export function calculatePlan({ board, hand, inventory, rush, farm }) {
   if (!hand) return future(board, farm)
-  return rush ? rushPlan(board, hand, inventory) : solve(board, hand, inventory, farm)
+  return rush || royalAtRisk(board) ? rushPlan(board, hand, inventory) : solve(board, hand, inventory, farm)
 }
