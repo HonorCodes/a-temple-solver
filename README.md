@@ -37,7 +37,7 @@ Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25
 2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room for one destabilisation.
 3. **Enter your hand.** Add each card, including duplicates. Select **Add Medallion...** only for drops you have. For Uromoti, choose the room it grants.
 4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
-5. **Apply the highlighted actions.** If you use Puhuarte, select **Record reroll** and enter the replacement cards.
+5. **Apply the highlighted actions.** If you use Puhuarte, select **Record reroll** and enter the replacement cards. Select **Solve turn** again and follow the new steps.
 6. **Confirm turn** once the board matches the game. Only this turn’s moves carry over.
 
 If you skip the entire hand, hold **Ctrl** and click **Run Temple** or accept the controller prompt. Unused cards expire.
