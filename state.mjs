@@ -161,10 +161,15 @@ export function finishRun({ pending, farm, board }) {
   return { pending: null, farm: { ...farm, history: [...farm.history, sample].slice(-6) } }
 }
 export function applyEncounter(state, board) {
+  const rushConsole = state.rush && state.encounter.kind === 'console'
   return {
     board,
     encounter: null,
     consoleUsed: state.encounter.kind === 'console' || state.consoleUsed,
-    pending: state.pending ? { ...state.pending, sent: forecast(board).count } : null,
+    pending: rushConsole
+      ? trackTurn(state, board, false).pending
+      : state.pending
+        ? { ...state.pending, sent: forecast(board).count }
+        : null,
   }
 }

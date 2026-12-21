@@ -493,11 +493,11 @@ function inventory() {
   return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Add Medallion...', 'small')}</div>
     <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, medal(k) + titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Drops aren’t guaranteed. Add only what you have.</span>'}</div>`
 }
+function canUseConsole() {
+  return !state.consoleUsed && !(state.rush && state.board.some((c) => c?.id === 'access'))
+}
 function encounterButtons() {
-  const boss =
-    state.consoleUsed || (state.rush && state.board.some((c) => c?.id === 'access'))
-      ? -1
-      : architect(state.board)
+  const boss = canUseConsole() ? architect(state.board) : -1
   const altar = state.rush ? -1 : chamber(state.board)
   if (boss < 0 && altar < 0) return ''
   return `<div class="triggers">${boss >= 0 ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small', reachable(state.board).has(boss) ? '' : 'disabled title="Connect the Architect to the entrance first"') : ''}${altar >= 0 ? button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card', 'small') : ''}</div>`
@@ -884,7 +884,7 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}<p>Connected to ${linked(b, i).map(coord).join(', ') || 'no adjacent rooms'}.</p>${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && !state.consoleUsed && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}<p>Connected to ${linked(b, i).map(coord).join(', ') || 'no adjacent rooms'}.</p>${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
 }
 function editControls(c) {
@@ -1152,7 +1152,7 @@ function act(action) {
     case 'toCards':
       return $('.controls').scrollIntoView({ block: 'start' })
     case 'trigger':
-      if (x === 'console' && state.consoleUsed) return
+      if (x === 'console' && !canUseConsole()) return
       if (x === 'console' && !reachable(state.board).has(architect(state.board)))
         return notify('Connect the Architect to the entrance first.')
       if (state.phase !== 'plan' || (x === 'console' ? architect(state.board) : chamber(state.board)) < 0)

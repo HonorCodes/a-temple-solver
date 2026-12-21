@@ -714,3 +714,11 @@ test('a Path hand can detour around a non-Path when the direct route cannot exte
   assert.ok([75, 77].includes(plan.moves[0].i))
   assert.ok(plan.route.gaps.length < bossRoute(b).gaps.length)
 })
+
+test('a Rush console opened mid-run never adds a farming sample', () => {
+  for (const pending of [null, { before: 4, sent: 6 }]) {
+    const state = { ...demo(), rush: true, pending, encounter: newEncounter('console', true) }
+    const next = { ...state, ...applyEncounter(state, state.board) }
+    assert.equal(finishRun(next).farm, undefined)
+  }
+})
