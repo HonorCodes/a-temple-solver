@@ -24,8 +24,8 @@ export function connects(a, b) {
   )
 }
 export const linked = (b, i) => adj[i].filter((j) => connects(b[i], b[j]))
-export function reachable(b) {
-  const seen = new Set(b[76] ? [76] : [])
+export function reachable(b, from = 76) {
+  const seen = new Set(b[from] ? [from] : [])
   for (const i of seen) for (const j of linked(b, i)) seen.add(j)
   return seen
 }
@@ -287,14 +287,25 @@ function keyOf(s) {
     .sort()
     .join()
 }
+function closesLoop(board, i) {
+  const neighbors = linked(board, i)
+  if (neighbors.length < 2) return false
+  const without = board.slice()
+  without[i] = null
+  const seen = new Set()
+  for (const neighbor of neighbors) {
+    if (seen.has(neighbor)) return true
+    for (const j of reachable(without, neighbor)) seen.add(j)
+  }
+  return false
+}
 function growthMove(state, cards, candidates) {
   for (const next of candidates) {
     const { index, i } = next.moves[0]
     const card = cards[index]
     if (card.source || ['access', 'reward'].includes(card.id)) continue
     if (next.modifiers < state.score) continue
-    const links = linked(next.b, i).filter((j) => state.active.has(j))
-    if (links.length !== 1) continue
+    if (closesLoop(next.b, i)) continue
     if (next.active.size > state.active.size + 1) return { ...next, extension: 'reconnect' }
     if (next.modifiers > state.score) return { ...next, extension: 'bonus' }
     if (card.id === 'path' && adj[i].some((j) => !next.b[j] && adj[j].every((k) => !state.b[k])))

@@ -276,3 +276,16 @@ test('a blocked hand is different from a deliberate skip', () => {
   assert.equal(solve(board, [tile('generator')], [], 'optimal').noPlacement, true)
   assert.equal(solve(board, [tile('smithy')], [], 'optimal').noPlacement, false)
 })
+
+test('a bridge may connect separate groups but cannot loop through an isolated group', () => {
+  const b = start()
+  for (const i of [66, 57, 58]) b[i] = tile('path')
+  b[77] = tile('architect')
+  const hand = [tile('path', 1, 5)]
+  assert.deepEqual(solve(b, hand, [], 'efficient').moves, [])
+  b[57] = null
+  const result = solve(b, hand, [], 'efficient')
+  assert.deepEqual(result.moves, [{ index: 0, i: 67 }])
+  assert.equal(result.extension, 'reconnect')
+  assert.equal(reachable(result.board).size, 5)
+})
