@@ -88,26 +88,16 @@ export function readLayout(raw) {
 }
 export function demo() {
   const s = initial()
-  for (const [i, k, t] of [
-    [12, 'architect'],
-    [67, 'path'],
-    [58, 'path'],
-    [49, 'path'],
-    [66, 'armoury', 2],
-    [65, 'legion', 3],
-    [64, 'spymaster', 2],
-    [55, 'legion', 3],
-    [46, 'armoury', 2],
-    [47, 'alchemy', 2],
-    [48, 'thaumaturge'],
-    [59, 'garrison', 2],
-    [60, 'commander'],
-    [68, 'smithy'],
-    [40, 'path'],
-    [41, 'corruption', 2],
-    [50, 'sacrifice', 2],
-  ])
-    s.board[i] = tile(k, t)
+  for (const [id, positions] of Object.entries({
+    path: [75, 67, 58, 49, 40, 31, 59, 32],
+    garrison: [57, 48, 41, 50],
+    golem: [39],
+    synth: [22, 23],
+    architect: [14],
+    vault: [33],
+  })) {
+    for (const i of positions) s.board[i] = tile(id)
+  }
   s.hand = [
     tile('garrison'),
     tile('path', 1, 5),

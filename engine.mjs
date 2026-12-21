@@ -4,7 +4,7 @@ export const coord = (i) => 'ABCDEFGHI'[i % 9] + (1 + Math.floor(i / 9))
 export const start = () => Array.from({ length: 81 }, (_, i) => (i === 76 ? tile('path') : null))
 export const tile = (id, t = 1, mask = 15) => ({ id, t, mask })
 export const paths = [5, 10, 3, 6, 12, 9, 7, 14, 13, 11, 15]
-export const masks = { 1: 'north', 2: 'east', 4: 'south', 8: 'west' }
+export const masks = { 1: 'northeast', 2: 'southeast', 4: 'southwest', 8: 'northwest' }
 export const pathName = (mask) =>
   Object.entries(masks)
     .filter(([n]) => mask & n)
@@ -13,7 +13,7 @@ export const pathName = (mask) =>
 export const adj = Array.from({ length: 81 }, (_, i) =>
   [i - 9, i % 9 === 8 ? -1 : i + 1, i + 9, i % 9 === 0 ? -1 : i - 1].filter((x) => x >= 0 && x < 81),
 )
-const direction = (i, j) => ({ '-9': 1, 1: 2, 9: 4, '-1': 8 })[j - i]
+export const direction = (i, j) => ({ '-9': 1, 1: 2, 9: 4, '-1': 8 })[j - i]
 export function connects(a, b) {
   if (!a || !b) return false
   return (

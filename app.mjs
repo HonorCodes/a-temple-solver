@@ -1,7 +1,19 @@
 import { rooms } from './rooms.mjs'
-import { icon, glyph } from './icons.mjs'
+import { icon, glyph, medal } from './icons.mjs'
 import { initial, restore, readLayout, minimum, offered, medallions, demo } from './state.mjs'
-import { coord, tile, paths, pathName, linked, reachable, solve, future, totals, labels } from './engine.mjs'
+import {
+  coord,
+  tile,
+  paths,
+  pathName,
+  direction,
+  linked,
+  reachable,
+  solve,
+  future,
+  totals,
+  labels,
+} from './engine.mjs'
 
 const $ = (s) => document.querySelector(s)
 const app = $('#app'),
@@ -22,6 +34,7 @@ let state = initial(),
   timer,
   editing = null,
   temp = null
+let enlarged = false
 let running = null
 function calculate(kind) {
   if (running?.snapshot === state && running.kind === kind) return
@@ -132,14 +145,16 @@ function board() {
       (c ? name(c) : 'Empty') +
       (c?.locked ? ' · Protected' : '') +
       (c && c.id !== 'architect' && !active.has(i) ? ' · Disconnected' : '')
+    const neighbors = c ? linked(b, i) : []
+    const exits = c?.id === 'path' ? neighbors.reduce((mask, j) => mask | direction(i, j), c.mask) : 0
     const connectors = c
-      ? linked(b, i)
+      ? neighbors
           .filter((j) => j > i)
           .map((j) => `<i class="link ${j === i + 1 ? 'east' : 'south'}"></i>`)
           .join('')
       : ''
     const inner = c
-      ? glyph(c.id, c.mask) +
+      ? glyph(c.id, exits) +
         (rooms[c.id].max > 1 ? `<small aria-hidden="true">${roman[c.t]}</small>` : '') +
         (c.locked ? icon('lock') : '')
       : ''
@@ -166,9 +181,16 @@ function board() {
             .join('')}</div>`
         : ''
     }
-    <div class="board"><div class="axis cols">${[...'ABCDEFGHI'].map((x) => '<span>' + x + '</span>').join('')}</div><div class="axis rows">${Array.from({ length: 9 }, (_, i) => '<span>' + (i + 1) + '</span>').join('')}</div>
-    <div class="grid">${cells.join('')}</div><div class="foyer">Entrance</div></div>
-    <div class="mapfoot">${gaps ? button('gaps', icon('info') + gaps + ' disconnected', 'warning small') : `<span>${count(b)} / 81 tiles</span>`}${button('stats', icon('stats') + ' Modifiers', 'small')}</div>
+    <div class="viewport${enlarged ? ' enlarged' : ''}"><div class="board">
+      <div class="grid">
+        <div class="axis cols" aria-hidden="true">${[...'ABCDEFGHI'].map((x) => '<span>' + x + '</span>').join('')}</div>
+        <div class="axis rows" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => '<span>' + (i + 1) + '</span>').join('')}</div>
+        <div class="chamber" role="img" aria-label="Atziri’s Chamber" title="Atziri’s Chamber">${glyph('atziri')}</div>
+        <div class="foyer"><span>Entrance</span></div>
+        ${cells.join('')}
+      </div>
+    </div></div>
+    <div class="mapfoot">${button('zoom', icon(enlarged ? 'minus' : 'plus') + (enlarged ? 'Fit board' : 'Zoom in'), 'small', `aria-pressed="${enlarged}"`)}${gaps ? button('gaps', icon('info') + gaps + ' disconnected', 'warning small') : `<span>${count(b)} / 81 tiles</span>`}${button('stats', icon('stats') + ' Modifiers', 'small')}</div>
   </section>`
 }
 const steps = () =>
@@ -233,7 +255,7 @@ function setup() {
 }
 function inventory() {
   return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Manage', 'small')}</div>
-    <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Add any medallions you have.</span>'}</div>`
+    <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, medal(k) + titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Add any medallions you have.</span>'}</div>`
 }
 function planning() {
   return `<h2>Plan turn ${state.turn}</h2><p>Tap each card you were offered. Tap again to add a duplicate.</p>
@@ -298,7 +320,7 @@ function review() {
     .filter(({ n }) => !state.inventory[n].startsWith('add:'))
     .map(
       ({ n, i }) =>
-        `<p class="use">${icon('medal')} Use ${titleOf(state.inventory[n])} at <strong>${coord(i)}</strong></p>`,
+        `<p class="use">${medal(state.inventory[n])} Use ${titleOf(state.inventory[n])} at <strong>${coord(i)}</strong></p>`,
     )
     .join('')
   const keep = state.inventory.filter((_, n) => !plan.spend.some((s) => s.n === n))
@@ -328,6 +350,8 @@ function review() {
 }
 function render() {
   const focus = document.activeElement?.dataset.act
+  const scrollBox = $('.viewport.enlarged')
+  const pan = scrollBox && [scrollBox.scrollLeft, scrollBox.scrollTop]
   const y = window.scrollY,
     scroll = $('.picker')?.scrollTop || 0
   if (state.phase === 'review' && !plan) calculate('plan')
@@ -340,6 +364,14 @@ function render() {
     `<section class="panel controls">${steps()}<div class="content">${{ setup, plan: planning, review }[state.phase]()}</div></section>`
   $('#save').textContent = storageError ? 'Local save unavailable. Export a copy.' : 'Saved on this device'
   if ($('.picker')) $('.picker').scrollTop = scroll
+  if (enlarged) {
+    const box = $('.viewport')
+    const [left, top] = pan || [
+      (box.scrollWidth - box.clientWidth) / 2,
+      (box.scrollHeight - box.clientHeight) / 2,
+    ]
+    box.scrollTo(left, top)
+  }
   if (focus) document.querySelector(`[data-act="${focus}"]`)?.focus({ preventScroll: true })
   window.scrollTo(0, y)
 }
@@ -349,7 +381,7 @@ function dialog(title, html) {
   modal.scrollTop = 0
 }
 function assign(i, c) {
-  if (i === 76 && !(c?.id === 'path' && c.mask & 4)) return notify('E9 needs a Path with a south exit.')
+  if (i === 76 && !(c?.id === 'path' && c.mask & 4)) return notify('E9 needs a Path with a southwest exit.')
   const board = state.board.slice()
   board[i] = c
   modal.close()
@@ -358,7 +390,7 @@ function assign(i, c) {
 function choosePath(action) {
   dialog(
     'Match the Path exits',
-    `<p>Select the orientation shown on your card.</p><div class="pathlist">${paths.map((m) => button(action + ':' + m, glyph('path', m), '', `aria-label="${pathName(m)}" title="${pathName(m)}"`)).join('')}</div>`,
+    `<p>Match the diagonal exits shown on your card.</p><div class="pathlist">${paths.map((m) => button(action + ':' + m, glyph('path', m), '', `aria-label="${pathName(m)}" title="${pathName(m)}"`)).join('')}</div>`,
   )
 }
 function inspect(i) {
@@ -374,7 +406,7 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<p>${r.description}</p>${bonus}<p>Connected to ${linked(b, i).map(coord).join(', ') || 'no adjacent rooms'}.</p>${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${!locked() ? editControls(c) : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}<p>Connected to ${linked(b, i).map(coord).join(', ') || 'no adjacent rooms'}.</p>${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${!locked() ? editControls(c) : ''}`,
   )
 }
 function editControls(c) {
@@ -386,7 +418,7 @@ function showMedals() {
     `<p>Tap to add a drop. Remove spent medallions with the minus button.</p>${Object.entries(medallions)
       .map(([k, [label, help]]) => {
         const n = state.inventory.filter((x) => x.split(':')[0] === k).length
-        return `<div class="medrow">${button('med:' + k, `<span>${label}<small>${help}</small></span>`, 'addmed', state.inventory.length >= 6 ? 'disabled' : '')}${tool('subtract:' + k, 'minus', 'Remove ' + label, !n)}<b>${n}</b>${tool('med:' + k, 'plus', 'Add ' + label, state.inventory.length >= 6)}</div>`
+        return `<div class="medrow">${button('med:' + k, medal(k) + `<span>${label}<small>${help}</small></span>`, 'addmed', state.inventory.length >= 6 ? 'disabled' : '')}${tool('subtract:' + k, 'minus', 'Remove ' + label, !n)}<b>${n}</b>${tool('med:' + k, 'plus', 'Add ' + label, state.inventory.length >= 6)}</div>`
       })
       .join('')}${button('close', 'Done', 'primary')}`,
   )
@@ -414,12 +446,13 @@ function showStats() {
 function showGuide() {
   dialog(
     'Quick guide',
-    `<h3>1. Match your temple</h3><p>Start at E9, above the entrance. Place the rooms you see in game, including the Architect. Choose the tier before placing or tap a room to change it. The board saves here as you go.</p>
+    `<h3>1. Match your temple</h3><p>Start at E9, just up and right from the entrance. Use Zoom in to enlarge the board, then scroll to move around. Place the rooms you see in game, including the Architect. Choose the tier before placing or tap a room to change it. The board saves here as you go.</p>
   <h3>2. Lock and add cards</h3><p>Locking prevents edits in the planner. It does not protect rooms in game. Add each offered card and any medallions you have. Match Path exits exactly.</p>
   <h3>3. Follow the numbers</h3><p>Place the numbered cards in order. Compare the current board, this turn and a possible future route. Skip unwanted cards. They expire when you run the temple.</p>
   <h3>4. Update after a run</h3><p>Confirm your moves, then use Edit to match any rooms lost, converted or promoted in game. An interior room can become a Path, even in a long chain.</p>
   <h3>How plans are ranked</h3><p>The solver compares a limited set of move orders. It favors rare monsters, pack count, effectiveness, item rarity and long routes. It estimates adjacency bonuses and discounts repeated rooms. It cannot predict drops, assassinations or random damage to the temple.</p>
-  <p>Check unusual connections and upgrades in game. The game takes priority. See <a href="https://poe2db.tw/us/Atziris_Temple" target="_blank" rel="noreferrer">PoE2DB</a> and the <a href="https://www.poe2wiki.net/wiki/Atziri%27s_Temple" target="_blank" rel="noreferrer">community wiki</a>.</p>${button('close', 'Got it', 'primary')}`,
+  <p>Check unusual connections and upgrades in game. The game takes priority. See <a href="https://poe2db.tw/us/Atziris_Temple" target="_blank" rel="noreferrer">PoE2DB</a> and the <a href="https://www.poe2wiki.net/wiki/Atziri%27s_Temple" target="_blank" rel="noreferrer">community wiki</a>.</p>
+  <p>Room and medallion artwork © Grinding Gear Games, via PoE2DB.</p>${button('close', 'Got it', 'primary')}`,
   )
 }
 function download() {
@@ -444,6 +477,9 @@ function act(action) {
   const [a, x] = action.split(':'),
     i = Number(x)
   switch (a) {
+    case 'zoom':
+      enlarged = !enlarged
+      return render()
     case 'undo':
       return historyStep(undo, redo)
     case 'redo':
@@ -476,6 +512,7 @@ function act(action) {
     case 'load':
       modal.close()
       brush = null
+      enlarged = false
       change(x === 'demo' ? demo() : initial())
       return reveal('.map')
     case 'stats':
@@ -495,7 +532,7 @@ function act(action) {
       return reveal('.map')
     case 'lock':
       if (state.board[76]?.id !== 'path' || !(state.board[76].mask & 4))
-        return notify('Place a Path with a south exit at E9 first.')
+        return notify('Place a Path with a southwest exit at E9 first.')
       brush = null
       change({ phase: 'plan' })
       return reveal('.controls')
@@ -549,7 +586,7 @@ function act(action) {
       return choosePath('oriented')
     case 'oriented':
       if (editing === 76 && !(i & 4)) {
-        $('#error').textContent = 'Choose a Path with a south exit for E9.'
+        $('#error').textContent = 'Choose a Path with a southwest exit for E9.'
         return
       }
       return assign(editing, tile('path', 1, i))
@@ -583,6 +620,7 @@ function act(action) {
       return showMedals()
     }
     case 'solve':
+      enlarged = false
       change({ phase: 'review' })
       return reveal('.map')
     case 'view':
@@ -605,6 +643,7 @@ async function importBoard() {
     if (s.board[76]?.id !== 'path' || !(s.board[76].mask & 4)) throw Error()
     modal.close()
     brush = null
+    enlarged = false
     change(s)
   } catch {
     $('#error').textContent = 'Could not read this layout. Check the save or paste the full link.'

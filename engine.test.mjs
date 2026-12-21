@@ -1,7 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { tile, start, coord, adj, totals, reachable, place, solve, future } from './engine.mjs'
-import { demo, initial, readLayout, restore } from './state.mjs'
+import { readFileSync } from 'node:fs'
+import { glyph, medal } from './icons.mjs'
+import { rooms } from './rooms.mjs'
+import {
+  direction,
+  pathName,
+  tile,
+  start,
+  coord,
+  adj,
+  totals,
+  reachable,
+  place,
+  solve,
+  future,
+} from './engine.mjs'
+import { demo, initial, readLayout, restore, medallions } from './state.mjs'
 
 test('the board never wraps across a row boundary', () => {
   assert.equal(coord(76), 'E9')
@@ -123,4 +138,30 @@ test('a chain can pass through an Architect or Royal Access Chamber', () => {
     b[67] = tile('vault')
     assert.equal(reachable(b).has(58), false)
   }
+})
+
+test('Path masks line up with the four diagonal neighbors of E8', () => {
+  assert.equal(direction(67, 58), 1)
+  assert.equal(direction(67, 68), 2)
+  assert.equal(direction(67, 76), 4)
+  assert.equal(direction(67, 66), 8)
+  assert.equal(pathName(5), 'northeast, southwest')
+  assert.equal(pathName(10), 'southeast, northwest')
+  assert.equal(pathName(12), 'southwest, northwest')
+})
+
+test('every room, boss and medallion image resolves to a distinct local WebP', () => {
+  const roomIcons = [...Object.keys(rooms), 'atziri'].filter((k) => k !== 'path').map((k) => glyph(k))
+  const icons = [...roomIcons, ...Object.keys(medallions).map(medal)]
+  assert.equal(new Set(icons).size, 29)
+  for (const icon of icons) {
+    const src = icon.match(/src="(\.\/assets\/\w+\.webp)"/)[1]
+    const file = readFileSync(new URL(src, import.meta.url))
+    assert.equal(file.toString('ascii', 0, 4), 'RIFF')
+    assert.equal(file.toString('ascii', 8, 12), 'WEBP')
+    assert.equal(file.readUInt32LE(4) + 8, file.length)
+  }
+  assert.match(glyph('garrison'), /IconGarrison\.webp/)
+  assert.match(glyph('spymaster'), /IconViperSpymaster\.webp/)
+  assert.match(medal('add:armoury'), /MedallionBonusRoom\.webp/)
 })
