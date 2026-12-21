@@ -113,3 +113,14 @@ test('planner imports decode barracks, tiers and the reward placeholder', () => 
   assert.equal(b[3].id, 'reward')
   assert.throws(() => readLayout('#L=bad'))
 })
+
+test('a chain can pass through an Architect or Royal Access Chamber', () => {
+  for (const id of ['architect', 'access']) {
+    const b = start()
+    b[67] = tile(id)
+    b[58] = tile('garrison')
+    assert.equal(totals(b).packs, 8)
+    b[67] = tile('vault')
+    assert.equal(reachable(b).has(58), false)
+  }
+})

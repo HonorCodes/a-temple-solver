@@ -9,6 +9,7 @@ export const medallions = {
   upgrade: ['Quipolatl', 'Raise a room by one tier, up to III.'],
   reroll: ['Puhuarte', 'Reroll the remaining unrestricted cards.'],
   add: ['Uromoti', 'Add the room named on this medallion.'],
+  extra: ['Estazunti', 'Place an extra restricted card after defeating the Architect.'],
   reward: ['Hayoxi', 'Reroll the reward on a restricted card.'],
   crystals: ['Xopec', 'Add six to crystal capacity, up to 60.'],
   waystone: ['Zantipi', 'Add a random Waystone modifier.'],

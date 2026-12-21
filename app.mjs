@@ -22,24 +22,31 @@ let state = initial(),
   timer,
   editing = null,
   temp = null
-let worker = null
-function route() {
-  if (worker || goal) return
-  const current = plan
-  const show = (result) => {
-    worker?.terminate()
-    worker = null
-    if (current === plan) {
-      goal = result
-      if (view === 'goal') render()
-    } else if (view === 'goal') route()
+let running = null
+function calculate(kind) {
+  if (running?.snapshot === state && running.kind === kind) return
+  running?.worker?.terminate()
+  const job = { snapshot: state, kind }
+  running = job
+  const data = kind === 'plan' ? state : { board: plan.board }
+  function finish(result) {
+    job.worker?.terminate()
+    if (running !== job) return
+    running = null
+    if (state !== job.snapshot) return
+    if (kind === 'plan') plan = result
+    else goal = result
+    render()
   }
-  const local = () => show(future(current.board))
+  function local() {
+    if (running === job && state === job.snapshot)
+      finish(kind === 'plan' ? solve(data.board, data.hand, data.inventory) : future(data.board))
+  }
   try {
-    worker = new Worker(new URL('./route.mjs', import.meta.url), { type: 'module' })
-    worker.onmessage = (e) => show(e.data)
-    worker.onerror = local
-    worker.postMessage(current.board)
+    job.worker = new Worker(new URL('./route.mjs', import.meta.url), { type: 'module' })
+    job.worker.onmessage = ({ data }) => finish(data)
+    job.worker.onerror = local
+    job.worker.postMessage(data)
   } catch {
     setTimeout(local, 0)
   }
@@ -96,14 +103,18 @@ const percent = (n) => (n > 0 ? '+' : '') + Number(n.toFixed(1)) + '%'
 const count = (b) => b.filter(Boolean).length
 const locked = () => state.phase !== 'setup'
 function preview() {
-  if (state.phase !== 'review' || view === 'current') return state.board
+  if (!plan || state.phase !== 'review' || view === 'current') return state.board
   return view === 'goal' && goal ? goal.board : plan.board
 }
 function board() {
   const b = preview(),
     active = reachable(b)
   const marks =
-    state.phase === 'review' && view !== 'current' ? (view === 'goal' ? goal?.steps || [] : plan.moves) : []
+    plan && state.phase === 'review' && view !== 'current'
+      ? view === 'goal'
+        ? goal?.steps || []
+        : plan.moves
+      : []
   const cells = b.map((c, i) => {
     const order = marks.findIndex((m) => m.i === i)
     const classes = [
@@ -262,6 +273,7 @@ function explain(m, n, card, b) {
   )
 }
 function review() {
+  if (!plan) return '<p role="status">Comparing placements and medallions…</p>'
   if (view === 'goal' && !goal) return '<p role="status">Finding a route from this turn’s placements…</p>'
   if (view === 'goal')
     return `<h2>Future route</h2><p>Look for these cards over the next few turns. This example assumes the board survives unchanged. Only this turn’s moves will be saved.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
@@ -298,7 +310,7 @@ function review() {
       ? [coord(i) + ' becomes ' + name(plan.board[i])]
       : [],
   )
-  const saved = keep.filter((k) => !['reward', 'crystals', 'waystone'].includes(k))
+  const saved = keep.filter((k) => !['reward', 'crystals', 'waystone', 'extra'].includes(k))
   if (reroll) saved.splice(saved.indexOf('reroll'), 1)
   return `<h2>Turn ${state.turn} plan</h2><p>${moves ? 'Place the cards in order. Check the result in game before confirming.' : 'Keep your layout. No available placement improved this plan.'}</p>
   ${moves}${spend}
@@ -307,8 +319,9 @@ function review() {
   ${reroll ? `<p>Use Puhuarte after placing the recommended cards, then enter the new choices.</p>${button('reroll', 'Record reroll', 'small')}` : ''}
   ${keep.includes('crystals') ? '<p><strong>Xopec</strong> · Use below 60 crystal capacity.</p>' : ''}
   ${keep.includes('waystone') ? '<p><strong>Zantipi</strong> · Use if you can handle another random Waystone modifier.</p>' : ''}
+  ${keep.includes('extra') ? '<p><strong>Estazunti</strong> · Save for an extra restricted card after defeating the Architect.</p>' : ''}
   ${keep.includes('reward') ? '<p><strong>Hayoxi</strong> · Save for an unwanted restricted reward.</p>' : ''}
-  ${keep.some((k) => ['reward', 'crystals', 'waystone'].includes(k)) ? '<p>Remove any of these you spend in Manage after the turn.</p>' : ''}
+  ${keep.some((k) => ['reward', 'crystals', 'waystone', 'extra'].includes(k)) ? '<p>Remove any of these you spend in Manage after the turn.</p>' : ''}
   ${saved.length ? `<p><strong>Keep</strong> · ${saved.map(titleOf).join(', ')}</p>` : ''}
   ${changes ? `<div class="delta"><strong>Estimated change</strong>${changes}</div>` : ''}
   <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>`
@@ -317,8 +330,8 @@ function render() {
   const focus = document.activeElement?.dataset.act
   const y = window.scrollY,
     scroll = $('.picker')?.scrollTop || 0
-  if (state.phase === 'review' && !plan) plan = solve(state.board, state.hand, state.inventory)
-  if (view === 'goal' && !goal) route()
+  if (state.phase === 'review' && !plan) calculate('plan')
+  if (plan && view === 'goal' && !goal) calculate('goal')
   $('#nav').innerHTML =
     button('guide', icon('guide') + '<span>Quick guide</span>', 'navbtn', 'aria-label="Quick guide"') +
     tool('menu', 'menu', 'Temple menu')
@@ -517,7 +530,6 @@ function act(action) {
     case 'delete':
       return assign(editing, null)
     case 'replace':
-      brush = null
       return dialog('Choose a room · ' + coord(editing), picker(ids, 'choose'))
     case 'choose':
       if (x === 'path') return choosePath('oriented')
@@ -529,7 +541,7 @@ function act(action) {
       )
     case 'chooseTier':
       temp = { ...temp, t: i }
-      $('.tier').outerHTML = tierRow(temp, 'chooseTier')
+      modal.querySelector('.tier').outerHTML = tierRow(temp, 'chooseTier')
       return
     case 'place':
       return assign(editing, temp)

@@ -17,7 +17,10 @@ const direction = (i, j) => ({ '-9': 1, 1: 2, 9: 4, '-1': 8 })[j - i]
 export function connects(a, b) {
   if (!a || !b) return false
   return (
-    a.id === 'path' || b.id === 'path' || rooms[a.id].links.includes(b.id) || rooms[b.id].links.includes(a.id)
+    ['path', 'architect', 'access'].includes(a.id) ||
+    ['path', 'architect', 'access'].includes(b.id) ||
+    rooms[a.id].links.includes(b.id) ||
+    rooms[b.id].links.includes(a.id)
   )
 }
 export const linked = (b, i) => adj[i].filter((j) => connects(b[i], b[j]))
