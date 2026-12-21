@@ -2,6 +2,7 @@ function room(name, description, tiers = [{}], links = [], upgrades = []) {
   return { name, max: tiers.length, description, tiers, links, upgrades }
 }
 
+export const biomes = ['Water', 'Mountain', 'Grass', 'Forest', 'Swamp', 'Desert']
 export const rooms = {
   path: room('Path', 'Connects nearby rooms. Check the exits before placing it.'),
   garrison: room(
@@ -118,5 +119,30 @@ export const rooms = {
   sacrificial: room('Sacrifice Room', 'Removes an eligible room to upgrade the Sacrificial Chamber.'),
   architect: room("Architect's Chamber", 'Defeat the Architect to unlock the console for restricted rooms.'),
   access: room('Royal Access Chamber', 'Complete the ritual to unlock the door to Atziri.'),
-  reward: room('Reward Room', 'A restricted room with a reward that depends on the chosen card.'),
+  reward: room('Currency Vault', 'Kishara’s Vault contains currency chests.'),
+  gems: room('Lineage Gems Vault', 'Vault of Reverence contains a Lineage Support Gem.'),
+  augments: room('Augments Vault', 'Jiquani’s Vault contains a Rune Cache.'),
+  tablets: room('Tablets Vault', 'Tablet Research Vault lets you corrupt a tablet.'),
+  uniques: room('Uniques Vault', 'Ancient Reliquary Vault contains a unique item.'),
+  extraction: room('Extraction Chamber', 'Recover socketed augments by destroying an item.'),
+  ...Object.fromEntries(
+    biomes.map((biome) => [
+      biome,
+      room('Terraforming · ' + biome, 'The temple counts as a ' + biome + ' area.'),
+    ]),
+  ),
 }
+
+export const restricted = [
+  'access',
+  'reward',
+  'gems',
+  'augments',
+  'tablets',
+  'uniques',
+  'extraction',
+  ...biomes,
+]
+export const offered = Object.keys(rooms).filter(
+  (id) => !restricted.includes(id) && !['legion', 'transcendent', 'architect', 'sacrificial'].includes(id),
+)

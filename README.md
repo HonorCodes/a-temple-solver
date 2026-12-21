@@ -73,13 +73,25 @@ Open **Quick guide** and select **Atziri’s Assets** for the route and the full
 
 Use three **Temple Tablets** when you have the slots. Look for a **5–10% chance to gain an additional Crystal from Vaal Beacons**. Clear each Beacon before leaving the map.
 
+### Place the Architect’s rewards
+
+Match the Architect’s Chamber during setup. After defeating the Architect, tap **Architect defeated** in Plan or open the chamber on the map. Use **Before Doryani** for the early console without a boss fight.
+
+1. Choose the temple’s level range. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
+2. Select each card the console offers. Mark only the tiles the game highlights for that card. If every card shares the same options, select **Use these tiles for all cards**.
+3. Select **Solve rewards**. Check the numbered tiles and confirm. This keeps your ordinary hand and turn count.
+
+Estazunti adds a placement slot. Mark it when it appears. Hayoxi rerolls one reward. Replace that card with the new one. Puhuarte only rerolls ordinary cards.
+
+The **Treasure Vault** in the normal hand is separate from the Architect’s vaults. If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber, mark the eligible rooms. The solver checks the upgrade against lost bonuses and skips sacrifices that break the chain.
+
 ### Keep the chain running
 
 Each run costs **six Energised Crystals**. You can keep running the rooms that survive. When the temple closes, destabilisation can remove a room or turn it into a Path.
 
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
 - **Leave room for repairs.** Keep expendable branches and save room medallions for breaks in the chain. A long chain alone cannot protect the rooms inside it.
-- **Choose when to fight bosses.** Defeating the Architect or Atziri increases destabilisation. Accessible restricted rooms also disappear when the temple closes.
+- **Choose when to fight bosses.** Defeating the Architect or Atziri increases destabilisation. Check which restricted rooms survived before updating your board.
 - **Match the board after each run.** Select **Update after run**. Erase lost tiles, change tiers and use **Turn into a Path** where needed. If the Architect moved, select **Move Architect** and tap the new empty tile.
 
 Lock the updated layout. If nothing changed, select **No changes** instead. Remove any medallions you spent outside the plan.
@@ -107,7 +119,7 @@ The solver tests placement orders and keeps a shortlist of promising boards afte
 
 If you have Puhuarte, the solver suggests a reroll when at least three unrestricted cards remain. It can also suggest one when it would skip the hand and at least one card qualifies.
 
-You handle crystal capacity, Waystone modifiers and restricted rewards in the game. The solver assumes no future medallion drops. It cannot predict room losses, Spymaster assassinations, future hands or currency drops. Check placements in the game before you confirm.
+You handle crystal capacity and Waystone modifiers in the game. The solver assumes no future medallion drops. It cannot predict room losses, Spymaster assassinations, future hands or currency drops. Check placements in the game before you confirm.
 
 </details>
 

@@ -1,16 +1,7 @@
-import { rooms } from './rooms.mjs'
+import { architect, chamber, canMark, newEncounter, pool, encounterPlan } from './encounters.mjs'
+import { rooms, restricted, offered } from './rooms.mjs'
 import { icon, glyph, medal } from './icons.mjs'
-import {
-  initial,
-  trackTurn,
-  finishRun,
-  restore,
-  editTile,
-  minimum,
-  offered,
-  medallions,
-  demo,
-} from './state.mjs'
+import { initial, trackTurn, finishRun, restore, editTile, minimum, medallions, demo } from './state.mjs'
 import {
   coord,
   tile,
@@ -133,11 +124,12 @@ const percent = (n) => (n > 0 ? '+' : '') + Number(n.toFixed(1)) + '%'
 const count = (b) => b.filter(Boolean).length
 const locked = () => state.phase !== 'setup'
 function preview() {
+  if (state.encounter?.review && plan) return plan.board
   if (!plan || state.phase !== 'review' || view === 'current') return state.board
   return view === 'goal' && goal ? goal.board : plan.board
 }
 let previousCells = []
-let previousBoard, previousMarks
+let previousBoard, previousMarks, previousSelection
 const noMoves = []
 const markup = new WeakMap()
 function update(element, html) {
@@ -148,18 +140,22 @@ function update(element, html) {
 function renderBoard() {
   const b = preview(),
     active = reachable(b)
-  const marks =
-    plan && state.phase === 'review' && view !== 'current'
+  const selection = state.encounter?.cards[state.encounter.selected]
+  const marks = state.encounter?.review
+    ? plan.moves
+    : plan && state.phase === 'review' && view !== 'current'
       ? view === 'goal'
         ? goal?.steps || noMoves
         : plan.moves
       : noMoves
   const cells =
-    b === previousBoard && marks === previousMarks
+    b === previousBoard && marks === previousMarks && selection === previousSelection
       ? previousCells
       : b.map((c, i) => {
           const order = marks.findIndex((m) => m.i === i)
+          const marked = selection?.tiles.includes(i) && !state.encounter.review
           const classes = [
+            marked ? 'marked' : '',
             'cell',
             c ? 'filled' : '',
             c?.id === 'path' ? 'road' : '',
@@ -169,6 +165,7 @@ function renderBoard() {
           ].join(' ')
           const title =
             (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
+            (marked ? 'Selected · ' : '') +
             coord(i) +
             ' · ' +
             (c ? name(c) : 'Empty') +
@@ -189,7 +186,10 @@ function renderBoard() {
             : ''
           return button(
             'cell:' + i,
-            connectors + inner + (order >= 0 ? `<b data-order="${order + 1}" aria-hidden="true"></b>` : ''),
+            connectors +
+              inner +
+              (marked ? '<b aria-hidden="true">✓</b>' : '') +
+              (order >= 0 ? `<b data-order="${order + 1}" aria-hidden="true"></b>` : ''),
             classes,
             `aria-label="${title}" title="${title}" tabindex="${i === 76 ? 0 : -1}"`,
           )
@@ -197,7 +197,8 @@ function renderBoard() {
   const gaps = b.filter((c, i) => c && c.id !== 'architect' && !active.has(i)).length
   update(
     $('.maphead'),
-    `<div class="maptop"><h2>${locked() ? icon('lock') : ''}${state.phase === 'review' ? { plan: 'This turn', current: 'Current layout', goal: 'Future route' }[view] : 'Your temple'}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}<span></span>${locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')}</div></div>
+    `<div class="maptop"><h2>${locked() ? icon('lock') : ''}${state.encounter ? (state.encounter.review ? 'Preview' : selection ? 'Mark tiles' : 'Rewards') : state.phase === 'review' ? { plan: 'This turn', current: 'Current layout', goal: 'Future route' }[view] : 'Your temple'}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}<span></span>${state.encounter ? button('toCards', icon('down') + ' Cards', 'small') : locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')}</div></div>
+    ${selection && !state.encounter.review ? `<div class="markBar">${glyph(selection.id)}<span>${rooms[selection.id].name} · ${selection.tiles.length}</span></div>` : ''}
     ${
       state.phase === 'review'
         ? `<div class="switch">${[
@@ -232,6 +233,7 @@ function renderBoard() {
   previousCells = cells
   previousBoard = b
   previousMarks = marks
+  previousSelection = selection
 }
 const steps = () =>
   `<ol class="steps">${['Setup', 'Plan', 'Review']
@@ -277,10 +279,8 @@ const ids = [
   'legion',
   'transcendent',
   'architect',
-  'access',
   'vault',
-  'reward',
-  'sacrificial',
+  ...restricted,
 ]
 const priorities = ['rarity', 'rare', 'packs', 'rareEffect', 'rareMods', 'magic']
 function estimateText({ runs, maps, rebuild }, farm = state.farm) {
@@ -302,11 +302,13 @@ function renderSummary(board, active) {
     .map((k) => `<div><dt>${labels[k]}</dt><dd>${mods[k] ? percent(mods[k]) : '0%'}</dd></div>`)
     .join('')
   const projected = state.phase === 'review' && view !== 'current' && plan
-  const heading = projected
-    ? view === 'goal' && goal
-      ? 'Future route'
-      : 'After this turn'
-    : 'Current bonuses'
+  const heading = state.encounter?.review
+    ? 'After changes'
+    : projected
+      ? view === 'goal' && goal
+        ? 'Future route'
+        : 'After this turn'
+      : 'Current bonuses'
   const more = Object.keys(mods).filter((k) => mods[k]).length - visible.length
   update(
     $('.summary'),
@@ -383,38 +385,190 @@ function setup() {
   let hint = 'Tap a tile to choose its room and tier. To place several of the same room, pick a brush first.'
   if (afterRun) hint = 'Erase lost tiles. Tap a room to change its tier, replace it or turn it into a Path.'
   if (moving) hint = 'Tap an empty tile for the Architect. The old chamber will clear automatically.'
-  const architect = state.board.some((c) => c?.id === 'architect') ? 'Move Architect' : 'Place Architect'
-  const action = afterRun
-    ? button(
-        'brush:architect',
-        glyph('architect') + (moving ? ' Cancel move' : ' ' + architect),
-        'small example',
-        `aria-pressed="${moving}"`,
-      )
-    : button('demo', icon('example') + ' Try example', 'small example')
+  const label = architect(state.board) >= 0 ? 'Move Architect' : 'Place Architect'
+  const action = button(
+    'brush:architect',
+    glyph('architect') + (moving ? ' Cancel move' : ' ' + label),
+    'small example',
+    `aria-pressed="${moving}"`,
+  )
   return `<h2>${afterRun ? 'Update your temple' : 'Match your temple'}</h2>
   <p>${hint}</p>
   ${!state.atlasReady && !afterRun ? button('guide', icon('guide') + ' Earn 36 Atlas points first', 'atlas-tip') : ''}
-  ${action}
+  <div class="row setupTools">${action}${afterRun ? '' : button('demo', icon('example') + ' Try example', 'small example')}</div>
   <div class="bar"><strong class="desktop">${brush ? (brush.id === 'erase' ? 'Eraser' : rooms[brush.id].name) : 'Room brushes'}</strong>
     ${button('palette', brush && brush.id !== 'erase' ? glyph(brush.id, brush.mask) + rooms[brush.id].name : icon('plus') + ' Pick brush', 'mobile small')}
     ${brush && brush.id !== 'erase' ? tierRow(brush, 'tier') : ''}
     ${button('erase', icon('erase') + ' Erase', 'small ' + (brush?.id === 'erase' ? 'active' : ''))}</div>
-  <div class="desktop">${picker(ids, 'brush', brush?.id)}</div>
+  <div class="desktop">${picker(
+    ids.filter((id) => id !== 'architect'),
+    'brush',
+    brush?.id,
+  )}</div>
   <div class="cta">${button('lock', icon('lock') + ' Lock layout', 'primary')}</div>`
 }
 function inventory() {
   return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Add Medallion...', 'small')}</div>
     <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, medal(k) + titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Drops aren’t guaranteed. Add only what you have.</span>'}</div>`
 }
+function encounterButtons() {
+  const boss = state.consoleUsed ? -1 : architect(state.board)
+  const altar = chamber(state.board)
+  if (boss < 0 && altar < 0) return ''
+  return `<div class="triggers">${boss >= 0 ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small', reachable(state.board).has(boss) ? '' : 'disabled title="Connect the Architect to the entrance first"') : ''}${altar >= 0 ? button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card', 'small') : ''}</div>`
+}
+
+function specialPanel() {
+  const e = state.encounter
+  const altar = e.kind === 'altar'
+  const current = e.cards[e.selected]
+  const exit = button('exitEvent', 'Cancel', 'small')
+  const title = altar ? 'Sacrifice Room' : 'Xipocado’s Console'
+  const header = `<div class="row"><h2>${title}</h2>${exit}</div>`
+  if (e.review) {
+    const { moves, board } = plan
+    const active = reachable(board)
+    const remaining = e.cards.filter((_, i) => !moves.some((m) => m.index === i))
+    const instructions = altar
+      ? moves.length
+        ? `<div class="use">${glyph('sacrificial')}<span>Sacrifice ${name(state.board[moves[0].i])} · ${coord(moves[0].i)}<br>Upgrade ${coord(chamber(state.board))} to ${roman[board[chamber(state.board)].t]}</span></div>`
+        : '<p>Skip this card. Keep your rooms.</p>'
+      : moves.map((m, n) => placement(m, n, m.card)).join('') +
+        (remaining.length ? '<p>Skip · ' + remaining.map((c) => rooms[c.id].name).join(' · ') + '</p>' : '') +
+        (moves.some((m) => !active.has(m.i))
+          ? '<p>Connect later · ' +
+            moves
+              .filter((m) => !active.has(m.i))
+              .map((m) => coord(m.i))
+              .join(', ') +
+            '</p>'
+          : '') +
+        (moves.some((m) => m.card.id === 'access') && !active.has(4)
+          ? '<p>Connect E1 before the Royal Access ritual.</p>'
+          : '')
+    return (
+      header +
+      instructions +
+      `<div class="cta pair">${button('reviseEvent', 'Edit tiles', 'secondary')}${button('applyEvent', moves.length ? 'Confirm changes' : 'Done', 'primary')}</div>`
+    )
+  }
+  const marked = current?.tiles ?? []
+  const cards = e.cards
+    .map((c, n) =>
+      button(
+        'selectEvent:' + n,
+        glyph(c.id) + rooms[c.id].name + ' · ' + c.tiles.length,
+        'chip' + (n === e.selected ? ' active' : ''),
+        `aria-pressed="${n === e.selected}"`,
+      ),
+    )
+    .join('')
+  const available = pool(state.board, e).filter(
+    (id) => id !== 'access' || !e.cards.some((c) => c.id === 'access'),
+  )
+  const options = altar
+    ? ''
+    : `
+   <p>Pick each offered card and mark its highlighted tiles.</p>
+   <div class="switch">${['Present', 'Below 75', '75+'].map((area) => button('area:' + area, area === 'Present' ? 'Before Doryani' : area === '75+' ? 'Level 75+' : 'Below 75', area === e.area ? 'active' : '', `aria-pressed="${area === e.area}"`)).join('')}</div>
+   ${e.area !== 'Present' ? button('biomes', (e.secrets ? '✓ ' : '+ ') + 'Secrets of the Ancients', 'small', `aria-pressed="${e.secrets}"`) : ''}
+   ${picker(available, 'special')}
+   <div class="chips">${cards}</div>`
+  const controls = current
+    ? `<div class="slotPrompt"><div class="row"><strong>${rooms[current.id].name}</strong>${altar ? '' : button('dropEvent', 'Remove', 'small')}</div>
+    <p>${altar ? 'Tap only rooms the game lets you sacrifice.' : 'Tap only the empty tiles highlighted for this card.'}</p>
+    <div class="chips">${marked.map((i) => button('cell:' + i, coord(i) + icon('close'), 'chip')).join('')}</div>
+    ${e.cards.length > 1 && marked.length ? button('copySlots', 'Use these tiles for all cards', 'small') : ''}</div>`
+    : ''
+  const medallions = altar
+    ? ''
+    : state.inventory
+        .map((k, i) =>
+          ['extra', 'reward'].includes(k)
+            ? button('usedMed:' + i, medal(k) + ' Used ' + titleOf(k), 'small')
+            : '',
+        )
+        .join('')
+  return (
+    header +
+    options +
+    controls +
+    medallions +
+    `<div class="cta">${button('solveEvent', icon('spark') + (altar ? ' Check sacrifice' : ' Solve rewards'), 'primary', e.cards.some((c) => c.tiles.length) ? '' : 'disabled')}</div>`
+  )
+}
+
+function updateEncounter(patch) {
+  change({ encounter: { ...state.encounter, ...patch } })
+}
+function markTile(i) {
+  const { kind, cards, selected } = state.encounter
+  if (!cards.length) return notify('Choose a reward card first.')
+  if (!canMark(state.board, kind, i))
+    return notify(kind === 'console' ? 'Choose an empty highlighted tile.' : 'Choose an eligible room.')
+  const tiles = cards[selected].tiles
+  const next = tiles.includes(i) ? tiles.filter((j) => j !== i) : [...tiles, i]
+  updateEncounter({ cards: cards.map((c, n) => (n === selected ? { ...c, tiles: next } : c)) })
+}
+function eventAction(a, x, i) {
+  const e = state.encounter
+  const { cards, selected } = e
+  switch (a) {
+    case 'area':
+    case 'biomes': {
+      const settings = a === 'area' ? { area: x } : { secrets: !e.secrets }
+      const ids = pool(state.board, { ...e, ...settings })
+      return updateEncounter({ ...settings, cards: cards.filter((c) => ids.includes(c.id)), selected: 0 })
+    }
+    case 'special':
+      if (cards.length >= 12) return notify('Remove a card before adding more.')
+      if (!pool(state.board, e).includes(x) || (x === 'access' && cards.some((c) => c.id === x))) return
+      updateEncounter({ cards: [...cards, { id: x, tiles: [] }], selected: cards.length })
+      return reveal('.map')
+    case 'selectEvent':
+      updateEncounter({ selected: i })
+      return reveal('.map')
+    case 'dropEvent':
+      return updateEncounter({
+        cards: cards.filter((_, n) => n !== selected),
+        selected: Math.max(0, selected - 1),
+      })
+    case 'copySlots':
+      return updateEncounter({ cards: cards.map((c) => ({ ...c, tiles: cards[selected].tiles })) })
+    case 'usedMed':
+      notify(
+        state.inventory[i] === 'extra'
+          ? 'Mark the new tile shown in game.'
+          : 'Remove the old card and enter the new reward.',
+      )
+      return change({ inventory: state.inventory.filter((_, n) => n !== i) })
+    case 'solveEvent':
+    case 'reviseEvent':
+      updateEncounter({ review: a === 'solveEvent' })
+      return reveal('.map')
+    case 'applyEvent':
+      if (e.kind === 'console') notify('After the run, update lost rooms and move the Architect.')
+      change({ board: plan.board, encounter: null, consoleUsed: e.kind === 'console' || state.consoleUsed })
+      return reveal('.map')
+    case 'exitEvent':
+      return change({ encounter: null })
+  }
+}
+
 function planning() {
+  if (state.encounter) return specialPanel()
   return `<h2>Plan turn ${state.turn}</h2>
     ${state.pending ? `<div class="after-run">${button('edit', icon('edit') + ' Update after run', 'small update')}${button('unchanged', 'No changes', 'small')}</div>` : ''}
+    ${encounterButtons()}
     <div class="row"><strong>Room cards <small>${state.hand.length}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
     <div class="chips">${state.hand.map((c, i) => button('remove:' + i, glyph(c.id, c.mask) + (c.id === 'path' ? 'Path' : rooms[c.id].name) + icon('close'), 'chip', `aria-label="Remove ${name(c)}" title="${name(c)}"`)).join('') || '<span>Tap a card for each copy you drew.</span>'}</div>
     ${inventory()}
     ${picker(
-      ids.filter((id) => offered.includes(id)),
+      ids.filter(
+        (id) =>
+          offered.includes(id) &&
+          (id !== 'sacrifice' || ![...state.board, ...state.hand].some((c) => c?.id === id)),
+      ),
       'offer',
     )}
     <div class="cta">${button('solve', icon('spark') + ' Solve turn', 'primary', state.hand.length || state.inventory.length ? '' : 'disabled')}</div>`
@@ -517,7 +671,7 @@ function review() {
     })
     .join('')
   const keep = state.inventory.filter((_, n) => !plan.spend.some((s) => s.n === n))
-  const remaining = plan.skipped.filter((i) => !['access', 'reward'].includes(state.hand[i].id)).length
+  const remaining = plan.skipped.length
   const reroll = keep.includes('reroll') && (remaining >= 3 || (!moves && remaining > 0))
   if (reroll) keep.splice(keep.indexOf('reroll'), 1)
   const skip = !moves && !reroll && state.hand.length
@@ -549,6 +703,7 @@ app.innerHTML = `<div class="board-column"><section class="map panel" aria-label
 function render() {
   const focus = document.activeElement
   const scroll = $('.controls .picker')?.scrollTop || 0
+  if (state.encounter?.review && !plan) plan = encounterPlan(state.board, state.encounter, state.atlasReady)
   if (state.phase === 'review' && !plan) calculate('plan')
   if (plan && view === 'goal' && !goal) calculate('goal')
   renderBoard()
@@ -560,7 +715,7 @@ function render() {
   }
   update(
     $('.controls'),
-    `${steps()}<div class="content">${{ setup, plan: planning, review }[state.phase]()}</div>`,
+    `${state.encounter ? '' : steps()}<div class="content">${{ setup, plan: planning, review }[state.phase]()}</div>`,
   )
   const status = $('#save')
   status.classList.toggle('unsaved', storageError)
@@ -575,6 +730,10 @@ function dialog(title, html) {
   modal.scrollTop = 0
 }
 function assign(i, c) {
+  if (c?.id === 'access' || c?.id === 'sacrifice') {
+    const old = state.board.findIndex((t) => t?.id === c.id)
+    if (old !== -1 && old !== i) return notify(rooms[c.id].name + ' already at ' + coord(old))
+  }
   if (i === 76 && !(c?.id === 'path' && c.mask & 4)) return notify('E9 needs a Path with a southwest exit.')
   const board = editTile(state.board, i, c)
   if (c?.id === 'architect') brush = null
@@ -615,7 +774,7 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}<p>Connected to ${linked(b, i).map(coord).join(', ') || 'no adjacent rooms'}.</p>${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${!locked() ? editControls(c) : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}<p>Connected to ${linked(b, i).map(coord).join(', ') || 'no adjacent rooms'}.</p>${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && !state.consoleUsed && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
 }
 function editControls(c) {
@@ -755,6 +914,8 @@ function showGuide() {
  <h3>3. Build the chain</h3>
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Follow the numbers in game, then confirm. Unused cards expire.</p>
  <h3>4. Keep the valuable rooms</h3>
+ <p>After killing the Architect, select <strong>Architect defeated</strong>. Pick each reward and mark its highlighted tiles. Use the same tiles for all cards only if the game does. Royal Access appears at level 75+ if you don’t already have it. Enable Secrets of the Ancients for biome cards.</p>
+ <p>Estazunti adds a slot. Hayoxi rerolls one reward. Enter the new choices after using either. If you get a Sacrifice Room card, mark eligible rooms to check the upgrade.</p>
  <p>Leave expendable side branches. Save room medallions for repairs. Boss kills increase losses. A room can become a Path even in the middle of a chain.</p>
  <p>After closing the temple, select Update after run. Erase losses, match new Paths, move the Architect if needed and lock again. If the board survived intact, select No changes.</p>
  <p>Tap the estimate to enter your map speed and crystal yield. After three recorded runs, the solver estimates whether your target is sustainable.</p>
@@ -764,15 +925,13 @@ function showGuide() {
 function commitTurn(reroll) {
   const inventory = state.inventory.filter((_, i) => !plan.spend.some((s) => s.n === i))
   if (reroll) inventory.splice(inventory.indexOf('reroll'), 1)
-  const hand = reroll
-    ? plan.skipped.map((i) => state.hand[i]).filter((c) => ['access', 'reward'].includes(c.id))
-    : []
   const board = plan.board.map((c) => (c && !reroll ? tile(c.id, c.t, c.mask) : c))
   change({
     ...trackTurn(state, board, reroll),
     board,
     inventory,
-    hand,
+    hand: [],
+    consoleUsed: reroll && state.consoleUsed,
     turn: state.turn + Number(!reroll),
     phase: 'plan',
   })
@@ -847,7 +1006,7 @@ function act(action) {
     case 'unchanged':
       return change(finishRun(state))
     case 'edit':
-      change({ phase: 'setup' })
+      change({ phase: 'setup', encounter: null })
       return reveal('.map')
     case 'lock':
       if (state.board[76]?.id !== 'path' || !(state.board[76].mask & 4))
@@ -872,7 +1031,19 @@ function act(action) {
     case 'tier':
       brush = { ...brush, t: i }
       return render()
+    case 'toCards':
+      return $('.controls').scrollIntoView({ block: 'start' })
+    case 'trigger':
+      if (x === 'console' && state.consoleUsed) return
+      if (x === 'console' && !reachable(state.board).has(architect(state.board)))
+        return notify('Connect the Architect to the entrance first.')
+      if (state.phase !== 'plan' || (x === 'console' ? architect(state.board) : chamber(state.board)) < 0)
+        return
+      modal.close()
+      change({ encounter: newEncounter(x, state.atlasReady) })
+      return reveal(x === 'altar' ? '.map' : '.controls')
     case 'cell':
+      if (state.encounter && !state.encounter.review) return markTile(i)
       editing = i
       if (locked()) return inspect(i)
       if (brush?.id === 'erase') return assign(i, null)
@@ -952,6 +1123,8 @@ function act(action) {
     case 'confirm':
     case 'reroll':
       return commitTurn(a === 'reroll')
+    default:
+      if (state.encounter) return eventAction(a, x, i)
   }
 }
 document.addEventListener('click', (e) => {

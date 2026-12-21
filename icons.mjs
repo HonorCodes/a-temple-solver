@@ -1,3 +1,4 @@
+import { biomes } from './rooms.mjs'
 const drawings = {
   undo: 'M8 4 3 9l5 5M3 9h10a7 7 0 0 1 0 14h-3',
   redo: 'm16 4 5 5-5 5m5-5H11a7 7 0 0 0 0 14h3',
@@ -26,6 +27,12 @@ export function icon(k) {
 }
 
 const artwork = {
+  ...Object.fromEntries(biomes.map((biome) => [biome, 'IconBiome' + biome])),
+  gems: 'IconRewardGem',
+  augments: 'IconRewardSocketable',
+  tablets: 'IconRewardTablet',
+  uniques: 'IconRewardUnique',
+  extraction: 'IconRewardExtract',
   garrison: 'IconGarrison',
   armoury: 'IconArmoury',
   commander: 'IconCommander',

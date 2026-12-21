@@ -1,9 +1,7 @@
-import { rooms } from './rooms.mjs'
+import { restoreEncounter } from './encounters.mjs'
+import { rooms, offered, restricted } from './rooms.mjs'
 import { start, tile, paths, defaultFarm, validFarm, forecast, roomCount } from './engine.mjs'
 export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
-export const offered = Object.keys(rooms).filter(
-  (k) => !['legion', 'transcendent', 'architect', 'sacrificial'].includes(k),
-)
 export const medallions = {
   lock: ['Juatalotli', 'Protect one room for the next destabilisation.'],
   upgrade: ['Quipolatl', 'Raise a room by one tier, up to III.'],
@@ -21,6 +19,8 @@ export const initial = () => ({
   turn: 1,
   phase: 'setup',
   atlasReady: false,
+  consoleUsed: false,
+  encounter: null,
   pending: null,
   turnStart: null,
   farm: defaultFarm,
@@ -39,7 +39,19 @@ function cleanTile(c) {
   return { ...tile(c.id, c.t, c.mask), locked: c.locked === true }
 }
 export function restore(raw) {
-  const { board, hand, inventory, turn, phase, atlasReady, pending, turnStart, farm } = JSON.parse(raw)
+  const {
+    board,
+    hand,
+    inventory,
+    turn,
+    phase,
+    atlasReady,
+    pending,
+    turnStart,
+    farm,
+    encounter,
+    consoleUsed,
+  } = JSON.parse(raw)
   if (
     board.length !== 81 ||
     hand.length > 12 ||
@@ -49,22 +61,33 @@ export function restore(raw) {
     !['setup', 'plan', 'review'].includes(phase)
   )
     throw Error()
+  const cards = hand.filter((c) => !restricted.includes(c?.id))
+  const items = inventory.filter(
+    (k) => typeof k !== 'string' || !k.startsWith('add:') || !restricted.includes(k.slice(4)),
+  )
   const valid = [
     ...Object.keys(medallions).filter((k) => k !== 'add'),
     ...offered.filter((k) => k !== 'path').map((k) => 'add:' + k),
   ]
   if (
     !Array.isArray(inventory) ||
-    !inventory.every((k) => valid.includes(k)) ||
-    !hand.every((c) => offered.includes(c.id))
+    !items.every((k) => valid.includes(k)) ||
+    !cards.every((c) => offered.includes(c.id))
   )
     throw Error()
+  const layout = board.map((c) => (c === null ? null : cleanTile(c)))
+  const migrated = cards.length !== hand.length || items.length !== inventory.length
   return {
-    board: board.map((c) => (c === null ? null : cleanTile(c))),
-    hand: hand.map(cleanTile),
-    inventory,
+    board: layout,
+    hand: cards.map(cleanTile),
+    inventory: items,
     turn,
-    phase,
+    consoleUsed: consoleUsed === true,
+    encounter:
+      phase === 'plan' && !(consoleUsed && encounter?.kind === 'console')
+        ? restoreEncounter(layout, encounter)
+        : null,
+    phase: migrated && phase === 'review' ? 'plan' : phase,
     farm: settings(farm),
     atlasReady: atlasReady === true,
     pending:

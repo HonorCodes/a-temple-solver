@@ -1,8 +1,9 @@
+import { newEncounter, pool, encounterPlan, canMark } from './encounters.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { glyph, medal } from './icons.mjs'
-import { rooms } from './rooms.mjs'
+import { rooms, offered, restricted, biomes } from './rooms.mjs'
 import {
   defaultFarm,
   forecast,
@@ -159,7 +160,7 @@ test('Path masks line up with the four diagonal neighbors of E8', () => {
 test('every room, boss and medallion image resolves to a distinct local WebP', () => {
   const roomIcons = [...Object.keys(rooms), 'atziri'].filter((k) => k !== 'path').map((k) => glyph(k))
   const icons = [...roomIcons, ...Object.keys(medallions).map(medal)]
-  assert.equal(new Set(icons).size, 29)
+  assert.equal(new Set(icons).size, icons.length)
   for (const icon of icons) {
     const src = icon.match(/src="(\.\/assets\/\w+\.webp)"/)[1]
     const file = readFileSync(new URL(src, import.meta.url))
@@ -412,4 +413,130 @@ test('corrupt run history does not override valid board and farming settings', (
   assert.deepEqual(loaded.farm, { ...defaultFarm, target: 33 })
   assert.equal(loaded.pending, null)
   assert.equal(loaded.board[67].id, 'path')
+})
+
+test('the hand and Uromoti exclude encounters and conversions but allow a Treasure Vault', () => {
+  const special = [...restricted, 'architect', 'sacrificial', 'legion', 'transcendent']
+  for (const id of special) assert.equal(offered.includes(id), false)
+  assert.ok(offered.includes('vault'))
+  const result = solve(
+    start(),
+    special.map((id) => tile(id)),
+    special.map((id) => 'add:' + id),
+  )
+  assert.deepEqual(result.moves, [])
+  assert.deepEqual(result.spend, [])
+  assert.deepEqual(result.skipped, [])
+  assert.deepEqual(
+    solve(start(), [tile('access'), tile('vault')], []).moves.map((m) => m.index),
+    [1],
+  )
+})
+
+test('migrating restricted cards keeps the temple, valid inventory and ordinary draws', () => {
+  const before = demo()
+  before.board[5] = tile('access')
+  before.hand.push(tile('access'), tile('reward'))
+  before.inventory.push('add:reward', 'add:access', 'add:vault')
+  const restored = restore(JSON.stringify({ ...before, phase: 'review' }))
+  assert.deepEqual(
+    restored.hand,
+    demo().hand.map((c) => ({ ...c, locked: false })),
+  )
+  assert.deepEqual(restored.inventory, ['lock', 'upgrade', 'add:vault'])
+  assert.equal(restored.phase, 'plan')
+  assert.equal(restored.board[5].id, 'access')
+})
+
+test('the Architect console depends on connection, progression, Royal Access and Secrets of the Ancients', () => {
+  const board = start()
+  const e = newEncounter('console', false)
+  assert.deepEqual(pool(board, e), [])
+  board[58] = tile('architect')
+  assert.deepEqual(pool(board, e), [])
+  board[67] = tile('path')
+  assert.deepEqual(pool(board, { ...e, area: 'Present', secrets: true }), ['reward', 'augments', 'uniques'])
+  assert.equal(pool(board, { ...e, area: 'Below 75' }).includes('access'), false)
+  assert.ok(pool(board, e).includes('access'))
+  assert.equal(pool(board, e).includes('Forest'), false)
+  assert.equal(biomes.length, 6)
+  assert.deepEqual(pool(board, { ...e, secrets: true }), restricted)
+  board[0] = tile('access')
+  assert.equal(pool(board, e).includes('access'), false)
+})
+
+test('each console card needs its own allowed slot, including disconnected tiles', () => {
+  const { board } = demo()
+  const event = newEncounter('console', false)
+  event.cards = [
+    { id: 'access', tiles: [4, 5] },
+    { id: 'reward', tiles: [4] },
+    { id: 'gems', tiles: [] },
+    { id: 'augments', tiles: [14, 76, -1, 81] },
+    { id: 'vault', tiles: [7] },
+  ]
+  const plan = encounterPlan(board, event, false)
+  assert.deepEqual(
+    plan.moves.map((m) => [m.index, m.i]),
+    [
+      [0, 5],
+      [1, 4],
+    ],
+  )
+  assert.equal(plan.board[14].id, 'architect')
+  assert.equal(plan.board[4].id, 'reward')
+  assert.equal(plan.board[5].id, 'access')
+  assert.equal(board[5], null)
+  assert.equal(forecast(plan.board).count, forecast(board).count)
+  for (const i of [14, 76, 81, -1, 1.5, '5']) assert.equal(canMark(board, 'console', i), false)
+})
+
+test('Royal Access prefers E1 and priority switches to currency after Atlas completion', () => {
+  const { board } = demo()
+  const event = newEncounter('console', false)
+  event.cards = [
+    { id: 'reward', tiles: [4] },
+    { id: 'access', tiles: [4] },
+  ]
+  assert.equal(encounterPlan(board, event, false).board[4].id, 'access')
+  assert.equal(encounterPlan(board, event, true).board[4].id, 'reward')
+  event.cards = [{ id: 'access', tiles: [77, 4] }]
+  assert.equal(encounterPlan(board, event, true).board[4].id, 'access')
+})
+
+test('a saved console keeps duplicate draws and drops invalid tile selections', () => {
+  const state = { ...demo(), phase: 'plan', encounter: newEncounter('console', true) }
+  state.encounter.cards = [
+    { id: 'gems', tiles: [0] },
+    { id: 'gems', tiles: [0, 1] },
+  ]
+  const load = () => restore(JSON.stringify(state))
+  assert.deepEqual(load().encounter, state.encounter)
+  assert.equal(encounterPlan(state.board, load().encounter, true).moves.length, 2)
+  state.encounter.cards[1].tiles = [76]
+  assert.equal(load().encounter, null)
+  assert.deepEqual(
+    load().hand,
+    state.hand.map((c) => ({ ...c, locked: false })),
+  )
+})
+
+test('sacrifice upgrades the chamber only for an offered target that preserves the chain', () => {
+  const board = start()
+  board[67] = tile('sacrifice')
+  board[75] = tile('synth')
+  board[74] = tile('surgeon')
+  board[77] = tile('synth')
+  const e = newEncounter('altar', false)
+  e.cards[0].tiles = [75, 67]
+  assert.deepEqual(encounterPlan(board, e, false).moves, [])
+  e.cards[0].tiles.push(77)
+  const plan = encounterPlan(board, e, false)
+  assert.equal(plan.board[67].t, 2)
+  assert.equal(plan.board[77], null)
+  assert.equal(plan.board[75].id, 'synth')
+  assert.equal(board[67].t, 1)
+  assert.equal(solve(board, [tile('sacrifice')], ['add:sacrifice']).moves.length, 0)
+  board[67] = tile('sacrifice', 3)
+  assert.deepEqual(encounterPlan(board, e, false).moves, [])
 })

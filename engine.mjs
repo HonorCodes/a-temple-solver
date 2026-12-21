@@ -1,4 +1,4 @@
-import { rooms } from './rooms.mjs'
+import { rooms, offered, restricted } from './rooms.mjs'
 
 export const coord = (i) => 'ABCDEFGHI'[i % 9] + (1 + Math.floor(i / 9))
 export const start = () => Array.from({ length: 81 }, (_, i) => (i === 76 ? tile('path') : null))
@@ -64,7 +64,7 @@ export function validFarm(farm) {
     farm.history.every((s) => roomCount(s?.before) && roomCount(s.sent) && roomCount(s.kept))
   )
 }
-const utility = new Set(['path', 'architect', 'access', 'reward', 'sacrificial'])
+const utility = new Set(['path', 'architect', ...restricted, 'sacrificial'])
 export function pace(farm) {
   const { history } = farm
   const n = history.length
@@ -127,7 +127,14 @@ function exposure(board, active, policy) {
     exposed = 0
   for (const i of active) {
     const c = board[i]
-    if (i === 76 || c.locked || c.id === 'architect' || linked(board, i).length !== 1) continue
+    if (
+      i === 76 ||
+      c.locked ||
+      restricted.includes(c.id) ||
+      c.id === 'architect' ||
+      linked(board, i).length !== 1
+    )
+      continue
     const worth = value(rooms[c.id].tiers[c.t - 1])
     if (c.id === 'path') buffers++
     else if (c.t === 1 && worth < 8) buffers += 0.5
@@ -322,7 +329,7 @@ function moves(state, cards, limit, farm) {
       key = card.id + card.mask + card.t
     if (seen.has(key)) continue
     seen.add(key)
-    if (card.id === 'access' && b.some((c) => c?.id === 'access')) continue
+    if (card.id === 'sacrifice' && b.some((c) => c?.id === 'sacrifice')) continue
     const choices = []
     for (const [i, near] of frontier) {
       if (!eligible(b, i, card, near)) continue
@@ -359,9 +366,7 @@ function moves(state, cards, limit, farm) {
             ? end && onward && degree <= 1
               ? 7
               : 12
-            : ['access', 'reward'].includes(card.id)
-              ? 8
-              : 2
+            : 2
       const stored = state.stored + Number(!!card.source)
       const repair = join || (degree === 1 && end && upgrades > 0)
       const reserve = card.source ? (7 + policy.time + (repair ? 0 : policy.buffers ? 7 : 0)) * stored : 0
@@ -412,7 +417,7 @@ function growthMove(state, cards, candidates) {
   for (const next of candidates) {
     const { index, i } = next.moves[0]
     const card = cards[index]
-    if (card.source || ['access', 'reward'].includes(card.id)) continue
+    if (card.source) continue
     if (next.modifiers < state.modifiers || next.remainingCost > state.remainingCost) continue
     if (closesLoop(next.b, i)) continue
     if (next.active.size > state.active.size + 1) return { ...next, extension: 'reconnect' }
@@ -430,7 +435,7 @@ function search(board, cards, width, depth, farm) {
   let best = {
     b: board,
     active,
-    remaining: cards.map((_, i) => i),
+    remaining: cards.flatMap((card, i) => (offered.includes(card.id) ? [i] : [])),
     moves: [],
     extra: 0,
     policy,
@@ -459,11 +464,13 @@ function search(board, cards, width, depth, farm) {
 export function solve(board, hand, inventory, farm = defaultFarm) {
   const cards = hand.slice()
   inventory.forEach((item, n) => {
-    if (item.startsWith('add:')) cards.push({ ...tile(item.slice(4)), source: n + 1 })
+    const id = item.slice(4)
+    if (item.startsWith('add:') && id !== 'path' && offered.includes(id))
+      cards.push({ ...tile(id), source: n + 1 })
   })
   let best = search(board, cards, 14, cards.length, farm)
   let noPlacement = false
-  if (hand.length && !best.moves.length) {
+  if (hand.some((c) => offered.includes(c.id)) && !best.moves.length) {
     const choices = moves(best, cards, board.length, farm).sort((a, b) => b.score - a.score)
     noPlacement = !choices.length
     if (!best.policy.maintenance) best = growthMove(best, cards, choices) ?? best
@@ -483,8 +490,7 @@ export function solve(board, hand, inventory, farm = defaultFarm) {
       const base = value(totals(boardAfter, best.active))
       for (const i of best.active) {
         const c = boardAfter[i]
-        if (c.id === 'path' || c.locked || ['architect', 'reward', 'access', 'sacrificial'].includes(c.id))
-          continue
+        if (utility.has(c.id) || c.locked) continue
         if (kind === 'upgrade' && c.t >= Math.min(rooms[c.id].max, 3)) continue
         const copy = boardAfter.slice()
         copy[i] = kind === 'upgrade' ? { ...c, t: c.t + 1 } : null
@@ -543,4 +549,26 @@ export function future(board, farm = defaultFarm) {
     steps.push({ ...m, card: cards[m.index] })
   }
   return { board: b, steps }
+}
+export function sacrificePlan(board, targets) {
+  const altar = board.findIndex((c) => c?.id === 'sacrifice' && c.t < 3)
+  const active = reachable(board)
+  let best = { board, moves: [] }
+  if (altar < 0) return best
+  let score = value(totals(board, active))
+  for (const i of targets) {
+    const c = board[i]
+    if (!c || c.locked || utility.has(c.id) || i === altar) continue
+    const copy = board.slice()
+    copy[i] = null
+    const next = place(copy, altar, tile('sacrifice', board[altar].t + 1))
+    const connected = reachable(next)
+    if (!connected.has(altar) || [...active].some((j) => j !== i && !connected.has(j))) continue
+    const gain = value(totals(next, connected))
+    if (gain > score) {
+      best = { board: next, moves: [{ i, card: tile('sacrificial'), index: 0 }] }
+      score = gain
+    }
+  }
+  return best
 }
