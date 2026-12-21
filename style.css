@@ -73,6 +73,11 @@ button:active:not(:disabled) {
     background: #f6d399;
     border-color: #ffe5af;
   }
+  .tools [data-act='reset']:hover {
+    background: #972e30;
+    border-color: #f88078;
+    color: #fff0e9;
+  }
   .grid .cell:hover {
     background: #59402b;
     color: var(--gold);
@@ -247,6 +252,11 @@ dialog {
 }
 .tools {
   gap: 2px;
+}
+.tools [data-act='reset'] {
+  color: #ffaaa0;
+  background: #651f21;
+  border-color: #c75551;
 }
 .tools span {
   height: 18px;
