@@ -119,55 +119,68 @@ function preview() {
   if (!plan || state.phase !== 'review' || view === 'current') return state.board
   return view === 'goal' && goal ? goal.board : plan.board
 }
-function board() {
+let previousCells = []
+let previousBoard, previousMarks
+const noMoves = []
+const markup = new WeakMap()
+function update(element, html) {
+  if (markup.get(element) === html) return
+  element.innerHTML = html
+  markup.set(element, html)
+}
+function renderBoard() {
   const b = preview(),
     active = reachable(b)
   const marks =
     plan && state.phase === 'review' && view !== 'current'
       ? view === 'goal'
-        ? goal?.steps || []
+        ? goal?.steps || noMoves
         : plan.moves
-      : []
-  const cells = b.map((c, i) => {
-    const order = marks.findIndex((m) => m.i === i)
-    const classes = [
-      'cell',
-      c ? 'filled' : '',
-      c?.id === 'path' ? 'road' : '',
-      order >= 0 ? 'proposed' : '',
-      c && c.id !== 'architect' && !active.has(i) ? 'isolated' : '',
-      c?.locked ? 'protected' : '',
-    ].join(' ')
-    const title =
-      (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
-      coord(i) +
-      ' · ' +
-      (c ? name(c) : 'Empty') +
-      (c?.locked ? ' · Protected' : '') +
-      (c && c.id !== 'architect' && !active.has(i) ? ' · Disconnected' : '')
-    const neighbors = c ? linked(b, i) : []
-    const exits = c?.id === 'path' ? neighbors.reduce((mask, j) => mask | direction(i, j), c.mask) : 0
-    const connectors = c
-      ? neighbors
-          .filter((j) => j > i)
-          .map((j) => `<i class="link ${j === i + 1 ? 'east' : 'south'}"></i>`)
-          .join('')
-      : ''
-    const inner = c
-      ? glyph(c.id, exits) +
-        (rooms[c.id].max > 1 ? `<small aria-hidden="true">${roman[c.t]}</small>` : '') +
-        (c.locked ? icon('lock') : '')
-      : ''
-    return button(
-      'cell:' + i,
-      connectors + inner + (order >= 0 ? `<b data-order="${order + 1}" aria-hidden="true"></b>` : ''),
-      classes,
-      `aria-label="${title}" title="${title}" tabindex="${i === 76 ? 0 : -1}"`,
-    )
-  })
+      : noMoves
+  const cells =
+    b === previousBoard && marks === previousMarks
+      ? previousCells
+      : b.map((c, i) => {
+          const order = marks.findIndex((m) => m.i === i)
+          const classes = [
+            'cell',
+            c ? 'filled' : '',
+            c?.id === 'path' ? 'road' : '',
+            order >= 0 ? 'proposed' : '',
+            c && c.id !== 'architect' && !active.has(i) ? 'isolated' : '',
+            c?.locked ? 'protected' : '',
+          ].join(' ')
+          const title =
+            (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
+            coord(i) +
+            ' · ' +
+            (c ? name(c) : 'Empty') +
+            (c?.locked ? ' · Protected' : '') +
+            (c && c.id !== 'architect' && !active.has(i) ? ' · Disconnected' : '')
+          const neighbors = c ? linked(b, i) : []
+          const exits = c?.id === 'path' ? neighbors.reduce((mask, j) => mask | direction(i, j), c.mask) : 0
+          const connectors = c
+            ? neighbors
+                .filter((j) => j > i)
+                .map((j) => `<i class="link ${j === i + 1 ? 'east' : 'south'}"></i>`)
+                .join('')
+            : ''
+          const inner = c
+            ? glyph(c.id, exits) +
+              (rooms[c.id].max > 1 ? `<small aria-hidden="true">${roman[c.t]}</small>` : '') +
+              (c.locked ? icon('lock') : '')
+            : ''
+          return button(
+            'cell:' + i,
+            connectors + inner + (order >= 0 ? `<b data-order="${order + 1}" aria-hidden="true"></b>` : ''),
+            classes,
+            `aria-label="${title}" title="${title}" tabindex="${i === 76 ? 0 : -1}"`,
+          )
+        })
   const gaps = b.filter((c, i) => c && c.id !== 'architect' && !active.has(i)).length
-  return `<section class="map panel" aria-label="Temple board">
-    <div class="maptop"><h2>${locked() ? icon('lock') : ''}${state.phase === 'review' ? { plan: 'This turn', current: 'Current layout', goal: 'Future route' }[view] : 'Your temple'}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}<span></span>${locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')}</div></div>
+  update(
+    $('.maphead'),
+    `<div class="maptop"><h2>${locked() ? icon('lock') : ''}${state.phase === 'review' ? { plan: 'This turn', current: 'Current layout', goal: 'Future route' }[view] : 'Your temple'}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}<span></span>${locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')}</div></div>
     ${
       state.phase === 'review'
         ? `<div class="switch">${[
@@ -180,18 +193,27 @@ function board() {
             )
             .join('')}</div>`
         : ''
-    }
-    <div class="viewport${enlarged ? ' enlarged' : ''}"><div class="board">
-      <div class="grid">
-        <div class="axis cols" aria-hidden="true">${[...'ABCDEFGHI'].map((x) => '<span>' + x + '</span>').join('')}</div>
-        <div class="axis rows" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => '<span>' + (i + 1) + '</span>').join('')}</div>
-        <div class="chamber" role="img" aria-label="Atziri’s Chamber" title="Atziri’s Chamber">${glyph('atziri')}</div>
-        <div class="foyer"><span>Entrance</span></div>
-        ${cells.join('')}
-      </div>
-    </div></div>
-    <div class="mapfoot">${button('zoom', icon(enlarged ? 'minus' : 'plus') + (enlarged ? 'Fit board' : 'Zoom in'), 'small', `aria-pressed="${enlarged}"`)}${gaps ? button('gaps', icon('info') + gaps + ' disconnected', 'warning small') : `<span>${count(b)} / 81 tiles</span>`}${button('stats', icon('stats') + ' Modifiers', 'small')}</div>
-  </section>`
+    }`,
+  )
+  update(
+    $('.mapfoot'),
+    `${button('zoom', icon(enlarged ? 'minus' : 'plus') + (enlarged ? 'Fit board' : 'Zoom in'), 'small', `aria-pressed="${enlarged}"`)}${gaps ? button('gaps', icon('info') + gaps + ' disconnected', 'warning small') : `<span>${count(b)} / 81 tiles</span>`}${button('stats', icon('stats') + ' Modifiers', 'small')}`,
+  )
+  if (cells === previousCells) return
+  if (!previousCells.length) {
+    $('.grid').insertAdjacentHTML('beforeend', cells.join(''))
+  } else {
+    const buttons = $('.grid').getElementsByClassName('cell')
+    const tabStop = $('.grid .cell[tabindex="0"]')?.dataset.act ?? 'cell:76'
+    cells.forEach((html, i) => {
+      if (previousCells[i] === html) return
+      buttons[i].outerHTML = html
+      buttons[i].tabIndex = buttons[i].dataset.act === tabStop ? 0 : -1
+    })
+  }
+  previousCells = cells
+  previousBoard = b
+  previousMarks = marks
 }
 const steps = () =>
   `<ol class="steps">${['Setup', 'Plan', 'Review']
@@ -348,32 +370,41 @@ function review() {
   ${changes ? `<div class="delta"><strong>Estimated change</strong>${changes}</div>` : ''}
   <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>`
 }
+$('#nav').innerHTML =
+  button('guide', icon('guide') + '<span>Quick guide</span>', 'navbtn', 'aria-label="Quick guide"') +
+  tool('menu', 'menu', 'Temple menu')
+app.innerHTML = `<section class="map panel" aria-label="Temple board">
+    <div class="maphead"></div>
+    <div class="viewport"><div class="board">
+      <div class="grid">
+        <div class="axis cols" aria-hidden="true">${[...'ABCDEFGHI'].map((x) => '<span>' + x + '</span>').join('')}</div>
+        <div class="axis rows" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => '<span>' + (i + 1) + '</span>').join('')}</div>
+        <div class="chamber" role="img" aria-label="Atziri’s Chamber" title="Atziri’s Chamber">${glyph('atziri')}</div>
+        <div class="foyer"><span>Entrance</span></div>
+      </div>
+    </div></div>
+    <div class="mapfoot"></div>
+  </section><section class="panel controls"></section>`
 function render() {
-  const focus = document.activeElement?.dataset.act
-  const scrollBox = $('.viewport.enlarged')
-  const pan = scrollBox && [scrollBox.scrollLeft, scrollBox.scrollTop]
-  const y = window.scrollY,
-    scroll = $('.picker')?.scrollTop || 0
+  const focus = document.activeElement
+  const scroll = $('.controls .picker')?.scrollTop || 0
   if (state.phase === 'review' && !plan) calculate('plan')
   if (plan && view === 'goal' && !goal) calculate('goal')
-  $('#nav').innerHTML =
-    button('guide', icon('guide') + '<span>Quick guide</span>', 'navbtn', 'aria-label="Quick guide"') +
-    tool('menu', 'menu', 'Temple menu')
-  app.innerHTML =
-    board() +
-    `<section class="panel controls">${steps()}<div class="content">${{ setup, plan: planning, review }[state.phase]()}</div></section>`
-  $('#save').textContent = storageError ? 'Local save unavailable. Export a copy.' : 'Saved on this device'
-  if ($('.picker')) $('.picker').scrollTop = scroll
-  if (enlarged) {
-    const box = $('.viewport')
-    const [left, top] = pan || [
-      (box.scrollWidth - box.clientWidth) / 2,
-      (box.scrollHeight - box.clientHeight) / 2,
-    ]
-    box.scrollTo(left, top)
+  renderBoard()
+  const box = $('.viewport')
+  if (box.classList.contains('enlarged') !== enlarged) {
+    box.classList.toggle('enlarged', enlarged)
+    if (enlarged)
+      box.scrollTo((box.scrollWidth - box.clientWidth) / 2, (box.scrollHeight - box.clientHeight) / 2)
   }
-  if (focus) document.querySelector(`[data-act="${focus}"]`)?.focus({ preventScroll: true })
-  window.scrollTo(0, y)
+  update(
+    $('.controls'),
+    `${steps()}<div class="content">${{ setup, plan: planning, review }[state.phase]()}</div>`,
+  )
+  $('#save').textContent = storageError ? 'Local save unavailable. Export a copy.' : 'Saved on this device'
+  if (scroll && $('.controls .picker')) $('.controls .picker').scrollTop = scroll
+  if (focus?.dataset.act && !focus.isConnected)
+    document.querySelector(`[data-act="${focus.dataset.act}"]`)?.focus({ preventScroll: true })
 }
 function dialog(title, html) {
   modal.innerHTML = `<div class="row"><h2 id="dialogtitle">${title}</h2>${tool('close', 'close', 'Close')}</div>${html}<div role="alert" id="error"></div>`
@@ -387,10 +418,24 @@ function assign(i, c) {
   modal.close()
   change({ board })
 }
-function choosePath(action) {
+function choosePath(action, current) {
+  const entrance = action === 'oriented' && editing === 76
+  const connected = current ? linked(state.board, editing).map(coord).join(', ') : ''
+  const options = paths
+    .filter((m) => !entrance || m & 4)
+    .map((m) => {
+      const selected = m === current?.mask
+      return button(
+        action + ':' + m,
+        glyph('path', m),
+        selected ? 'active' : '',
+        `aria-label="${pathName(m)}" title="${pathName(m)}" aria-pressed="${selected}"`,
+      )
+    })
+    .join('')
   dialog(
-    'Match the Path exits',
-    `<p>Match the diagonal exits shown on your card.</p><div class="pathlist">${paths.map((m) => button(action + ':' + m, glyph('path', m), '', `aria-label="${pathName(m)}" title="${pathName(m)}"`)).join('')}</div>`,
+    current ? coord(editing) + ' · Path' : 'Match the Path exits',
+    `<p>${entrance ? 'Keep the southwest exit open for the entrance.' : 'Match the diagonal exits shown on your card.'}</p><div class="pathlist">${options}</div>${connected ? `<p>Connected to ${connected}.</p>` : ''}${current ? editControls(current) : ''}`,
   )
 }
 function inspect(i) {
@@ -400,6 +445,7 @@ function inspect(i) {
     notify('Empty tile ' + coord(i))
     return
   }
+  if (!locked() && c.id === 'path') return choosePath('oriented', c)
   const r = rooms[c.id]
   const bonus = Object.entries(r.tiers[c.t - 1])
     .map(([k, v]) => `<div class="row"><span>${labels[k]}</span><strong>${percent(v)}</strong></div>`)
@@ -410,7 +456,7 @@ function inspect(i) {
   )
 }
 function editControls(c) {
-  return `${tierRow(c, 'level')}${c.id === 'path' ? button('orient', 'Change exits', 'secondary') : ''}${editing === 76 ? '' : `<div class="pair">${button('delete', 'Remove', 'secondary')}${button('replace', 'Replace', 'primary')}</div>`}`
+  return `${tierRow(c, 'level')}${editing === 76 ? '' : `<div class="pair">${button('delete', 'Remove', 'secondary')}${button('replace', 'Replace', 'primary')}</div>`}`
 }
 function showMedals() {
   dialog(
@@ -542,8 +588,8 @@ function act(action) {
     case 'palette':
       return dialog('Pick a brush', picker(ids, 'brush', brush?.id))
     case 'brush':
-      modal.close()
       if (x === 'path') return choosePath('pathBrush')
+      modal.close()
       brush = brush?.id === x ? null : tile(x, minimum(x))
       return render()
     case 'pathBrush':
@@ -582,8 +628,6 @@ function act(action) {
       return
     case 'place':
       return assign(editing, temp)
-    case 'orient':
-      return choosePath('oriented')
     case 'oriented':
       if (editing === 76 && !(i & 4)) {
         $('#error').textContent = 'Choose a Path with a southwest exit for E9.'
