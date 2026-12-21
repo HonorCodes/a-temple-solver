@@ -5,15 +5,14 @@
 <h1 align="center">Temple Solver</h1>
 
 <p align="center">
-  Plan your next Vaal Temple run in Path of Exile 2.<br>
+  A Vaal Temple planner for Path of Exile&nbsp;2.<br>
   See where to place each card, which medallions to use and how your bonuses change.
 </p>
 
 <p align="center">
-  <strong><a href="https://honorcodes.github.io/a-temple-solver/">Open Temple Solver</a></strong>
-  &nbsp; · &nbsp; <a href="#try-a-turn">Try a turn</a>
-  &nbsp; · &nbsp; <a href="#farm-the-temple">Farming</a>
-  &nbsp; · &nbsp; <a href="#run-locally">Run locally</a>
+  <strong><a href="https://honorcodes.github.io/a-temple-solver/">Open solver</a></strong>
+  · <a href="#try-a-turn">Example</a>
+  · <a href="#farm-the-temple">Farming</a>
 </p>
 
 [![A solved turn with four numbered placements, a B7 upgrade, C8 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
@@ -83,9 +82,9 @@ The example starts with eight qualifying rooms, so you need 42 more. At one room
 |                        5 |                                 51 |                    12 |
 |                        6 |                                 42 |                    10 |
 
-Measure your pace over several runs. If you keep two new rooms over four runs, enter **0.5** for **Net rooms per run**. If you lose as many rooms as you add, the estimate no longer applies.
+**The estimate assumes a steady pace.** A larger temple can lose more rooms each run. Measure your pace over several runs. If you keep two new rooms over four runs, enter **0.5** for **Net rooms per run**. If you lose as many rooms as you add, the estimate no longer applies.
 
-The room goal is a planning target. You can earn currency before you reach it. To compare strategies, include time spent collecting crystals, building and repairing the temple.
+You can earn currency before you reach 50 rooms. The solver does not check whether you can maintain that many rooms. To compare strategies, include time spent collecting crystals, building and repairing the temple.
 
 <details>
 <summary><strong>How the solver compares moves</strong></summary>
