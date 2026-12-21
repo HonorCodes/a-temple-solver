@@ -1,8 +1,9 @@
-import { royalSlot } from './rush.mjs'
+import { bossRoute } from './rush.mjs'
 import { restricted, biomes } from './rooms.mjs'
 import {
   afterRun,
   atlasRules,
+  atziriDoor,
   royalAtRisk,
   reachable,
   tile,
@@ -73,21 +74,55 @@ export function restoreEncounter(board, event) {
   return next
 }
 
+function rushRewards(board, projected, cards) {
+  const royal = cards.find((c) => c.card.id === 'access')
+  if (!royal) return { board, moves: [] }
+  let plans = [{ board, projected, moves: [] }]
+  for (const entry of [royal, ...cards.filter((c) => c !== royal)]) {
+    const choices = entry === royal ? [] : plans.slice()
+    const seen = new Set()
+    const { card, index } = entry
+    for (const plan of plans) {
+      if (plan.route?.ready && !plan.unsafe) continue
+      for (const i of entry.choices) {
+        if (plan.board[i]) continue
+        const moves = [...plan.moves, { index, card, i }]
+        const key =
+          moves[0].i +
+          ':' +
+          moves
+            .slice(1)
+            .map((m) => m.i)
+            .sort()
+            .join()
+        if (seen.has(key)) continue
+        seen.add(key)
+        const current = plan.board.slice()
+        const after = plan.projected.slice()
+        current[i] = after[i] = card
+        const route = bossRoute(after)
+        if (!route.tiles.length) continue
+        const unsafe = royalAtRisk(current) || royalAtRisk(after)
+        choices.push({ board: current, projected: after, moves, route, unsafe })
+      }
+    }
+    choices.sort(
+      (a, b) =>
+        Number(a.unsafe) - Number(b.unsafe) ||
+        a.route.gaps.length - b.route.gaps.length ||
+        a.moves.length - b.moves.length ||
+        a.route.cost - b.route.cost ||
+        Number(b.route.target === atziriDoor) - Number(a.route.target === atziriDoor),
+    )
+    plans = choices.slice(0, 24)
+  }
+  const best = plans.find((p) => !p.unsafe)
+  return best ? { board: best.board, moves: best.moves } : { board, moves: [], noSafeSlot: true }
+}
+
 export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
   if (event.kind === 'altar') return sacrificePlan(board, event.cards[0].tiles, rules.cap)
   const allowed = pool(board, event)
-  if (rush && event.kind === 'console') {
-    if (!allowed.includes('access')) return { board, moves: [] }
-    const index = event.cards.findIndex((c) => c.id === 'access')
-    if (index < 0) return { board, moves: [] }
-    const slots = event.cards[index].tiles.filter((i) => canMark(board, 'console', i))
-    const i = royalSlot(board, slots, rules)
-    if (i === undefined) return { board, moves: [], noSafeSlot: true }
-    const next = board.slice()
-    const card = tile('access')
-    next[i] = card
-    return { board: next, moves: [{ index, i, card }] }
-  }
   const projected = afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board
   const active = reachable(projected)
   const priority = ['access', 'reward', 'gems', 'extraction']
@@ -101,7 +136,7 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
       const score = (i) => {
         const near = adj[i].filter((j) => active.has(j) && connects(card, projected[j]))
         return (
-          (id === 'access' && i === 4 ? 120 : 0) +
+          (id === 'access' && i === atziriDoor ? 120 : 0) +
           (near.length ? 100 - near.length : 0) +
           (id === 'access' ? 12 - Math.floor(i / 9) - Math.abs((i % 9) - 4) : 0)
         )
@@ -110,6 +145,7 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
       return [{ index, card, choices }]
     })
     .sort((a, b) => rank(a.card.id) - rank(b.card.id))
+  if (rush && allowed.includes('access')) return rushRewards(board, projected, cards)
   function assign(taken, entry, seen, slots = entry.choices) {
     for (const i of [...slots].sort((a, b) => Number(taken.has(a)) - Number(taken.has(b)))) {
       if (seen.has(i)) continue

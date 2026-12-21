@@ -14,11 +14,12 @@ export const adj = Array.from({ length: 81 }, (_, i) =>
   [i - 9, i % 9 === 8 ? -1 : i + 1, i + 9, i % 9 === 0 ? -1 : i - 1].filter((x) => x >= 0 && x < 81),
 )
 export const direction = (i, j) => ({ '-9': 1, 1: 2, 9: 4, '-1': 8 })[j - i]
+const anyNeighbor = new Set(['path', 'architect', ...restricted])
 export function connects(a, b) {
   if (!a || !b) return false
   return (
-    ['path', 'architect', 'access'].includes(a.id) ||
-    ['path', 'architect', 'access'].includes(b.id) ||
+    anyNeighbor.has(a.id) ||
+    anyNeighbor.has(b.id) ||
     rooms[a.id].links.includes(b.id) ||
     rooms[b.id].links.includes(a.id)
   )
@@ -28,6 +29,15 @@ export function reachable(b, from = 76) {
   const seen = new Set(b[from] ? [from] : [])
   for (const i of seen) for (const j of linked(b, i)) seen.add(j)
   return seen
+}
+function needsConnection(c) {
+  return !!c && c.id !== 'architect' && !restricted.includes(c.id)
+}
+export function disconnected(board, active = reachable(board)) {
+  return board.flatMap((c, i) => (!active.has(i) && needsConnection(c) ? [i] : []))
+}
+export function exposedRewards(board, active = reachable(board)) {
+  return [...active].filter((i) => restricted.includes(board[i].id) && !board[i].locked)
 }
 export const atziriDoor = 4
 export function royalAtRisk(board, active = reachable(board)) {
@@ -410,6 +420,7 @@ export function options(b, active) {
 function moves(state, cards, limit, farm) {
   const route = !farm
   const { b, active, policy, rules } = state
+  const royal = b.findIndex((c) => c?.id === 'access')
   const frontier = options(b, active)
   const seen = new Set()
   const candidates = []
@@ -425,18 +436,19 @@ function moves(state, cards, limit, farm) {
       const degree = near.filter((j) => connects(card, b[j])).length
       const onward = adj[i].filter((j) => !b[j]).length
       const end = near.some((j) => connects(card, b[j]) && linked(b, j).length + Number(j === 76) <= 1)
-      const join = adj[i].some((j) => b[j] && !active.has(j) && connects(card, b[j]))
+      const join = adj[i].some((j) => !active.has(j) && needsConnection(b[j]) && connects(card, b[j]))
+      const bridge = join || (!active.has(royal) && adj[i].includes(royal))
       const upgrades = near.filter(
         (j) => rooms[b[j].id].upgrades.includes(card.id) || rooms[card.id].upgrades.includes(b[j].id),
       ).length
-      const rank = upgrades * 4 + Number(end) * 3 + Number(join) * 10 + onward - (degree - 1) * 2
+      const rank = upgrades * 4 + Number(end) * 3 + Number(bridge) * 10 + onward - (degree - 1) * 2
       const tail = state.moves.at(-1)?.i
       const continues = tail !== undefined && near.includes(tail) && connects(card, b[tail])
       const bends = route ? (continues ? 22 : 0) + (end ? 12 : 0) - Math.max(0, degree - 1) * 48 : 0
-      choices.push({ i, rank: rank + bends, degree, end, onward, join, bends, upgrades })
+      choices.push({ i, rank: rank + bends, degree, end, onward, join, bridge, bends, upgrades })
     }
     choices.sort((a, b) => b.rank - a.rank)
-    for (const { i, degree, end, onward, join, bends, upgrades } of choices.slice(0, limit)) {
+    for (const { i, degree, end, onward, join, bridge, bends, upgrades } of choices.slice(0, limit)) {
       const next = place(b, i, card, rules.cap)
       const access = reachable(next)
       if ((route || state.remaining.length === 1) && royalAtRisk(next, access)) continue
@@ -444,13 +456,13 @@ function moves(state, cards, limit, farm) {
       const score = lastingValue(next, access, rules)
       const path = card.id === 'path'
       const sidePath =
-        path && degree === 1 && !end && policy?.buffers && !join && active.size + 1 <= policy.pathLimit
+        path && degree === 1 && !end && policy?.buffers && !bridge && active.size + 1 <= policy.pathLimit
       const growth = sidePath
         ? 0
         : (end ? (policy?.maintenance ? 1 : 6) : -5) + (onward ? 1 : -3) - Math.max(0, degree - 1) * 15
       const penalty = sidePath
         ? 6
-        : path && policy && active.size >= policy.pathLimit && !join
+        : path && policy && active.size >= policy.pathLimit && !bridge
           ? 18
           : path
             ? end && onward && degree <= 1
@@ -461,12 +473,14 @@ function moves(state, cards, limit, farm) {
       const repair = join || (degree === 1 && end && upgrades > 0)
       const reserve = card.source ? (7 + policy.time + (repair ? 0 : policy.buffers ? 7 : 0)) * stored : 0
       const remainingCost = farm ? effort(next, access, farm, policy) : 0
+      const opensAtziri =
+        access.has(royal) && access.has(atziriDoor) && !(active.has(royal) && active.has(atziriDoor))
       const extra =
         state.extra +
         growth +
         bends -
         penalty +
-        (join ? 5 : 0) -
+        (join || opensAtziri ? 5 : 0) -
         reserve -
         (card.id === 'spymaster' && b.some((c) => c?.id === 'spymaster') ? 3 : 0)
       candidates.push({
@@ -511,7 +525,11 @@ function growthMove(state, cards, candidates) {
     if (card.source) continue
     if (next.modifiers < state.modifiers || next.remainingCost > state.remainingCost) continue
     if (closesLoop(next.b, i)) continue
-    if (next.active.size > state.active.size + 1) return { ...next, extension: 'reconnect' }
+    if (
+      next.active.size > state.active.size + 1 &&
+      [...next.active].some((j) => !state.active.has(j) && needsConnection(state.b[j]))
+    )
+      return { ...next, extension: 'reconnect' }
     if (next.modifiers > state.modifiers) return { ...next, extension: 'bonus' }
     if (card.id === 'path' && adj[i].some((j) => !next.b[j] && adj[j].every((k) => !state.b[k])))
       return { ...next, extension: 'space' }

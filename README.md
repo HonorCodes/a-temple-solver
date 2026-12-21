@@ -37,7 +37,7 @@ Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25
 
 1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. Use a brush for repeated rooms.
 2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room for one destabilisation.
-3. **Enter your hand.** Add each card, including duplicates. Select **Add Medallion...** only for drops you have. For Uromoti, choose the room it grants.
+3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
 4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
 5. **Apply the highlighted actions.** If you use Puhuarte, select **Record reroll** and enter the replacement cards. Select **Solve turn** again and follow the new steps.
 6. **Confirm turn** once the board matches the game. If a boss is within reach, record the fight or skip it.
@@ -70,9 +70,9 @@ You can try a device in **After run** to see the cost before you use it. Only co
 Turn on **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s Infamy can drop there. Boss kills increase destabilisation, so leave Rush off when you want to keep a long chain.
 
 1. In a level 75+ temple, mark the Architect where he appears in game. Add Royal Access only if it’s already on your board. Lock the layout and enter your cards.
-2. Select **Solve rush**. Follow the numbered placements. **Boss route** highlights the route in teal. Dashed tiles show gaps you still need to fill.
-3. Select **Architect defeated** after the fight. Tap the tiles highlighted for Royal Access and select **Find best tile**. If you already have Royal Access, skip this step.
-4. **Keep Royal Access disconnected until you can also reach E1.** You can reach E1 first or finish both routes in one turn. If you run with only Royal Access connected, you lose the chamber on exit.
+2. Watch the teal route as you add cards. Dashed tiles show gaps. When the hand can finish the route, the board shows the number of placements. Select **Solve rush** and follow the numbers.
+3. Select **Architect defeated** after the fight. Mark the tiles offered for Royal Access. Use **Add another card** if a reward could bridge a gap. Select **Find best tile** for one card or **Solve rewards** for several. Skip this step if you already have Royal Access.
+4. **Keep Royal Access separate until you can also reach E1.** You can reach E1 first or finish both routes in one turn. A vault can connect the two. Entering with only Royal Access connected risks losing the chamber on exit.
 5. When both connect to the entrance, complete the Royal Access ritual. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
 Rush checks Royal Access placements with the Architect gone, so his old chamber cannot serve as the only bridge to E1. It can use spare Path cards to approach E1 before you have Royal Access. The route can change after a new hand or a room loss. Rush runs stay out of the farming estimate.
@@ -102,7 +102,9 @@ Match the Architect’s Chamber during setup. When you connect it, the solver as
 
 Estazunti adds a placement slot. Mark it when it appears. Hayoxi rerolls one reward. Replace that card with the new one. Puhuarte only rerolls ordinary cards.
 
-The **Treasure Vault** in the normal hand is separate from the Architect’s vaults. If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber, mark the eligible rooms. The solver checks the upgrade against lost bonuses and skips sacrifices that break the chain.
+The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths. Once the entrance reaches a restricted room, skipping its reward won’t save it. Check **Visit this run** before leaving. The **Treasure Vault** in a normal hand has a different trigger. Opening its central vault destabilises the room.
+
+If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber, mark the eligible rooms. The solver checks the upgrade against lost bonuses and skips sacrifices that break the chain.
 
 ### Keep the chain running
 

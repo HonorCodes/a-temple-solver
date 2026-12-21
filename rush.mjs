@@ -1,11 +1,11 @@
 import {
   adj,
-  afterRun,
   atlasRules,
   atziriDoor as door,
   royalAtRisk,
   connects,
   eligible,
+  exposedRewards,
   options,
   place,
   reachable,
@@ -14,12 +14,11 @@ import {
   solve,
   future,
 } from './engine.mjs'
-import { offered, restricted } from './rooms.mjs'
+import { offered } from './rooms.mjs'
 
 const entrance = 76
 const gapCost = 10000
 
-const ends = new Set(['vault', ...restricted.filter((id) => id !== 'access')])
 function distances(board, costs, start, terminals) {
   const distance = new Float64Array(81).fill(Infinity)
   const parent = new Int16Array(81).fill(-1)
@@ -51,7 +50,7 @@ export function bossRoute(board, active = reachable(board)) {
     if (i === boss && access >= 0) return 3500
     return c.id === 'path' ? 1 : 15
   })
-  const terminals = new Set([...active].filter((i) => ends.has(board[i].id)))
+  const terminals = new Set([...active].filter((i) => board[i].id === 'vault'))
   const fields = [distances(board, costs, target, terminals)]
   let junction = entrance
   let cost = fields[0].distance[entrance]
@@ -78,27 +77,6 @@ export function bossRoute(board, active = reachable(board)) {
   return { stage, target, tiles, gaps, ready: !gaps.length, cost }
 }
 
-export function royalSlot(board, tiles, rules = atlasRules()) {
-  const projected = afterRun(board, { ...rules, architectDefeated: true }).board
-  let best = Infinity,
-    pick
-  for (const i of tiles) {
-    const copy = board.slice()
-    copy[i] = tile('access')
-    if (royalAtRisk(copy)) continue
-    const next = projected.slice()
-    next[i] = copy[i]
-    if (royalAtRisk(next)) continue
-    const { cost } = bossRoute(next)
-    if (!Number.isFinite(cost)) continue
-    if (cost < best || (cost === best && i === door)) {
-      best = cost
-      pick = i
-    }
-  }
-  return pick
-}
-
 function comparePlans(a, b) {
   return (
     a.route.gaps.length - b.route.gaps.length ||
@@ -106,48 +84,103 @@ function comparePlans(a, b) {
     Number(a.openedEarly) - Number(b.openedEarly) ||
     Number(b.active.has(door)) - Number(a.active.has(door)) ||
     a.stored - b.stored ||
+    a.rewards - b.rewards ||
     a.route.cost - b.route.cost
   )
 }
 
-function extend(state, cards, cap) {
-  const { board, remaining, active, route } = state
-  const frontier = options(board, active)
+function* placements(state, cards, cap, frontier) {
+  const { board, remaining, active } = state
   const seen = new Set()
-  const next = []
+  const available = []
   for (const index of remaining) {
     const card = cards[index]
     const key = card.id + ':' + card.mask
     if (seen.has(key) || (card.id === 'sacrifice' && board.some((c) => c?.id === card.id))) continue
     seen.add(key)
-    for (const [i, near] of frontier) {
+    available.push(index)
+  }
+  for (const [i, near] of frontier) {
+    for (const index of available) {
+      const card = cards[index]
       if (!eligible(board, i, card, near)) continue
       const b = place(board, i, card, cap)
       const connected = reachable(b)
       if (!connected.has(i) || [...active].some((j) => !connected.has(j))) continue
-      const path = bossRoute(b, connected)
-      if (!path.tiles.length || path.gaps.length > route.gaps.length) continue
-      if (
-        !path.tiles.includes(i) &&
-        !adj[i].some((j) => (card.id === 'path' ? path.tiles : path.gaps).includes(j))
-      )
-        continue
       const exposed = royalAtRisk(b, connected)
-      if (exposed && path.gaps.length >= remaining.length) continue
-      const candidate = {
+      yield {
         exposed,
         openedEarly: state.openedEarly || exposed,
         board: b,
         active: connected,
-        route: path,
         remaining: remaining.filter((n) => n !== index),
         moves: [...state.moves, { index, i }],
         stored: state.stored + Number(!!card.source),
+        rewards: exposedRewards(b, connected).length,
       }
-      next.push(candidate)
     }
   }
+}
+
+function extend(state, cards, cap) {
+  const next = []
+  for (const candidate of placements(state, cards, cap, options(state.board, state.active))) {
+    const { i, index } = candidate.moves.at(-1)
+    const path = bossRoute(candidate.board, candidate.active)
+    if (!path.tiles.length || path.gaps.length > state.route.gaps.length) continue
+    if (candidate.exposed && path.gaps.length > candidate.remaining.length) continue
+    const nearby = cards[index].id === 'path' ? path.tiles : path.gaps
+    if (!path.tiles.includes(i) && !adj[i].some((j) => nearby.includes(j))) continue
+    candidate.route = path
+    next.push(candidate)
+  }
   return next
+}
+
+function moveKey(moves, cards) {
+  return moves
+    .map(({ index, i }) => cards[index].id + ':' + cards[index].mask + '@' + i)
+    .sort()
+    .join()
+}
+
+function findFinish(start, cards, cap) {
+  const { board, active, route, remaining } = start
+  if (!route.tiles.length || route.gaps.length > remaining.length) return
+  const targets = new Set([route.target])
+  if (route.stage === 'atziri') targets.add(door)
+  const costs = board.map((c, i) => (active.has(i) ? Infinity : c ? 0 : 1))
+  const fields = [...targets]
+    .filter((i) => !active.has(i))
+    .map((i) => ({
+      i,
+      distance: distances(board, costs, i, new Set()).distance,
+    }))
+  const seen = new Map()
+  let budget = 4000
+  function visit(state, left) {
+    const goals = fields.filter((g) => !state.active.has(g.i))
+    if (!goals.length) return { ...state, route: bossRoute(state.board, state.active) }
+    if (!left) return
+    const key = moveKey(state.moves, cards)
+    if (seen.get(key) >= left) return
+    seen.set(key, left)
+    const frontier = [...options(state.board, state.active)]
+    const urgent = goals.filter((g) => frontier.every(([i]) => g.distance[i] >= left))
+    const distance = (i) => Math.min(...goals.map((g) => g.distance[i]))
+    const choices = frontier
+      .filter(([i]) => distance(i) <= left && urgent.every((g) => g.distance[i] <= left))
+      .sort(([i], [j]) => distance(i) - distance(j))
+    for (const next of placements(state, cards, cap, choices)) {
+      if (--budget < 0) return
+      const finish = visit(next, left - 1)
+      if (finish) return finish
+    }
+  }
+  for (let n = route.gaps.length; n <= remaining.length && budget > 0; n++) {
+    const finish = visit(start, n)
+    if (finish) return finish
+  }
 }
 
 function doorDistances(board, access) {
@@ -195,15 +228,18 @@ function prepareDoor(state, cards, cap) {
 
 export function rushPlan(board, hand, inventory, cap = 3) {
   const cards = turnCards(hand, inventory)
-  let best = {
+  const active = reachable(board)
+  const start = {
     board,
     openedEarly: false,
-    route: bossRoute(board),
-    active: reachable(board),
+    route: bossRoute(board, active),
+    active,
     moves: [],
     stored: 0,
+    rewards: exposedRewards(board, active).length,
     remaining: cards.flatMap((c, i) => (offered.includes(c.id) ? [i] : [])),
   }
+  let best = start
   let beam = [best]
   for (
     let depth = 0;
@@ -217,10 +253,7 @@ export function rushPlan(board, hand, inventory, cap = 3) {
     for (const candidate of candidates) {
       const group = candidate.exposed ? provisional : safe
       if (group.length >= 14) continue
-      const key = candidate.moves
-        .map((m) => cards[m.index].id + ':' + cards[m.index].mask + '@' + m.i)
-        .sort()
-        .join()
+      const key = moveKey(candidate.moves, cards)
       if (seen.has(key)) continue
       seen.add(key)
       group.push(candidate)
@@ -228,6 +261,7 @@ export function rushPlan(board, hand, inventory, cap = 3) {
     if (safe.length && comparePlans(safe[0], best) < 0) best = safe[0]
     beam = safe.concat(provisional)
   }
+  if (!best.route.ready) best = findFinish(start, cards, cap) ?? best
   prepareDoor(best, cards, cap)
   const result = best.board.slice()
   const spend = []

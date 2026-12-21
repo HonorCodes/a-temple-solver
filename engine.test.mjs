@@ -19,6 +19,11 @@ import {
   adj,
   totals,
   reachable,
+  disconnected,
+  exposedRewards,
+  royalAtRisk,
+  eligible,
+  options,
   place,
   solve,
   future,
@@ -840,6 +845,66 @@ test('a reward cannot bridge an isolated chamber before E1', () => {
   assert.equal(plan.board[58], null)
 })
 
+test('a marked vault can finish the next Rush when the Architect moves', () => {
+  const board = start()
+  for (let i = 67; i >= 4; i -= 9) board[i] = tile('path')
+  board[75] = tile('architect')
+  board[5] = tile('smithy')
+  board[6] = tile('golem')
+  const encounter = newEncounter('console', false)
+  encounter.cards = [
+    { id: 'access', tiles: [16] },
+    { id: 'reward', tiles: [0, 7] },
+    { id: 'gems', tiles: [8] },
+  ]
+  const plan = encounterPlan(board, encounter, false, true)
+  assert.deepEqual(
+    plan.moves.map((m) => [m.index, m.i]),
+    [
+      [0, 16],
+      [1, 7],
+    ],
+  )
+  const state = { ...initial(), board, rush: true, encounter, run: beginRun(board, { rush: true }) }
+  assert.equal(state.run.step, 'architect')
+  const update = { ...state, ...applyEncounter(state, plan.board) }
+  const next = runLayout(update)
+  assert.deepEqual(next.changes, [75])
+  assert.equal(next.needsArchitect, true)
+  assert.equal(beginRun(next.board, state).step, 'atziri')
+  encounter.cards[1].tiles = [0]
+  assert.deepEqual(
+    encounterPlan(board, encounter, false, true).moves.map((m) => m.i),
+    [16],
+  )
+})
+
+test('a console bridge cannot expose the key without a reachable door in either mode', () => {
+  const board = start()
+  for (let i = 67; i >= 13; i -= 9) board[i] = tile('path')
+  board[75] = tile('architect')
+  const encounter = newEncounter('console', false)
+  encounter.cards = [
+    { id: 'access', tiles: [15] },
+    { id: 'reward', tiles: [14] },
+  ]
+  for (const rush of [true, false]) {
+    const next = encounterPlan(board, encounter, false, rush)
+    assert.deepEqual(
+      next.moves.map((m) => m.i),
+      [15],
+    )
+    assert.equal(royalAtRisk(next.board), false)
+    assert.equal(reachable(next.board).has(15), false)
+  }
+  encounter.cards.push({ id: 'gems', tiles: [4] })
+  for (const rush of [true, false]) {
+    const result = encounterPlan(board, encounter, false, rush)
+    assert.equal(result.moves.length, 3)
+    assert.equal(beginRun(result.board, { rush }).step, 'atziri')
+  }
+})
+
 test('an already exposed chamber needs a complete rescue in either mode', () => {
   const board = start()
   board[77] = tile('access')
@@ -896,6 +961,129 @@ test('Royal Access placement accounts for the Architect moving off the only rout
   const next = afterRun(board, { architectDefeated: true })
   assert.equal(next.board[13], null)
   assert.equal(reachable(next.board).has(4), false)
+})
+
+test('a saved reward or Architect is not a broken route, even in a detached group', () => {
+  const board = start()
+  board[0] = tile('architect')
+  restricted.forEach((id, i) => (board[i + 1] = tile(id)))
+  assert.deepEqual(disconnected(board), [])
+  assert.deepEqual(exposedRewards(board), [])
+  assert.deepEqual(afterRun(board).changes, [])
+  assert.deepEqual(totals(board), totals(start()))
+  board[18] = tile('vault')
+  board[19] = tile('path')
+  board[20] = tile('garrison')
+  assert.deepEqual(disconnected(board), [18, 19, 20])
+})
+
+test('each restricted room connects ordinary rooms and only expires once reachable', () => {
+  for (const id of restricted) {
+    const board = start()
+    board[58] = tile(id)
+    board[49] = tile('armoury')
+    assert.deepEqual(exposedRewards(board), [], id)
+    assert.deepEqual(afterRun(board).changes, [], id)
+    const connected = place(board, 67, tile('golem'))
+    assert.ok(reachable(connected).has(49), id)
+    assert.deepEqual(exposedRewards(connected), [58], id)
+    assert.deepEqual(afterRun(connected).board[58], tile('path', 1, 5), id)
+    connected[58].locked = true
+    assert.deepEqual(exposedRewards(connected), [], id)
+    assert.deepEqual(afterRun(connected).board[58], { ...tile(id), locked: false }, id)
+  }
+})
+
+function vaultRoute() {
+  const board = start()
+  for (const i of [67, 58, 49, 40, 31, 22]) board[i] = tile('path', 1, 5)
+  for (const i of [1, 19, 7]) board[i] = tile('reward')
+  board[28] = tile('architect')
+  board[16] = tile('access')
+  board[35] = tile('gems')
+  board[13] = tile('alchemy')
+  board[32] = tile('synth')
+  board[48] = tile('alchemy')
+  const hand = ['vault', 'golem', 'armoury', 'alchemy', 'smithy', 'commander'].map((id) => tile(id))
+  return { board, hand, inventory: [], rush: true }
+}
+
+test('Golem Works finishes the route from E1 through the H1 Currency Vault to Royal Access at H2', () => {
+  const state = vaultRoute()
+  assert.deepEqual(disconnected(state.board), [])
+  const plan = calculatePlan(state)
+  assert.deepEqual(
+    plan.moves.map(({ i, index }) => [coord(i), plan.cards[index].id]),
+    [
+      ['E1', 'armoury'],
+      ['F1', 'smithy'],
+      ['G1', 'golem'],
+    ],
+  )
+  assert.ok(plan.route.ready)
+  assert.ok([4, 5, 6, 7, 16].every((i) => plan.route.tiles.includes(i)))
+  assert.equal(beginRun(plan.board, state).step, 'atziri')
+  assert.deepEqual(exposedRewards(plan.board), [7, 16])
+  const { board } = runLayout({ ...state, board: plan.board, run: beginRun(plan.board, state) })
+  assert.deepEqual(board[7], tile('path', 1, 12))
+  assert.equal(board[16], null)
+  for (const i of [1, 19, 35]) assert.deepEqual(board[i], state.board[i])
+})
+
+test('the H1 bridge stays safe without Golem Works and a room medallion can finish it', () => {
+  const state = vaultRoute()
+  state.hand = state.hand.filter((c) => c.id !== 'golem')
+  for (const rush of [true, false]) {
+    const plan = calculatePlan({ ...state, rush })
+    assert.equal(royalAtRisk(plan.board), false)
+    assert.equal(reachable(plan.board).has(16), false)
+    assert.equal(beginRun(plan.board, { rush }).step, 'update')
+  }
+  const result = calculatePlan({ ...state, inventory: ['add:golem'] })
+  assert.ok(result.route.ready)
+  assert.deepEqual(result.spend, [{ n: 0, i: 6 }])
+})
+
+test('Rush can detour around a Synthflesh Lab using three fixed Path exits', () => {
+  let board = start()
+  for (let i = 67; i >= 13; i -= 9) board[i] = tile('path')
+  board[5] = tile('synth')
+  board[7] = tile('architect')
+  board[24] = tile('Swamp')
+  const hand = [9, 11, 7].map((mask) => tile('path', 1, mask))
+  const plan = rushPlan(board, hand, [])
+  assert.deepEqual(
+    plan.moves.map((m) => coord(m.i)),
+    ['F2', 'G2', 'G1'],
+  )
+  for (const { i, index } of plan.moves) {
+    const near = options(board, reachable(board)).get(i)
+    assert.ok(eligible(board, i, hand[index], near))
+    board = place(board, i, hand[index])
+  }
+  assert.equal(beginRun(board, { rush: true }).step, 'architect')
+})
+
+test('a six-card hand can finish through a biome when a Generator blocks the short route', () => {
+  const board = start()
+  for (let i = 67; i >= 13; i -= 9) board[i] = tile('path')
+  board[6] = tile('generator')
+  board[7] = tile('access')
+  board[24] = tile('Swamp')
+  board[28] = tile('architect')
+  const hand = [
+    tile('armoury'),
+    tile('alchemy'),
+    tile('path', 1, 5),
+    tile('corruption'),
+    tile('garrison'),
+    tile('garrison'),
+  ]
+  const plan = rushPlan(board, hand, [])
+  assert.ok(plan.route.ready)
+  assert.ok(plan.route.tiles.includes(24))
+  assert.equal(beginRun(plan.board, { rush: true }).step, 'atziri')
+  assert.deepEqual(afterRun(plan.board).changes, [7, 24])
 })
 
 test('only accessible restricted rooms expire and a through connection becomes a Path', () => {
