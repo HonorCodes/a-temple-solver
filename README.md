@@ -42,24 +42,38 @@ Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25
 
 If you skip the entire hand, hold **Ctrl** and click **Run Temple** or accept the controller prompt. Unused cards expire.
 
-### Choose a strategy
+### One plan for each stage
 
-| Mode                    | When the solver would skip the whole hand                                                                                                |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| **Efficient** · default | Looks for one move that adds a bonus, reconnects rooms or opens space. This extra move avoids loops and uses only a card from your hand. |
-| **Optimal**             | Passes if none of the plans it checked improves the route score.                                                                         |
+The solver changes priorities as your temple grows. The label below the board shows the current stage.
 
-Switch modes during review to compare the same hand. Both favor long connected routes, rare monsters, pack count, effectiveness and item rarity.
+| Stage      | What the solver favors                                                   |
+| ---------- | ------------------------------------------------------------------------ |
+| Building   | Extend the chain, improve bonuses and reconnect isolated rooms.          |
+| Developing | Add expendable side branches and keep room medallions for repairs.       |
+| Farming    | Protect valuable rooms and pass on weak placements when the goal is met. |
 
 <p align="center">
   <img src="docs/images/current.jpg" width="47%" alt="Current layout on a phone with 18 occupied tiles">
   &nbsp;
-  <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone with a possible chain across 74 tiles">
+  <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone with a possible chain across 60 tiles">
 </p>
 
 **Current** shows your saved board. **Future route** shows one possible extension if your rooms survive and the right cards appear.
 
 ## Farm the temple
+
+### Finish the Temple Atlas first
+
+Open **Quick guide** and select **Atziri’s Assets** for the route and the full allocation. Earn all 36 Temple points before you invest in a long chain.
+
+1. Clear maps in Lira Vaal, northeast of the Atlas start.
+2. Defeat the Architect to unlock medallions. Use Royal Access to reach Atziri in your own temple.
+3. Finish the remaining city maps and boss kills. Take the small reduced destabilisation nodes early.
+4. Select **3 · Wealth** for Temple Currency from Atziri’s Vault. For a medallion instead, select **2 · Designs**. This choice only affects the Vault.
+
+Use three **Temple Tablets** when you have the slots. Look for a **5–10% chance to gain an additional Crystal from Vaal Beacons**. Clear each Beacon before leaving the map.
+
+### Keep the chain running
 
 Each run costs **six Energised Crystals**. You can keep running the rooms that survive. When the temple closes, destabilisation can remove a room or turn it into a Path.
 
@@ -68,28 +82,28 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Choose when to fight bosses.** Defeating the Architect or Atziri increases destabilisation. Accessible restricted rooms also disappear when the temple closes.
 - **Match the board after each run.** Select **Update after run**. Erase lost tiles, change tiers and use **Turn into a Path** where needed. If the Architect moved, select **Move Architect** and tap the new empty tile.
 
-Lock the updated layout, remove any medallions you spent outside the plan and enter the next hand.
+Lock the updated layout. If nothing changed, select **No changes** instead. Remove any medallions you spent outside the plan.
 
-### What does “84 maps left” mean?
+### Estimate time and maps
 
-Tap the estimate below the board to change your goal and pace. The default goal is **50 connected rooms that give bonuses**. Paths, the Architect and utility rooms do not count.
+Tap the row below your bonuses. Set your goal, crystals per map and clear times. The defaults are 50 connected bonus rooms, three crystals per map, two minutes per map and six minutes per temple.
 
-The example starts with eight qualifying rooms, so you need 42 more. At one room gained per run after losses, that takes 42 runs. Starting with zero crystals, those runs cost 252 crystals.
+After three recorded runs, the solver estimates your remaining runs, maps and time. It uses up to six recent runs to measure how many rooms you add and what fraction you lose. Paths, the Architect and utility rooms do not count toward the goal.
 
-| Average crystals per map | Maps to gain 42 rooms at that pace | Maps for 10 more runs |
-| -----------------------: | ---------------------------------: | --------------------: |
-|                        3 |                                 84 |                    20 |
-|                        5 |                                 51 |                    12 |
-|                        6 |                                 42 |                    10 |
+**Target out of reach** means the estimated losses catch up with growth before the goal. Improve upkeep or set a smaller goal. **Rebuild needed** means there are too few spaces left.
 
-**The estimate assumes a steady pace.** A larger temple can lose more rooms each run. Measure your pace over several runs. If you keep two new rooms over four runs, enter **0.5** for **Net rooms per run**. If you lose as many rooms as you add, the estimate no longer applies.
+| Crystals per map | Maps for ten runs from an empty bank |
+| ---------------: | -----------------------------------: |
+|                3 |                                   20 |
+|                5 |                                   12 |
+|                6 |                                   10 |
 
-You can earn currency before you reach 50 rooms. The solver does not check whether you can maintain that many rooms. To compare strategies, include time spent collecting crystals, building and repairing the temple.
+You can earn currency while you build. Include mapping and repairs when comparing returns per hour.
 
 <details>
 <summary><strong>How the solver compares moves</strong></summary>
 
-The solver tests placement orders and keeps a shortlist of promising boards after each move. It discounts repeated bonuses after the third copy. It weighs the estimated maps and runs left against the bonuses each move adds.
+The solver tests placement orders and keeps a shortlist of promising boards after each move. It discounts repeated bonuses after the third copy. It weighs the time to replace lost rooms against bonuses, open branches and the cost of using stored cards.
 
 If you have Puhuarte, the solver suggests a reroll when at least three unrestricted cards remain. It can also suggest one when it would skip the hand and at least one card qualifies.
 

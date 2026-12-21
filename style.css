@@ -951,15 +951,103 @@ footer {
   font-size: 14px;
   min-height: 36px;
 }
-.strategy {
-  margin: 14px 0 0;
+.after-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
 }
-.strategy button {
-  min-height: 40px;
+.atlas-tip {
+  width: 100%;
+  justify-content: flex-start;
+  color: var(--bright);
+  background: #30271e;
+  border: 1px solid #63503a;
+  font-size: 14px;
+  margin-bottom: 12px;
 }
-.content > .strategy-help {
-  font-size: 13px;
-  line-height: 1.4;
+.atlas {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #514437;
+  border-radius: 10px;
+  margin: 14px auto;
+  max-width: 535px;
+}
+.atlas img,
+.atlas-frame {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.atlas svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.atlas > b {
+  position: absolute;
+  left: 38%;
+  width: 24%;
+  top: 88%;
+  height: 7%;
+  display: grid;
+  place-items: center;
+  color: var(--bright);
+  border: 1px solid #77603d;
+  background: #15120e;
+  font-size: clamp(12px, 3vw, 16px);
+}
+dialog:has(.atlas) {
+  width: min(94%, 650px);
+}
+.vault-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.vault-options button {
+  border-color: var(--line);
+  padding: 8px;
+  justify-content: start;
+  font-size: 14px;
+  text-align: left;
+}
+.vault-options b {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid #896f48;
+  color: var(--bright);
+}
+.vault-options button.active b {
+  background: #a7f3d8;
+  color: #19231f;
+  border-color: #a7f3d8;
+}
+.vault-options small {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+}
+dialog .atlas-link {
+  margin-top: 0;
+}
+dialog details {
+  border-top: 1px solid var(--line);
+}
+dialog details ol {
+  padding-bottom: 14px;
+  line-height: 1.6;
+}
+.controls .content > h2 + div.row {
+  margin-top: 16px;
 }
 .update,
 .convert {

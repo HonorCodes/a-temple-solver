@@ -18,7 +18,7 @@ import {
   solve,
   future,
 } from './engine.mjs'
-import { demo, initial, restore, medallions, editTile } from './state.mjs'
+import { demo, initial, finishRun, trackTurn, restore, medallions, editTile } from './state.mjs'
 
 test('the board never wraps across a row boundary', () => {
   assert.equal(coord(76), 'E9')
@@ -172,13 +172,10 @@ test('every room, boss and medallion image resolves to a distinct local WebP', (
   assert.match(medal('add:armoury'), /MedallionBonusRoom\.webp/)
 })
 
-test('Efficient opens space with a single Path when Optimal would pass', () => {
+test('an all-Path hand opens space with a single card on a new board', () => {
   const board = start()
   const hand = [5, 10, 3, 6, 12, 9].map((mask) => tile('path', 1, mask))
-  const strict = solve(board, hand, [], 'optimal')
-  assert.equal(strict.moves.length, 0)
-  assert.deepEqual(strict.skipped, [0, 1, 2, 3, 4, 5])
-  const result = solve(board, hand, [], 'efficient')
+  const result = solve(board, hand, [])
   assert.equal(result.extension, 'space')
   assert.equal(result.moves.length, 1)
   const { i, index } = result.moves[0]
@@ -193,8 +190,7 @@ test('a small bonus can break a sequence of skipped hands without spending a sto
   board[67] = tile('vault')
   for (const id of ['smithy', 'surgeon', 'golem']) {
     const hand = [tile(id)]
-    assert.equal(solve(board, hand, [], 'optimal').moves.length, 0)
-    const result = solve(board, hand, [], 'efficient')
+    const result = solve(board, hand, [])
     assert.equal(result.extension, 'bonus')
     assert.deepEqual(
       result.moves.map((m) => m.index),
@@ -202,33 +198,32 @@ test('a small bonus can break a sequence of skipped hands without spending a sto
     )
     assert.ok([75, 77].includes(result.moves[0].i))
   }
-  const saved = solve(board, [tile('reward')], ['add:smithy'], 'efficient')
+  const saved = solve(board, [tile('reward')], ['add:smithy'])
   assert.deepEqual(saved.moves, [])
   assert.deepEqual(saved.spend, [])
 })
 
-test('Efficient will not close a loop to fill the last gap or overwrite a full grid', () => {
+test('the solver will not close a loop to fill the last gap or overwrite a full grid', () => {
   const board = Array.from({ length: 81 }, () => tile('path'))
   for (const gap of [67, null]) {
     const b = board.slice()
     if (gap !== null) b[gap] = null
-    const result = solve(b, [tile('path'), tile('smithy')], [], 'efficient')
+    const result = solve(b, [tile('path'), tile('smithy')], [])
     assert.deepEqual(result.moves, [])
     assert.deepEqual(result.board, b)
   }
 })
 
-test('both strategies agree on a valuable move and respect blocked exits', () => {
+test('the solver respects blocked exits and uses a valuable card', () => {
   const b = start()
   b[76].mask = 5
   b[67] = tile('architect')
-  for (const mode of ['efficient', 'optimal']) {
-    assert.deepEqual(solve(b, [tile('generator')], [], mode).moves, [])
-    const result = solve(b, [tile('garrison')], [], mode)
-    assert.equal(result.moves.length, 1)
-    assert.equal(result.extension, undefined)
-    assert.equal(totals(result.board).packs, 8)
-  }
+
+  assert.deepEqual(solve(b, [tile('generator')], []).moves, [])
+  const result = solve(b, [tile('garrison')], [])
+  assert.equal(result.moves.length, 1)
+  assert.equal(result.extension, undefined)
+  assert.equal(totals(result.board).packs, 8)
 })
 
 test('after a run the Architect can move, rooms can disappear and new Paths can reconnect the chain', () => {
@@ -250,22 +245,21 @@ test('after a run the Architect can move, rooms can disappear and new Paths can 
   assert.equal(lost[8].id, 'architect')
 })
 
-test('strategy survives reload and earlier saves still open', () => {
-  const s = initial()
-  assert.equal(s.strategy, 'efficient')
-  s.strategy = 'optimal'
-  assert.equal(restore(JSON.stringify(s)).strategy, 'optimal')
-  delete s.strategy
-  assert.equal(restore(JSON.stringify(s)).strategy, 'efficient')
-  s.phase = 'review'
-  assert.equal(restore(JSON.stringify(s)).strategy, 'optimal')
+test('legacy saves keep their board and target without the old switch or pace', () => {
+  const old = { ...demo(), strategy: 'optimal', farm: { target: 40, crystals: 5, pace: 1 }, phase: 'review' }
+  const loaded = restore(JSON.stringify(old))
+  assert.equal(loaded.phase, 'review')
+  assert.equal(loaded.board[67].id, 'path')
+  assert.equal(loaded.hand.length, 6)
+  assert.equal('strategy' in loaded, false)
+  assert.deepEqual(loaded.farm, { ...defaultFarm, target: 40, crystals: 5 })
 })
 
-test('Efficient can bridge a missing Path after a run', () => {
+test('a hand can bridge a missing Path after a run', () => {
   const board = start()
   board[67] = tile('vault')
   board[74] = tile('smithy')
-  const result = solve(board, [tile('path', 1, 10)], [], 'efficient')
+  const result = solve(board, [tile('path', 1, 10)], [])
   assert.equal(result.extension, 'reconnect')
   assert.deepEqual(result.moves, [{ index: 0, i: 75 }])
   assert.equal(reachable(result.board).has(74), true)
@@ -275,8 +269,8 @@ test('a blocked hand is different from a deliberate skip', () => {
   const board = start()
   board[67] = tile('vault')
   board[76].mask = 5
-  assert.equal(solve(board, [tile('generator')], [], 'optimal').noPlacement, true)
-  assert.equal(solve(board, [tile('smithy')], [], 'optimal').noPlacement, false)
+  assert.equal(solve(board, [tile('generator')], []).noPlacement, true)
+  assert.equal(solve(board, [tile('smithy')], []).noPlacement, false)
 })
 
 test('a bridge may connect separate groups but cannot loop through an isolated group', () => {
@@ -284,9 +278,9 @@ test('a bridge may connect separate groups but cannot loop through an isolated g
   for (const i of [66, 57, 58]) b[i] = tile('path')
   b[77] = tile('architect')
   const hand = [tile('path', 1, 5)]
-  assert.deepEqual(solve(b, hand, [], 'efficient').moves, [])
+  assert.deepEqual(solve(b, hand, []).moves, [])
   b[57] = null
-  const result = solve(b, hand, [], 'efficient')
+  const result = solve(b, hand, [])
   assert.deepEqual(result.moves, [{ index: 0, i: 67 }])
   assert.equal(result.extension, 'reconnect')
   assert.equal(reachable(result.board).size, 5)
@@ -297,22 +291,63 @@ test('only connected bonus rooms advance the target and whole runs cost six crys
   board[67] = tile('garrison')
   board[58] = tile('architect')
   board[0] = tile('vault')
-  const farm = { target: 6, crystals: 5, pace: 2 }
-  assert.deepEqual(forecast(board, farm), { count: 1, runs: 3, maps: 4, rebuild: 0 })
-  assert.deepEqual(forecast(board, { ...farm, target: 1 }), { count: 1, runs: 0, maps: 0, rebuild: 0 })
+  const farm = {
+    ...defaultFarm,
+    target: 6,
+    crystals: 5,
+    history: [
+      { before: 0, sent: 2, kept: 2 },
+      { before: 2, sent: 4, kept: 4 },
+      { before: 4, sent: 6, kept: 6 },
+    ],
+  }
+  assert.deepEqual(forecast(board, farm), { count: 1, runs: 3, maps: 4, rebuild: 0, stage: 'Building' })
+  assert.equal(forecast(board, { ...farm, target: 1 }).runs, 0)
   assert.equal(forecast(board, { ...farm, target: 80 }).rebuild, 1)
-  assert.equal(forecast(board, { ...farm, target: 22, pace: 0.7 }).runs, 30)
 })
 
-test('the cost of waiting can make a marginal placement worthwhile', () => {
-  const board = start()
-  board[67] = tile('vault')
-  const hand = [tile('armoury')]
-  const plan = (farm) => solve(board, hand, [], 'optimal', { ...defaultFarm, ...farm })
-  assert.deepEqual(plan({}).skipped, [0])
-  assert.equal(plan({ crystals: 1 }).moves.length, 1)
-  assert.equal(plan({ pace: 0.5 }).moves.length, 1)
-  assert.deepEqual(plan({ crystals: 1, target: 1 }).skipped, [0])
+test('a projected gain that meets the target exactly takes one run', () => {
+  const history = Array(3).fill({ before: 0, sent: 3, kept: 2 })
+  const farm = { ...defaultFarm, target: 2, history }
+  assert.equal(forecast(start(), farm).runs, 1)
+})
+
+test('growth slows with losses and an unreachable goal has no countdown', () => {
+  const b = start()
+  const history = Array(3).fill({ before: 7, sent: 10, kept: 9 })
+  const farm = { ...defaultFarm, target: 12, history }
+  assert.equal(forecast(b, { ...farm, history: history.slice(0, 2) }).runs, null)
+  assert.equal(forecast(b, farm).runs, 6)
+  assert.equal(forecast(b, { ...farm, target: 27 }).runs, null)
+  assert.equal(forecast(b, { ...farm, history: Array(3).fill({ before: 7, sent: 10, kept: 7 }) }).maps, null)
+})
+
+test('rerolls count once, and only confirmed outcomes enter the most recent six runs', () => {
+  const s = initial()
+  const b = start()
+  b[67] = tile('garrison')
+  Object.assign(s, trackTurn(s, b, true), { board: b })
+  assert.equal(s.pending, null)
+  const end = b.slice()
+  end[75] = tile('vault')
+  Object.assign(s, trackTurn(s, end, false))
+  assert.deepEqual(s.pending, { before: 0, sent: 2 })
+  const loaded = restore(JSON.stringify(s))
+  Object.assign(loaded, finishRun(loaded))
+  assert.deepEqual(loaded.farm.history, [{ before: 0, sent: 2, kept: 1 }])
+  assert.deepEqual(finishRun(loaded), {})
+  for (let i = 0; i < 7; i++) {
+    Object.assign(loaded, trackTurn(loaded, b, false))
+    Object.assign(loaded, finishRun(loaded))
+  }
+  assert.equal(loaded.farm.history.length, 6)
+  assert.ok(loaded.farm.history.every((h) => h.sent === 1))
+})
+
+test('future routes stop at the room target and never spend stored cards', () => {
+  const { board } = demo()
+  assert.equal(future(board, { ...defaultFarm, target: 8 }).steps.length, 0)
+  assert.equal(forecast(future(board, { ...defaultFarm, target: 10 }).board).count, 10)
 })
 
 test('a hand can spend some room medallions and save others', () => {
@@ -329,15 +364,15 @@ test('a hand can spend some room medallions and save others', () => {
 test('settings survive reload and older or invalid settings preserve the temple', () => {
   const state = demo()
   const read = (farm) => restore(JSON.stringify({ ...state, farm }))
-  const custom = { target: 37, pace: 0.5, crystals: 4.2 }
+  const custom = { ...defaultFarm, target: 37, mapMinutes: 0.5, crystals: 4.2 }
   assert.deepEqual(read(custom).farm, custom)
   for (const farm of [
     undefined,
     null,
     { ...custom, target: 81 },
-    { ...custom, pace: 0 },
+    { ...custom, mapMinutes: 0 },
     { ...custom, crystals: '4' },
-    { ...custom, pace: 0.51 },
+    { ...custom, mapMinutes: 0.51 },
   ]) {
     const saved = read(farm)
     assert.deepEqual(saved.farm, defaultFarm)
@@ -350,4 +385,31 @@ test('settings survive reload and older or invalid settings preserve the temple'
       state.board.map((c) => c?.id),
     )
   }
+})
+
+test('the same hand opens a path early and leaves the farming layout alone at the goal', () => {
+  const { board } = demo()
+  const hand = [tile('path')]
+  const farm = { ...defaultFarm, target: 8 }
+  assert.equal(solve(board, hand, []).extension, 'space')
+  assert.deepEqual(solve(board, hand, [], farm).moves, [])
+  assert.equal(forecast(board, { ...farm, target: 18 }).stage, 'Developing')
+})
+
+test('slow maps can justify an extra room instead of waiting for the next hand', () => {
+  const { board } = demo()
+  const run = (mapMinutes) =>
+    solve(board, [tile('generator'), tile('generator')], [], { ...defaultFarm, mapMinutes })
+  assert.equal(run(1).moves.length, 1)
+  assert.equal(run(10).moves.length, 2)
+})
+
+test('corrupt run history does not override valid board and farming settings', () => {
+  const s = demo()
+  s.farm = { ...defaultFarm, target: 33, history: [{ before: 8, sent: 10, kept: '10' }] }
+  s.pending = { before: 1, sent: -1 }
+  const loaded = restore(JSON.stringify(s))
+  assert.deepEqual(loaded.farm, { ...defaultFarm, target: 33 })
+  assert.equal(loaded.pending, null)
+  assert.equal(loaded.board[67].id, 'path')
 })

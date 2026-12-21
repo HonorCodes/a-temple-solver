@@ -1,5 +1,5 @@
 import { rooms } from './rooms.mjs'
-import { start, tile, paths, defaultFarm, validFarm } from './engine.mjs'
+import { start, tile, paths, defaultFarm, validFarm, forecast, roomCount } from './engine.mjs'
 export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
 export const offered = Object.keys(rooms).filter(
   (k) => !['legion', 'transcendent', 'architect', 'sacrificial'].includes(k),
@@ -20,7 +20,9 @@ export const initial = () => ({
   inventory: [],
   turn: 1,
   phase: 'setup',
-  strategy: 'efficient',
+  atlasReady: false,
+  pending: null,
+  turnStart: null,
   farm: defaultFarm,
 })
 function cleanTile(c) {
@@ -37,7 +39,7 @@ function cleanTile(c) {
   return { ...tile(c.id, c.t, c.mask), locked: c.locked === true }
 }
 export function restore(raw) {
-  const { board, hand, inventory, turn, phase, strategy, farm } = JSON.parse(raw)
+  const { board, hand, inventory, turn, phase, atlasReady, pending, turnStart, farm } = JSON.parse(raw)
   if (
     board.length !== 81 ||
     hand.length > 12 ||
@@ -63,8 +65,13 @@ export function restore(raw) {
     inventory,
     turn,
     phase,
-    farm: validFarm(farm) ? farm : defaultFarm,
-    strategy: strategy === 'optimal' || (!strategy && phase === 'review') ? 'optimal' : 'efficient',
+    farm: settings(farm),
+    atlasReady: atlasReady === true,
+    pending:
+      roomCount(pending?.before) && roomCount(pending.sent)
+        ? { before: pending.before, sent: pending.sent }
+        : null,
+    turnStart: roomCount(turnStart) ? turnStart : null,
   }
 }
 export function demo() {
@@ -99,4 +106,27 @@ export function editTile(board, i, card) {
   }
   next[i] = card
   return next
+}
+
+function settings(saved) {
+  const farm = {
+    ...defaultFarm,
+    target: saved?.target,
+    crystals: saved?.crystals,
+    mapMinutes: saved?.mapMinutes ?? 2,
+    runMinutes: saved?.runMinutes ?? 6,
+  }
+  if (!validFarm(farm)) return defaultFarm
+  const recorded = { ...farm, history: saved.history }
+  return validFarm(recorded) ? recorded : farm
+}
+export function trackTurn(state, board, reroll) {
+  const before = state.turnStart ?? forecast(state.board).count
+  if (reroll) return { turnStart: before, pending: null }
+  return { turnStart: null, pending: { before, sent: forecast(board).count } }
+}
+export function finishRun({ pending, farm, board }) {
+  if (!pending) return {}
+  const sample = { ...pending, kept: forecast(board).count }
+  return { pending: null, farm: { ...farm, history: [...farm.history, sample].slice(-6) } }
 }

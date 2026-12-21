@@ -49,26 +49,42 @@ export const labels = {
   golemEffect: 'Golem Works bonus',
   thaumEffect: 'Thaumaturge bonus',
 }
-export const defaultFarm = { target: 50, crystals: 3, pace: 1 }
-
+export const defaultFarm = { target: 50, crystals: 3, mapMinutes: 2, runMinutes: 6, history: [] }
+const decimal = (n, max) => Number.isFinite(n) && Number.isInteger(n * 10) && n >= 0.1 && n <= max
+export const roomCount = (n) => Number.isInteger(n) && n >= 0 && n <= 80
 export function validFarm(farm) {
   return (
-    Number.isInteger(farm?.target) &&
-    farm.target >= 1 &&
-    farm.target <= 80 &&
-    Number.isFinite(farm.crystals) &&
-    Number.isInteger(farm.crystals * 10) &&
-    farm.crystals >= 0.1 &&
-    farm.crystals <= 60 &&
-    Number.isFinite(farm.pace) &&
-    Number.isInteger(farm.pace * 10) &&
-    farm.pace >= 0.1 &&
-    farm.pace <= 12
+    roomCount(farm?.target) &&
+    farm.target > 0 &&
+    decimal(farm.crystals, 60) &&
+    decimal(farm.mapMinutes, 120) &&
+    decimal(farm.runMinutes, 120) &&
+    Array.isArray(farm.history) &&
+    farm.history.length <= 6 &&
+    farm.history.every((s) => roomCount(s?.before) && roomCount(s.sent) && roomCount(s.kept))
   )
 }
-
 const utility = new Set(['path', 'architect', 'access', 'reward', 'sacrificial'])
-
+export function pace(farm) {
+  const { history } = farm
+  const n = history.length
+  const sum = (f) => history.reduce((total, s) => total + f(s), 0)
+  const gain = sum((s) => s.sent - s.before) / Math.max(n, 1)
+  const lost = sum((s) => Math.max(0, s.sent - s.kept))
+  const lossRate =
+    lost /
+    Math.max(
+      1,
+      sum((s) => s.sent),
+    )
+  return {
+    n,
+    gain,
+    lossRate,
+    lost: lost / Math.max(1, n),
+    minutes: farm.runMinutes + (6 * farm.mapMinutes) / farm.crystals,
+  }
+}
 export function forecast(board, farm = defaultFarm, active = reachable(board)) {
   let count = 0
   let capacity = board.length
@@ -77,17 +93,55 @@ export function forecast(board, farm = defaultFarm, active = reachable(board)) {
     if (utility.has(board[i].id)) capacity--
     else if (active.has(i)) count++
   }
-  const left = Math.max(0, farm.target - count)
   const rebuild = Math.max(0, farm.target - capacity)
-  const runs = Math.ceil((left * 10) / (farm.pace * 10))
-  const maps = Math.ceil((runs * 60) / (farm.crystals * 10))
-  return { count, rebuild, runs, maps }
+  const { n, gain, lossRate } = pace(farm)
+  const left = Math.max(0, farm.target - count)
+  let runs = left ? null : 0
+  if (left && !rebuild && n >= 3 && gain > 0) {
+    if (!lossRate) runs = Math.ceil(left / gain)
+    else {
+      const limit = (gain * (1 - lossRate)) / lossRate
+      if (limit > farm.target + 1e-8)
+        runs = Math.ceil(Math.log((limit - farm.target) / (limit - count)) / Math.log1p(-lossRate) - 1e-9)
+    }
+  }
+  const maps = runs === null ? null : Math.ceil((runs * 60) / (farm.crystals * 10))
+  const restoring = count >= farm.target * 0.9 && farm.history.some((s) => s.kept >= farm.target)
+  const stage =
+    count >= farm.target || restoring ? 'Farming' : count >= farm.target * 0.4 ? 'Developing' : 'Building'
+  return { count, rebuild, runs, maps, stage }
 }
-
-function effort({ runs, maps, rebuild }, farm) {
-  return runs + maps / 2 + rebuild * (1 + 3 / farm.crystals)
+function priorities(board, active, farm) {
+  const { stage, count } = forecast(board, farm, active)
+  const { lost, n, minutes, gain, lossRate } = pace(farm)
+  const maintenance = stage === 'Farming'
+  const need = Math.ceil(Math.max(lost, Math.min(active.size, count * 1.35) / 10))
+  const buffers = stage === 'Building' && n < 3 ? 0 : Math.max(1, need)
+  const net = n >= 3 ? gain * (1 - lossRate) - count * lossRate : 1
+  const time = Math.min(5, minutes / 5 / Math.max(0.5, net))
+  return { buffers, time, maintenance, pathLimit: count + Math.max(3, Math.ceil(count / 3)) }
 }
-
+function exposure(board, active, policy) {
+  if (!policy.buffers) return 0
+  let buffers = 0,
+    exposed = 0
+  for (const i of active) {
+    const c = board[i]
+    if (i === 76 || c.locked || c.id === 'architect' || linked(board, i).length !== 1) continue
+    const worth = value(rooms[c.id].tiers[c.t - 1])
+    if (c.id === 'path') buffers++
+    else if (c.t === 1 && worth < 8) buffers += 0.5
+    else exposed += Math.min(worth, 30)
+  }
+  return (
+    Math.max(0, policy.buffers - buffers) * (policy.maintenance ? 12 : 9) +
+    exposed * (policy.maintenance ? 0.35 : 0.15)
+  )
+}
+function effort(board, active, farm, policy) {
+  const { count, rebuild } = forecast(board, farm, active)
+  return policy.time * Math.max(0, farm.target - count) + rebuild * 14 + exposure(board, active, policy)
+}
 const weights = {
   packs: 1.4,
   rare: 1,
@@ -259,7 +313,7 @@ function options(b, active) {
 }
 function moves(state, cards, limit, farm) {
   const route = !farm
-  const { b, active } = state
+  const { b, active, policy } = state
   const frontier = options(b, active)
   const seen = new Set()
   const candidates = []
@@ -283,26 +337,35 @@ function moves(state, cards, limit, farm) {
       const tail = state.moves.at(-1)?.i
       const continues = tail !== undefined && near.includes(tail) && connects(card, b[tail])
       const bends = route ? (continues ? 22 : 0) + (end ? 12 : 0) - Math.max(0, degree - 1) * 48 : 0
-      choices.push({ i, rank: rank + bends, degree, end, onward, join, bends })
+      choices.push({ i, rank: rank + bends, degree, end, onward, join, bends, upgrades })
     }
     choices.sort((a, b) => b.rank - a.rank)
-    for (const { i, degree, end, onward, join, bends } of choices.slice(0, limit)) {
+    for (const { i, degree, end, onward, join, bends, upgrades } of choices.slice(0, limit)) {
       const next = place(b, i, card)
       const access = reachable(next)
       if (!access.has(i) || access.size <= active.size || [...active].some((j) => !access.has(j))) continue
       const score = value(totals(next, access))
       const path = card.id === 'path'
-      const growth = (end ? 6 : -5) + (onward ? 1 : -3) - Math.max(0, degree - 1) * 15
-      const penalty = path
-        ? end && onward && degree <= 1
-          ? 7
-          : 12
-        : ['access', 'reward'].includes(card.id)
-          ? 8
-          : 2
+      const sidePath =
+        path && degree === 1 && !end && policy?.buffers && !join && active.size + 1 <= policy.pathLimit
+      const growth = sidePath
+        ? 0
+        : (end ? (policy?.maintenance ? 1 : 6) : -5) + (onward ? 1 : -3) - Math.max(0, degree - 1) * 15
+      const penalty = sidePath
+        ? 6
+        : path && policy && active.size >= policy.pathLimit && !join
+          ? 18
+          : path
+            ? end && onward && degree <= 1
+              ? 7
+              : 12
+            : ['access', 'reward'].includes(card.id)
+              ? 8
+              : 2
       const stored = state.stored + Number(!!card.source)
-      const reserve = card.source ? (7 + 3 / farm.crystals) * stored : 0
-      const remainingCost = farm ? effort(forecast(next, farm, access), farm) : 0
+      const repair = join || (degree === 1 && end && upgrades > 0)
+      const reserve = card.source ? (7 + policy.time + (repair ? 0 : policy.buffers ? 7 : 0)) * stored : 0
+      const remainingCost = farm ? effort(next, access, farm, policy) : 0
       const extra =
         state.extra +
         growth +
@@ -317,6 +380,7 @@ function moves(state, cards, limit, farm) {
         remaining: state.remaining.filter((n) => n !== index),
         moves: [...state.moves, { index, i }],
         extra,
+        policy,
         stored,
         remainingCost,
         modifiers: score,
@@ -361,13 +425,15 @@ function search(board, cards, width, depth, farm) {
   const route = !farm
   const active = reachable(board)
   const modifiers = value(totals(board, active))
-  const remainingCost = farm ? effort(forecast(board, farm, active), farm) : 0
+  const policy = farm ? priorities(board, active, farm) : null
+  const remainingCost = farm ? effort(board, active, farm, policy) : 0
   let best = {
     b: board,
     active,
     remaining: cards.map((_, i) => i),
     moves: [],
     extra: 0,
+    policy,
     stored: 0,
     remainingCost,
     modifiers,
@@ -390,7 +456,7 @@ function search(board, cards, width, depth, farm) {
   }
   return best
 }
-export function solve(board, hand, inventory, strategy = 'efficient', farm = defaultFarm) {
+export function solve(board, hand, inventory, farm = defaultFarm) {
   const cards = hand.slice()
   inventory.forEach((item, n) => {
     if (item.startsWith('add:')) cards.push({ ...tile(item.slice(4)), source: n + 1 })
@@ -400,7 +466,7 @@ export function solve(board, hand, inventory, strategy = 'efficient', farm = def
   if (hand.length && !best.moves.length) {
     const choices = moves(best, cards, board.length, farm).sort((a, b) => b.score - a.score)
     noPlacement = !choices.length
-    if (strategy === 'efficient') best = growthMove(best, cards, choices) ?? best
+    if (!best.policy.maintenance) best = growthMove(best, cards, choices) ?? best
   }
   const boardAfter = best.b.slice()
   const spend = []
@@ -422,7 +488,10 @@ export function solve(board, hand, inventory, strategy = 'efficient', farm = def
         if (kind === 'upgrade' && c.t >= Math.min(rooms[c.id].max, 3)) continue
         const copy = boardAfter.slice()
         copy[i] = kind === 'upgrade' ? { ...c, t: c.t + 1 } : null
+        const protection =
+          kind === 'lock' && linked(boardAfter, i).length === 1 && best.policy.buffers ? 1.6 : 1
         const delta =
+          protection *
           (value(
             totals(copy, kind === 'lock' ? new Set([...best.active].filter((p) => p !== i)) : best.active),
           ) -
@@ -450,7 +519,7 @@ export function solve(board, hand, inventory, strategy = 'efficient', farm = def
     spend,
   }
 }
-export function future(board) {
+export function future(board, farm = defaultFarm) {
   let b = board
   const steps = []
   const cards = [
@@ -466,6 +535,7 @@ export function future(board) {
     'path',
   ].map((id) => tile(id))
   for (let n = 0; n < 56; n++) {
+    if (forecast(b, farm).count >= farm.target) break
     const next = search(b, cards, 3, 2)
     if (!next.moves.length) break
     const m = next.moves[0]

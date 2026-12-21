@@ -1,6 +1,16 @@
 import { rooms } from './rooms.mjs'
 import { icon, glyph, medal } from './icons.mjs'
-import { initial, restore, editTile, minimum, offered, medallions, demo } from './state.mjs'
+import {
+  initial,
+  trackTurn,
+  finishRun,
+  restore,
+  editTile,
+  minimum,
+  offered,
+  medallions,
+  demo,
+} from './state.mjs'
 import {
   coord,
   tile,
@@ -13,6 +23,7 @@ import {
   future,
   totals,
   forecast,
+  pace,
   validFarm,
   labels,
 } from './engine.mjs'
@@ -43,7 +54,7 @@ function calculate(kind) {
   running?.worker?.terminate()
   const job = { snapshot: state, kind }
   running = job
-  const data = kind === 'plan' ? state : { board: plan.board }
+  const data = kind === 'plan' ? state : { board: plan.board, farm: state.farm }
   function finish(result) {
     job.worker?.terminate()
     if (running !== job) return
@@ -57,8 +68,8 @@ function calculate(kind) {
     if (running === job && state === job.snapshot)
       finish(
         kind === 'plan'
-          ? solve(data.board, data.hand, data.inventory, data.strategy, data.farm)
-          : future(data.board),
+          ? solve(data.board, data.hand, data.inventory, data.farm)
+          : future(data.board, data.farm),
       )
   }
   try {
@@ -272,10 +283,14 @@ const ids = [
   'sacrificial',
 ]
 const priorities = ['rarity', 'rare', 'packs', 'rareEffect', 'rareMods', 'magic']
-function estimateText({ runs, maps, rebuild }) {
+function estimateText({ runs, maps, rebuild }, farm = state.farm) {
   if (rebuild) return 'Rebuild needed'
-  if (!runs) return 'Goal reached'
-  return `≈ ${maps} ${maps === 1 ? 'map' : 'maps'} left · ${runs} ${runs === 1 ? 'run' : 'runs'}`
+  if (runs === 0) return 'Goal reached'
+  if (runs === null)
+    return farm.history.length < 3
+      ? 'Map estimate · ' + farm.history.length + '/3 runs'
+      : 'Target out of reach'
+  return `≈ ${maps} ${maps === 1 ? 'map' : 'maps'} · ${runs} ${runs === 1 ? 'run' : 'runs'}`
 }
 function renderSummary(board, active) {
   const mods = totals(board, active)
@@ -297,45 +312,60 @@ function renderSummary(board, active) {
     $('.summary'),
     `<div class="row"><h3>${heading}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
     <dl class="bonuses">${cells}</dl>
-    ${button('forecast', `<span>${estimate.count} / ${state.farm.target} rooms</span><strong>${estimateText(estimate)}</strong>${icon('edit')}`, 'forecast', 'title="Edit farming goal and map estimate"')}`,
+    ${button('forecast', `<span>${estimate.stage} · ${estimate.count}/${state.farm.target}</span><strong>${estimateText(estimate)}</strong>${icon('edit')}`, 'forecast', 'title="Edit farming goal and map estimate"')}`,
   )
 }
 
 function showForecast() {
-  const { target, crystals, pace } = state.farm
+  const { target, crystals, mapMinutes, runMinutes, history } = state.farm
+  const { n, gain, lost } = pace(state.farm)
+  const field = (key, title, num, max, step = 0.1) =>
+    `<label>${title}<input name="${key}" type="number" inputmode="${step === 1 ? 'numeric' : 'decimal'}" min="${step}" max="${max}" step="${step}" required value="${num}"></label>`
   dialog(
-    'Maps to finish',
-    `<p>Count rooms connected to E9 that contribute to temple bonuses. Paths, the Architect and utility rooms do not count.</p>
+    'Farming pace',
+    `
     <form id="farm">
-      <label>Target rooms<input name="target" type="number" min="1" max="80" required value="${target}"></label>
-      <label>Crystals per map<input name="crystals" type="number" inputmode="decimal" min="0.1" max="60" step="0.1" required value="${crystals}"></label>
-      <label>Net rooms per run<input name="pace" type="number" inputmode="decimal" min="0.1" max="12" step="0.1" required value="${pace}"></label>
-      <p>Use your average gain after losses. For example, keeping two rooms over four runs gives a pace of 0.5.</p>
+      ${field('target', 'Target rooms', target, 80, 1)}
+      ${field('crystals', 'Crystals per map', crystals, 60)}
+      ${field('mapMinutes', 'Minutes per map', mapMinutes, 120)}
+      ${field('runMinutes', 'Minutes per temple', runMinutes, 120)}
       <output aria-live="polite"></output>
-      <p>Each run costs six crystals. The estimate starts at zero crystals and assumes no new medallions. Your settings affect placement choices.</p>
+      <p id="pace"></p>
+      ${n ? `<div class="row"><strong>Last ${n} ${n === 1 ? 'run' : 'runs'}</strong><span>+${gain.toFixed(1)} gained · −${lost.toFixed(1)} lost per run</span></div>` : ''}
+      <p>Estimates use up to six recorded runs and start from zero crystals. Only connected bonus rooms count. Losses scale with temple size.</p>
       <button class="primary" type="submit">Save settings</button>
-    </form>`,
+    </form>${n ? button('clearPace', 'Reset run history', 'small finish') : ''}`,
   )
   const form = $('#farm')
   const read = () => ({
-    target: form.elements.target.valueAsNumber,
-    crystals: form.elements.crystals.valueAsNumber,
-    pace: form.elements.pace.valueAsNumber,
+    ...Object.fromEntries(Array.from(form.querySelectorAll('input'), (el) => [el.name, el.valueAsNumber])),
+    history,
   })
   function previewCost() {
     const farm = read()
     const out = form.querySelector('output')
+    const hint = $('#pace')
+    hint.textContent = ''
     if (!validFarm(farm)) {
       out.textContent = 'Check the values above.'
       return
     }
-    const estimate = forecast(preview(), farm)
-    out.textContent = estimate.rebuild
-      ? 'This goal needs ' +
-        estimate.rebuild +
-        (estimate.rebuild === 1 ? ' more slot.' : ' more slots.') +
-        ' Replace utility tiles or lower the target.'
-      : estimateText(estimate) + ' from the displayed board'
+    const f = forecast(preview(), farm)
+    const tenMaps = Math.ceil(600 / (farm.crystals * 10))
+    out.textContent = estimateText(f, farm)
+    if (f.runs)
+      out.textContent += ' · ' + Math.ceil(f.maps * farm.mapMinutes + f.runs * farm.runMinutes) + ' min'
+    const advice = f.rebuild
+      ? 'Replace utility tiles or lower your target.'
+      : f.runs === 0
+        ? 'Replace lost rooms to keep your bonuses.'
+        : n < 3
+          ? 'After each run, update the board or select No changes.'
+          : f.runs === null
+            ? 'At this pace losses catch up before your goal. Rebuild side branches or lower the target.'
+            : 'These totals cover the remaining runs and maps.'
+    hint.textContent =
+      advice + ' Ten runs cost 60 crystals, about ' + tenMaps + ' ' + (tenMaps === 1 ? 'map.' : 'maps.')
   }
   previewCost()
   form.oninput = previewCost
@@ -347,7 +377,6 @@ function showForecast() {
     change({ farm })
   }
 }
-
 function setup() {
   const afterRun = state.turn > 1
   const moving = brush?.id === 'architect'
@@ -365,6 +394,7 @@ function setup() {
     : button('demo', icon('example') + ' Try example', 'small example')
   return `<h2>${afterRun ? 'Update your temple' : 'Match your temple'}</h2>
   <p>${hint}</p>
+  ${!state.atlasReady && !afterRun ? button('guide', icon('guide') + ' Earn 36 Atlas points first', 'atlas-tip') : ''}
   ${action}
   <div class="bar"><strong class="desktop">${brush ? (brush.id === 'erase' ? 'Eraser' : rooms[brush.id].name) : 'Room brushes'}</strong>
     ${button('palette', brush && brush.id !== 'erase' ? glyph(brush.id, brush.mask) + rooms[brush.id].name : icon('plus') + ' Pick brush', 'mobile small')}
@@ -377,16 +407,9 @@ function inventory() {
   return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Add Medallion...', 'small')}</div>
     <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, medal(k) + titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Drops aren’t guaranteed. Add only what you have.</span>'}</div>`
 }
-function strategySwitch() {
-  return `<div class="switch strategy" role="group" aria-label="Placement strategy">
-    ${['efficient', 'optimal'].map((id) => button('strategy:' + id, id === 'efficient' ? 'Efficient' : 'Optimal', state.strategy === id ? 'active' : '', `aria-pressed="${state.strategy === id}"`)).join('')}
-  </div>`
-}
 function planning() {
   return `<h2>Plan turn ${state.turn}</h2>
-    ${state.turn > 1 ? button('edit', icon('edit') + ' Update after run', 'small update') : ''}
-    ${strategySwitch()}
-    <p class="strategy-help">${state.strategy === 'efficient' ? 'Try one useful placement when the whole hand would be skipped.' : 'Skip the hand if no move improves the route score.'}</p>
+    ${state.pending ? `<div class="after-run">${button('edit', icon('edit') + ' Update after run', 'small update')}${button('unchanged', 'No changes', 'small')}</div>` : ''}
     <div class="row"><strong>Room cards <small>${state.hand.length}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
     <div class="chips">${state.hand.map((c, i) => button('remove:' + i, glyph(c.id, c.mask) + (c.id === 'path' ? 'Path' : rooms[c.id].name) + icon('close'), 'chip', `aria-label="Remove ${name(c)}" title="${name(c)}"`)).join('') || '<span>Tap a card for each copy you drew.</span>'}</div>
     ${inventory()}
@@ -422,7 +445,7 @@ function turnDetails(keep) {
   const before = forecast(state.board, state.farm)
   const after = forecast(plan.board, state.farm)
   const progress =
-    before.maps !== after.maps && !before.rebuild && !after.rebuild
+    before.maps !== null && after.maps !== null && before.maps !== after.maps
       ? `<div class="row"><span>Maps left if rooms survive</span><b>${before.maps} → ${after.maps}</b></div>`
       : ''
   const conversions = plan.board.flatMap((c, i) => {
@@ -460,7 +483,7 @@ function turnDetails(keep) {
 
 function review() {
   if (!plan)
-    return `<h2>Turn ${state.turn} plan</h2>${strategySwitch()}<p role="status">Comparing placements and medallions…</p>`
+    return `<h2>Turn ${state.turn} plan</h2><p role="status">Comparing placements and medallions…</p>`
   if (view === 'goal' && !goal) return '<p role="status">Finding a route from this turn’s placements…</p>'
   if (view === 'goal')
     return `<h2>Future route</h2><p>Possible next cards if your rooms survive.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
@@ -468,7 +491,7 @@ function review() {
     goal.steps
       .slice(0, 6)
       .map((m, i) => placement(m, i, m.card))
-      .join('') || '<p>No further extension found.</p>'
+      .join('') || '<p>No more placements for this route.</p>'
   }
   ${
     goal.steps.length > 6
@@ -498,7 +521,7 @@ function review() {
   const reroll = keep.includes('reroll') && (remaining >= 3 || (!moves && remaining > 0))
   if (reroll) keep.splice(keep.indexOf('reroll'), 1)
   const skip = !moves && !reroll && state.hand.length
-  return `<h2>Turn ${state.turn}</h2>${strategySwitch()}
+  return `<h2>Turn ${state.turn}</h2>
     <div aria-live="polite">${moves ? '<h3 class="order">Place in order</h3>' + moves : ''}
     ${spend}
     ${reroll ? `<div class="use">${medal('reroll')}<span>Reroll ${remaining} ${remaining === 1 ? 'card' : 'cards'} · Puhuarte</span></div>` : ''}
@@ -634,16 +657,108 @@ function showStats() {
     `<p>Estimated bonuses from rooms connected to E9. Repeated bonuses diminish after three copies. The game applies its own rounding.</p>${rows || '<p>Connect a room to see its effects here.</p>'}<p>These bonuses do not predict currency drops.</p>`,
   )
 }
+const vaultChoices = [
+  ['Offerings', 'Vaal Unique'],
+  ['Designs', 'Medallion'],
+  ['Wealth', 'Temple Currency'],
+  ['Heirlooms', '20% extra Atziri Unique'],
+]
+function showAtlas(choice = 3) {
+  const route = [
+    [576, 781],
+    [517, 680],
+    [517, 587],
+    [633, 477],
+    [633, 379],
+    [722, 378],
+    [722, 270],
+  ]
+  const extra = [
+    [518, 179],
+    [632, 179],
+    [414, 270],
+    [518, 270],
+    [632, 270],
+    [414, 379],
+    [518, 379],
+    [809, 379],
+    [307, 476],
+    [405, 477],
+    [518, 477],
+    [751, 477],
+    [841, 477],
+    [246, 587],
+    [354, 587],
+    [688, 587],
+    [784, 587],
+    [903, 587],
+    [195, 680],
+    [304, 680],
+    [413, 680],
+    [635, 680],
+    [832, 680],
+    [957, 680],
+    [137, 781],
+    [278, 781],
+    [435, 781],
+    [717, 781],
+    [891, 781],
+    [1015, 781],
+  ]
+  const rings = (points) => points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="31"/>`).join('')
+  dialog(
+    'Temple Atlas',
+    `
+   <div class="atlas" role="img" aria-label="From the start go up left, up, up right, up, right and up to Atziri’s Assets. Select option ${choice}, ${vaultChoices[choice - 1][0]}.">
+    <img src="./assets/atlas.png" width="1138" height="991" alt="">
+    <svg viewBox="0 0 1138 991" aria-hidden="true">
+     <g fill="none" stroke="#f7c782" stroke-width="4" opacity=".72">${rings(extra)}</g>
+     ${route
+       .slice(1)
+       .map(([x, y], i) => {
+         const [a, b] = route[i]
+         const distance = Math.hypot(x - a, y - b)
+         const dx = (x - a) / distance,
+           dy = (y - b) / distance
+         const radius = i === route.length - 2 ? 55 : 31
+         return `<line x1="${a + dx * 31}" y1="${b + dy * 31}" x2="${x - dx * radius}" y2="${y - dy * radius}" stroke="#86e6ce" stroke-width="9"/>`
+       })
+       .join('')}
+     <g fill="#86e6ce33" stroke="#97ffe0" stroke-width="7">${rings(route.slice(0, -1))}</g>
+     <circle cx="722" cy="270" r="55" fill="#13281f" stroke="#98ffe1" stroke-width="9"/>
+     <text x="722" y="299" font-size="84" font-weight="bold" fill="#c4ffec" text-anchor="middle">${choice}</text>
+    </svg>
+    <b>36 / 36</b>
+   </div>
+   <h3>Atziri’s Assets</h3>
+   <div class="vault-options">${vaultChoices.map(([label, reward], i) => button('vaultChoice:' + (i + 1), `<b>${i + 1}</b><span>${label}<small>${reward}</small></span>`, choice === i + 1 ? 'active' : '', `aria-pressed="${choice === i + 1}"`)).join('')}</div>
+   <p><strong>Pick 3 for currency.</strong> Pick 2 if you need medallions while building. This choice affects Atziri’s Vault only.</p>
+   <details><summary>Six points to the keystone</summary>
+   <ol><li>Reduced Destabilisation</li><li>Training and Preparation</li><li>Reduced Destabilisation</li><li>Bloodrite Vestments</li><li>Reduced Destabilisation</li><li>Atziri’s Assets</li></ol></details>
+   <details><summary>Full allocation in game</summary><img class="atlas-frame" src="./assets/atlas-full.webp" alt="Temple Atlas at 36 out of 36 with the reduced destabilisation tooltip open"></details>
+   ${button('guide', icon('back') + ' Quick guide', 'secondary')}`,
+  )
+}
 function showGuide() {
   dialog(
     'Quick guide',
-    `<h3>1. Match your temple</h3><p>Start at E9, just up and right from the entrance. Tap a tile to set its room and tier. Include the Architect. Tap a Path to match its exits. Zoom in for a closer look.</p>
-  <h3>2. Enter your cards</h3><p>Lock the layout to prevent accidental edits. Add each card you drew, including duplicates. Select Add Medallion... only for drops you received.</p>
-  <h3>3. Solve the turn</h3><p>Follow the numbers on the board. Open Turn details for bonus changes and unused cards. Unused cards expire when you run the temple. Check the moves in game before you confirm. Future route shows what you could build over later turns.</p>
-  <h3>4. Update after a run</h3><p>The grid stays 9 × 9. Select Update after run to erase lost tiles, change tiers or move the Architect. If a room became a Path, tap it and match the exits. Check accessible reward rooms after each run.</p>
-  <h3>Maps to finish</h3><p>Tap the estimate below the board to set your room goal and farming pace. The solver weighs progress against map costs and saves scarce room medallions for stronger moves.</p>
-  <h3>How the solver ranks moves</h3><p>Both modes compare a limited set of moves. Optimal can skip a whole hand. Efficient then looks for one move that adds a bonus, opens space or reconnects tiles. The solver favors long routes, rare monsters, pack count, effectiveness and item rarity. It cannot predict drops, assassinations or destabilisation.</p>
-  ${button('close', 'Got it', 'primary')}`,
+    `
+ <h3>1. Earn all 36 Temple points</h3>
+ <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
+ ${button('atlas', 'Atziri’s Assets · 3 Wealth ' + icon('guide'), 'secondary atlas-link')}
+ <p>Take the small reduced destabilisation nodes first. Prioritize Stolen Authority for medallions, Power Relays for room bonuses and Riches of the Empire for Temple Currency.</p>
+ <p>While collecting room medallions, consider saving The Lost Architect for last. It adds Zantipi to the drop pool.</p>
+ ${button('ready', state.atlasReady ? '✓ All points earned · Undo' : 'I have all 36 points', 'small')}
+ <h3>2. Charge the console</h3>
+ <p>Use three Temple Tablets when slots allow. Look for <strong>5–10% chance to gain an additional Crystal from Vaal Beacons</strong>. Favor higher rolls. Extra packs are optional. Clear every Beacon.</p>
+ <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
+ <h3>3. Build the chain</h3>
+ <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Follow the numbers in game, then confirm. Unused cards expire.</p>
+ <h3>4. Keep the valuable rooms</h3>
+ <p>Leave expendable side branches. Save room medallions for repairs. Boss kills increase losses. A room can become a Path even in the middle of a chain.</p>
+ <p>After closing the temple, select Update after run. Erase losses, match new Paths, move the Architect if needed and lock again. If the board survived intact, select No changes.</p>
+ <p>Tap the estimate to enter your map speed and crystal yield. After three recorded runs, the solver estimates whether your target is sustainable.</p>
+ ${button('close', 'Got it', 'primary')}`,
   )
 }
 function commitTurn(reroll) {
@@ -653,7 +768,14 @@ function commitTurn(reroll) {
     ? plan.skipped.map((i) => state.hand[i]).filter((c) => ['access', 'reward'].includes(c.id))
     : []
   const board = plan.board.map((c) => (c && !reroll ? tile(c.id, c.t, c.mask) : c))
-  change({ board, inventory, hand, turn: state.turn + Number(!reroll), phase: 'plan' })
+  change({
+    ...trackTurn(state, board, reroll),
+    board,
+    inventory,
+    hand,
+    turn: state.turn + Number(!reroll),
+    phase: 'plan',
+  })
   reveal(reroll ? '.controls' : '.map')
   notify(reroll ? 'Enter your new cards.' : 'Turn saved. Update the board after your run.')
 }
@@ -675,6 +797,21 @@ function act(action) {
       )
     case 'close':
       return modal.close()
+    case 'atlas':
+      return showAtlas()
+    case 'vaultChoice': {
+      const scroll = modal.scrollTop
+      showAtlas(i)
+      modal.scrollTop = scroll
+      modal.querySelector('[aria-pressed=true]').focus({ preventScroll: true })
+      return
+    }
+    case 'ready':
+      modal.close()
+      return change({ atlasReady: !state.atlasReady })
+    case 'clearPace':
+      modal.close()
+      return change({ farm: { ...state.farm, history: [] } })
     case 'guide':
       return showGuide()
     case 'demo':
@@ -687,7 +824,11 @@ function act(action) {
       modal.close()
       brush = null
       enlarged = false
-      change({ ...(x === 'demo' ? demo() : initial()), strategy: state.strategy, farm: state.farm })
+      change({
+        ...(x === 'demo' ? demo() : initial()),
+        atlasReady: state.atlasReady,
+        farm: { ...state.farm, history: [] },
+      })
       return reveal('.map')
     case 'forecast':
       return showForecast()
@@ -703,6 +844,8 @@ function act(action) {
             .join(', ') +
           '</p>',
       )
+    case 'unchanged':
+      return change(finishRun(state))
     case 'edit':
       change({ phase: 'setup' })
       return reveal('.map')
@@ -710,7 +853,7 @@ function act(action) {
       if (state.board[76]?.id !== 'path' || !(state.board[76].mask & 4))
         return notify('Place a Path with a southwest exit at E9 first.')
       brush = null
-      change({ phase: 'plan' })
+      change({ ...finishRun(state), phase: 'plan' })
       return reveal('.controls')
     case 'erase':
       brush = brush?.id === 'erase' ? null : { id: 'erase' }
@@ -795,9 +938,6 @@ function act(action) {
       act('removeMed:' + n)
       return showMedals()
     }
-    case 'strategy':
-      if (x === state.strategy) return
-      return change({ strategy: x })
     case 'solve':
       enlarged = false
       change({ phase: 'review' })
