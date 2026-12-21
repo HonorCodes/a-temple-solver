@@ -20,13 +20,15 @@ Start at the entrance in E9. Tap a tile to choose its room and tier. For repeate
 
 Lock the layout when it matches the game. Locking prevents accidental edits. To protect a room in the game, use a Juatalotli medallion.
 
-Add each offered card, including duplicates. Under **Medallions**, select **Manage** to record drops. For Uromoti, choose the room on the medallion.
+Add each offered card, including duplicates. Medallion drops are random. Select **Add Medallion...** for each one you have. For Uromoti, choose the room on the medallion.
 
 ## Choose a strategy
 
 **Efficient** is the default. If the solver would skip your entire hand, it checks for one more move. It can add a room bonus, reconnect isolated tiles or open space with a Path. It avoids closing a loop or spending a room medallion for that extra move.
 
 **Optimal** skips the hand if none of the plans it checks beat the current route score. You can switch modes while reviewing a turn. Both use the same cards and medallions.
+
+Place the numbered cards in order, then apply any highlighted upgrades or protections. If you see **Use Uromoti first**, use it before placing that card. **Turn details** lists unused cards, saved medallions and room changes.
 
 Check the moves in game before you confirm. If you skip every card, hold Ctrl and click **Run Temple** or accept the prompt on controller. Unused cards expire.
 
@@ -38,11 +40,21 @@ The grid stays 9 × 9. After you close the temple, select **Update after run** a
 - Tap a room to set its tier, replace it or select **Turn into a Path** and match the exits.
 - If the Architect moved, select **Move Architect** and tap the new tile. Erase any lost room there first.
 
-Lock the updated layout and enter the next hand. Use **Manage** to record new medallions or remove any you spent in game.
+Lock the updated layout and enter the next hand. Select **Add Medallion...** to record drops. Remove any medallions you spent outside the plan.
+
+## Estimate maps to finish
+
+The panel below the board shows up to six bonuses. Select **Modifiers** for the full list. Switch between **Current** and **This turn** to compare the totals before and after your placements.
+
+Tap the map estimate below the bonuses to set a goal and adjust your pace. The defaults are 50 connected rooms that give bonuses, three crystals per map and one room gained per run after losses. Paths, the Architect and utility rooms take up space without counting toward the goal.
+
+If you need 12 more rooms and keep two per run, allow six runs. At six crystals per run and three crystals per map, that takes about 12 maps. The estimate starts with zero crystals and assumes no new medallions. Update your pace if your temple starts losing more rooms. If the goal no longer fits, replace utility tiles or lower the goal.
 
 ## How the solver chooses moves
 
 The solver compares placement orders and keeps a shortlist of promising boards after each move. It can leave cards unused. It favors long connected routes, rare monsters, monster packs, effectiveness, and item rarity. It discounts repeated room bonuses after the third copy.
+
+Both modes weigh the maps and runs left to your goal against the bonuses each move adds. A room that reconnects part of the temple can save several runs. The solver favors saving room medallions when spending several would add little value. It suggests a reroll when at least three unrestricted cards remain or when it would skip the whole hand and at least one card can be rerolled.
 
 The preview estimates room conversions, upgrades, and modifier changes. It can suggest a room to protect or upgrade, use a named room card, or recommend a reroll. Record the result of a reroll before you continue. You manage crystal capacity, Waystone modifiers, and restricted rewards in the game.
 

@@ -234,8 +234,126 @@ dialog {
 .map {
   background: linear-gradient(135deg, #231f1bf5, #161517fa 38%, #1b1917fa);
   padding: 0 24px;
+}
+.board-column {
+  width: 100%;
+  min-width: 0;
   position: sticky;
   top: 12px;
+}
+.summary {
+  margin-top: 14px;
+  padding: 10px 22px 4px;
+  container-type: inline-size;
+}
+.summary .row {
+  min-height: 27px;
+}
+.summary h3 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--ink);
+}
+.summary .small {
+  min-height: 28px;
+  padding: 2px 4px;
+}
+.bonuses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 20px;
+  margin: 8px 0 12px;
+}
+.bonuses div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.bonuses dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.bonuses dd {
+  margin: 0;
+  color: var(--bright);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.forecast {
+  width: 100%;
+  justify-content: space-between;
+  border-top-color: var(--line);
+  border-radius: 0;
+  padding: 6px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.forecast strong {
+  margin-left: auto;
+  color: var(--gold);
+}
+.forecast .icon {
+  width: 16px;
+  color: var(--gold);
+}
+#farm label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0;
+}
+#farm input {
+  width: 90px;
+  padding: 8px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid #8e7957;
+  border-radius: 6px;
+}
+#farm input:focus-visible {
+  outline: 2px solid var(--gold);
+}
+#farm output {
+  color: var(--bright);
+}
+#farm output {
+  display: block;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-weight: 600;
+}
+@container (max-width: 540px) {
+  .bonuses {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 365px) {
+  .bonuses {
+    column-gap: 12px;
+  }
+  .bonuses div {
+    flex-direction: column-reverse;
+    gap: 0;
+  }
+  .forecast {
+    font-size: 13px;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 800px), (max-height: 760px) {
+  .board-column {
+    position: static;
+  }
+  .summary {
+    padding-inline: 14px;
+    margin-top: 12px;
+  }
 }
 .maptop {
   min-height: 68px;
@@ -604,11 +722,7 @@ dialog {
   width: 52px;
   height: 52px;
 }
-.use .glyph {
-  vertical-align: middle;
-  width: 25px;
-  height: 25px;
-}
+
 .pathlist .passage {
   width: 34px;
   height: 34px;
@@ -871,29 +985,86 @@ footer {
   display: block;
   margin-top: 3px;
 }
+.order {
+  font-family: inherit;
+  font-size: 14px;
+  margin: 20px 0 8px;
+  color: var(--muted);
+}
 .move strong,
-.delta b,
 .use strong {
+  color: var(--bright);
+  font-size: 16px;
+  text-align: center;
+  background: #382d21;
+  border: 1px solid #715938;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.use {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  margin-top: 8px;
+  padding: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bright);
+  background: #2f261e;
+  border: 1px solid #634d32;
+  border-radius: 8px;
+}
+.use .glyph {
+  width: 28px;
+  height: 28px;
+}
+.skip {
+  margin: 18px 0 6px;
+  line-height: 1.6;
+}
+.skip strong {
+  color: var(--bright);
+  font-size: 16px;
+}
+.turn-details {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--muted);
+}
+.turn-details summary {
+  padding: 14px 0 6px;
+}
+.turn-details h4 {
+  margin: 14px 0 6px;
+  color: var(--ink);
+}
+.turn-details ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.turn-details .row,
+.turn-details li {
+  margin: 5px 0;
+}
+.turn-details b {
   color: var(--gold);
 }
-.delta {
-  padding-top: 15px;
-  border-top: 1px solid var(--line);
+.finish {
+  width: 100%;
+  margin-top: 6px;
 }
-.delta .row,
 dialog .row:not(:first-child) {
   margin: 8px 0;
   font-size: 14px;
 }
 .warning,
-.delta b.warning,
+.turn-details b.warning,
 #error {
   color: #f3ac8a;
-}
-.use .icon {
-  vertical-align: middle;
-  color: var(--gold);
-  margin-right: 4px;
 }
 dialog {
   width: min(475px, 94%);

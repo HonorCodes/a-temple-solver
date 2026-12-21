@@ -1,5 +1,5 @@
 import { rooms } from './rooms.mjs'
-import { start, tile, paths } from './engine.mjs'
+import { start, tile, paths, defaultFarm, validFarm } from './engine.mjs'
 export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
 export const offered = Object.keys(rooms).filter(
   (k) => !['legion', 'transcendent', 'architect', 'sacrificial'].includes(k),
@@ -21,6 +21,7 @@ export const initial = () => ({
   turn: 1,
   phase: 'setup',
   strategy: 'efficient',
+  farm: defaultFarm,
 })
 function cleanTile(c) {
   if (
@@ -36,7 +37,7 @@ function cleanTile(c) {
   return { ...tile(c.id, c.t, c.mask), locked: c.locked === true }
 }
 export function restore(raw) {
-  const { board, hand, inventory, turn, phase, strategy } = JSON.parse(raw)
+  const { board, hand, inventory, turn, phase, strategy, farm } = JSON.parse(raw)
   if (
     board.length !== 81 ||
     hand.length > 12 ||
@@ -62,6 +63,7 @@ export function restore(raw) {
     inventory,
     turn,
     phase,
+    farm: validFarm(farm) ? farm : defaultFarm,
     strategy: strategy === 'optimal' || (!strategy && phase === 'review') ? 'optimal' : 'efficient',
   }
 }

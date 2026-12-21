@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { glyph, medal } from './icons.mjs'
 import { rooms } from './rooms.mjs'
 import {
+  defaultFarm,
+  forecast,
   direction,
   pathName,
   tile,
@@ -288,4 +290,64 @@ test('a bridge may connect separate groups but cannot loop through an isolated g
   assert.deepEqual(result.moves, [{ index: 0, i: 67 }])
   assert.equal(result.extension, 'reconnect')
   assert.equal(reachable(result.board).size, 5)
+})
+
+test('only connected bonus rooms advance the target and whole runs cost six crystals', () => {
+  const board = start()
+  board[67] = tile('garrison')
+  board[58] = tile('architect')
+  board[0] = tile('vault')
+  const farm = { target: 6, crystals: 5, pace: 2 }
+  assert.deepEqual(forecast(board, farm), { count: 1, runs: 3, maps: 4, rebuild: 0 })
+  assert.deepEqual(forecast(board, { ...farm, target: 1 }), { count: 1, runs: 0, maps: 0, rebuild: 0 })
+  assert.equal(forecast(board, { ...farm, target: 80 }).rebuild, 1)
+  assert.equal(forecast(board, { ...farm, target: 22, pace: 0.7 }).runs, 30)
+})
+
+test('the cost of waiting can make a marginal placement worthwhile', () => {
+  const board = start()
+  board[67] = tile('vault')
+  const hand = [tile('armoury')]
+  const plan = (farm) => solve(board, hand, [], 'optimal', { ...defaultFarm, ...farm })
+  assert.deepEqual(plan({}).skipped, [0])
+  assert.equal(plan({ crystals: 1 }).moves.length, 1)
+  assert.equal(plan({ pace: 0.5 }).moves.length, 1)
+  assert.deepEqual(plan({ crystals: 1, target: 1 }).skipped, [0])
+})
+
+test('a hand can spend some room medallions and save others', () => {
+  const { board, hand } = demo()
+  const inventory = ['add:alchemy', 'add:thaumaturge', 'add:corruption', 'add:armoury']
+  const plan = solve(board, hand, inventory)
+  assert.ok(plan.spend.length > 0 && plan.spend.length < inventory.length)
+  for (const { n, i } of plan.spend) {
+    const move = plan.moves.find((m) => m.i === i)
+    assert.equal(plan.cards[move.index].id, inventory[n].slice(4))
+  }
+})
+
+test('settings survive reload and older or invalid settings preserve the temple', () => {
+  const state = demo()
+  const read = (farm) => restore(JSON.stringify({ ...state, farm }))
+  const custom = { target: 37, pace: 0.5, crystals: 4.2 }
+  assert.deepEqual(read(custom).farm, custom)
+  for (const farm of [
+    undefined,
+    null,
+    { ...custom, target: 81 },
+    { ...custom, pace: 0 },
+    { ...custom, crystals: '4' },
+    { ...custom, pace: 0.51 },
+  ]) {
+    const saved = read(farm)
+    assert.deepEqual(saved.farm, defaultFarm)
+    assert.deepEqual(
+      saved.hand,
+      state.hand.map((c) => ({ ...c, locked: false })),
+    )
+    assert.deepEqual(
+      saved.board.map((c) => c?.id),
+      state.board.map((c) => c?.id),
+    )
+  }
 })

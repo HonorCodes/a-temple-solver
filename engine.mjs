@@ -49,11 +49,50 @@ export const labels = {
   golemEffect: 'Golem Works bonus',
   thaumEffect: 'Thaumaturge bonus',
 }
+export const defaultFarm = { target: 50, crystals: 3, pace: 1 }
+
+export function validFarm(farm) {
+  return (
+    Number.isInteger(farm?.target) &&
+    farm.target >= 1 &&
+    farm.target <= 80 &&
+    Number.isFinite(farm.crystals) &&
+    Number.isInteger(farm.crystals * 10) &&
+    farm.crystals >= 0.1 &&
+    farm.crystals <= 60 &&
+    Number.isFinite(farm.pace) &&
+    Number.isInteger(farm.pace * 10) &&
+    farm.pace >= 0.1 &&
+    farm.pace <= 12
+  )
+}
+
+const utility = new Set(['path', 'architect', 'access', 'reward', 'sacrificial'])
+
+export function forecast(board, farm = defaultFarm, active = reachable(board)) {
+  let count = 0
+  let capacity = board.length
+  for (let i = 0; i < board.length; i++) {
+    if (!board[i]) continue
+    if (utility.has(board[i].id)) capacity--
+    else if (active.has(i)) count++
+  }
+  const left = Math.max(0, farm.target - count)
+  const rebuild = Math.max(0, farm.target - capacity)
+  const runs = Math.ceil((left * 10) / (farm.pace * 10))
+  const maps = Math.ceil((runs * 60) / (farm.crystals * 10))
+  return { count, rebuild, runs, maps }
+}
+
+function effort({ runs, maps, rebuild }, farm) {
+  return runs + maps / 2 + rebuild * (1 + 3 / farm.crystals)
+}
+
 const weights = {
-  packs: 1.25,
+  packs: 1.4,
   rare: 1,
   magic: 0.33,
-  rareEffect: 1.1,
+  rareEffect: 1.2,
   rarity: 0.85,
   rareMods: 0.85,
   normalEffect: 0.24,
@@ -218,7 +257,8 @@ function options(b, active) {
         )
   return result
 }
-function moves(state, cards, limit, route = false) {
+function moves(state, cards, limit, farm) {
+  const route = !farm
   const { b, active } = state
   const frontier = options(b, active)
   const seen = new Set()
@@ -260,13 +300,16 @@ function moves(state, cards, limit, route = false) {
         : ['access', 'reward'].includes(card.id)
           ? 8
           : 2
+      const stored = state.stored + Number(!!card.source)
+      const reserve = card.source ? (7 + 3 / farm.crystals) * stored : 0
+      const remainingCost = farm ? effort(forecast(next, farm, access), farm) : 0
       const extra =
         state.extra +
         growth +
         bends -
         penalty +
         (join ? 5 : 0) -
-        (card.source ? 2 : 0) -
+        reserve -
         (card.id === 'spymaster' && b.some((c) => c?.id === 'spymaster') ? 3 : 0)
       candidates.push({
         b: next,
@@ -274,8 +317,10 @@ function moves(state, cards, limit, route = false) {
         remaining: state.remaining.filter((n) => n !== index),
         moves: [...state.moves, { index, i }],
         extra,
+        stored,
+        remainingCost,
         modifiers: score,
-        score: score + extra,
+        score: score + extra - remainingCost,
       })
     }
   }
@@ -304,27 +349,33 @@ function growthMove(state, cards, candidates) {
     const { index, i } = next.moves[0]
     const card = cards[index]
     if (card.source || ['access', 'reward'].includes(card.id)) continue
-    if (next.modifiers < state.score) continue
+    if (next.modifiers < state.modifiers || next.remainingCost > state.remainingCost) continue
     if (closesLoop(next.b, i)) continue
     if (next.active.size > state.active.size + 1) return { ...next, extension: 'reconnect' }
-    if (next.modifiers > state.score) return { ...next, extension: 'bonus' }
+    if (next.modifiers > state.modifiers) return { ...next, extension: 'bonus' }
     if (card.id === 'path' && adj[i].some((j) => !next.b[j] && adj[j].every((k) => !state.b[k])))
       return { ...next, extension: 'space' }
   }
 }
-function search(board, cards, width, depth, route = false) {
+function search(board, cards, width, depth, farm) {
+  const route = !farm
   const active = reachable(board)
+  const modifiers = value(totals(board, active))
+  const remainingCost = farm ? effort(forecast(board, farm, active), farm) : 0
   let best = {
     b: board,
     active,
     remaining: cards.map((_, i) => i),
     moves: [],
     extra: 0,
-    score: value(totals(board, active)),
+    stored: 0,
+    remainingCost,
+    modifiers,
+    score: modifiers - remainingCost,
   }
   let beam = [best]
   for (let d = 0; d < depth; d++) {
-    const next = beam.flatMap((s) => moves(s, cards, route ? 3 : 7, route)).sort((a, b) => b.score - a.score)
+    const next = beam.flatMap((s) => moves(s, cards, route ? 3 : 7, farm)).sort((a, b) => b.score - a.score)
     if (!next.length) break
     const seen = new Set()
     beam = []
@@ -339,15 +390,15 @@ function search(board, cards, width, depth, route = false) {
   }
   return best
 }
-export function solve(board, hand, inventory, strategy = 'efficient') {
+export function solve(board, hand, inventory, strategy = 'efficient', farm = defaultFarm) {
   const cards = hand.slice()
   inventory.forEach((item, n) => {
     if (item.startsWith('add:')) cards.push({ ...tile(item.slice(4)), source: n + 1 })
   })
-  let best = search(board, cards, 14, cards.length)
+  let best = search(board, cards, 14, cards.length, farm)
   let noPlacement = false
   if (hand.length && !best.moves.length) {
-    const choices = moves(best, cards, board.length).sort((a, b) => b.score - a.score)
+    const choices = moves(best, cards, board.length, farm).sort((a, b) => b.score - a.score)
     noPlacement = !choices.length
     if (strategy === 'efficient') best = growthMove(best, cards, choices) ?? best
   }
@@ -361,7 +412,7 @@ export function solve(board, hand, inventory, strategy = 'efficient') {
   for (const kind of ['upgrade', 'lock']) {
     inventory.forEach((item, n) => {
       if (item !== kind) return
-      let gain = kind === 'upgrade' ? 4 : 10,
+      let gain = (kind === 'upgrade' ? 4 : 10) + 3 / farm.crystals,
         pick
       const base = value(totals(boardAfter, best.active))
       for (const i of best.active) {
@@ -415,7 +466,7 @@ export function future(board) {
     'path',
   ].map((id) => tile(id))
   for (let n = 0; n < 56; n++) {
-    const next = search(b, cards, 3, 2, true)
+    const next = search(b, cards, 3, 2)
     if (!next.moves.length) break
     const m = next.moves[0]
     b = place(b, m.i, cards[m.index])

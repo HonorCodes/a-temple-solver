@@ -12,6 +12,8 @@ import {
   solve,
   future,
   totals,
+  forecast,
+  validFarm,
   labels,
 } from './engine.mjs'
 
@@ -54,7 +56,9 @@ function calculate(kind) {
   function local() {
     if (running === job && state === job.snapshot)
       finish(
-        kind === 'plan' ? solve(data.board, data.hand, data.inventory, data.strategy) : future(data.board),
+        kind === 'plan'
+          ? solve(data.board, data.hand, data.inventory, data.strategy, data.farm)
+          : future(data.board),
       )
   }
   try {
@@ -201,6 +205,7 @@ function renderBoard() {
     $('.mapfoot'),
     `${button('zoom', icon(enlarged ? 'minus' : 'plus') + (enlarged ? 'Fit board' : 'Zoom in'), 'small', `aria-pressed="${enlarged}"`)}${gaps ? button('gaps', icon('info') + gaps + ' disconnected', 'warning small') : `<span>${count(b)} / 81 tiles</span>`}${button('stats', icon('stats') + ' Modifiers', 'small')}`,
   )
+  renderSummary(b, active)
   if (cells === previousCells) return
   if (!previousCells.length) {
     $('.grid').insertAdjacentHTML('beforeend', cells.join(''))
@@ -266,6 +271,83 @@ const ids = [
   'reward',
   'sacrificial',
 ]
+const priorities = ['rarity', 'rare', 'packs', 'rareEffect', 'rareMods', 'magic']
+function estimateText({ runs, maps, rebuild }) {
+  if (rebuild) return 'Rebuild needed'
+  if (!runs) return 'Goal reached'
+  return `≈ ${maps} ${maps === 1 ? 'map' : 'maps'} left · ${runs} ${runs === 1 ? 'run' : 'runs'}`
+}
+function renderSummary(board, active) {
+  const mods = totals(board, active)
+  const keys = [...new Set([...priorities, ...Object.keys(mods)])]
+  const visible = keys.filter((k) => mods[k]).slice(0, 6)
+  const stats = visible.length ? visible : priorities
+  const estimate = forecast(board, state.farm, active)
+  const cells = stats
+    .map((k) => `<div><dt>${labels[k]}</dt><dd>${mods[k] ? percent(mods[k]) : '0%'}</dd></div>`)
+    .join('')
+  const projected = state.phase === 'review' && view !== 'current' && plan
+  const heading = projected
+    ? view === 'goal' && goal
+      ? 'Future route'
+      : 'After this turn'
+    : 'Current bonuses'
+  const more = Object.keys(mods).filter((k) => mods[k]).length - visible.length
+  update(
+    $('.summary'),
+    `<div class="row"><h3>${heading}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
+    <dl class="bonuses">${cells}</dl>
+    ${button('forecast', `<span>${estimate.count} / ${state.farm.target} rooms</span><strong>${estimateText(estimate)}</strong>${icon('edit')}`, 'forecast', 'title="Edit farming goal and map estimate"')}`,
+  )
+}
+
+function showForecast() {
+  const { target, crystals, pace } = state.farm
+  dialog(
+    'Maps to finish',
+    `<p>Count rooms connected to E9 that contribute to temple bonuses. Paths, the Architect and utility rooms do not count.</p>
+    <form id="farm">
+      <label>Target rooms<input name="target" type="number" min="1" max="80" required value="${target}"></label>
+      <label>Crystals per map<input name="crystals" type="number" inputmode="decimal" min="0.1" max="60" step="0.1" required value="${crystals}"></label>
+      <label>Net rooms per run<input name="pace" type="number" inputmode="decimal" min="0.1" max="12" step="0.1" required value="${pace}"></label>
+      <p>Use your average gain after losses. For example, keeping two rooms over four runs gives a pace of 0.5.</p>
+      <output aria-live="polite"></output>
+      <p>Each run costs six crystals. The estimate starts at zero crystals and assumes no new medallions. Your settings affect placement choices.</p>
+      <button class="primary" type="submit">Save settings</button>
+    </form>`,
+  )
+  const form = $('#farm')
+  const read = () => ({
+    target: form.elements.target.valueAsNumber,
+    crystals: form.elements.crystals.valueAsNumber,
+    pace: form.elements.pace.valueAsNumber,
+  })
+  function previewCost() {
+    const farm = read()
+    const out = form.querySelector('output')
+    if (!validFarm(farm)) {
+      out.textContent = 'Check the values above.'
+      return
+    }
+    const estimate = forecast(preview(), farm)
+    out.textContent = estimate.rebuild
+      ? 'This goal needs ' +
+        estimate.rebuild +
+        (estimate.rebuild === 1 ? ' more slot.' : ' more slots.') +
+        ' Replace utility tiles or lower the target.'
+      : estimateText(estimate) + ' from the displayed board'
+  }
+  previewCost()
+  form.oninput = previewCost
+  form.onsubmit = (event) => {
+    event.preventDefault()
+    const farm = read()
+    if (!validFarm(farm)) return
+    modal.close()
+    change({ farm })
+  }
+}
+
 function setup() {
   const afterRun = state.turn > 1
   const moving = brush?.id === 'architect'
@@ -292,8 +374,8 @@ function setup() {
   <div class="cta">${button('lock', icon('lock') + ' Lock layout', 'primary')}</div>`
 }
 function inventory() {
-  return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Manage', 'small')}</div>
-    <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, medal(k) + titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Add any medallions you have.</span>'}</div>`
+  return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Add Medallion...', 'small')}</div>
+    <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, medal(k) + titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Drops aren’t guaranteed. Add only what you have.</span>'}</div>`
 }
 function strategySwitch() {
   return `<div class="switch strategy" role="group" aria-label="Placement strategy">
@@ -325,96 +407,111 @@ function delta(before, after) {
     )
     .join('')
 }
-function explain(m, n, card, b) {
-  const c = b[m.i]
-  const change = card.source
-    ? 'Use Uromoti to add this card first.'
-    : c.id !== card.id
-      ? 'Becomes ' + name(c)
-      : c.t > card.t
-        ? 'Reaches tier ' + roman[c.t]
-        : rooms[c.id].description
+function placement(m, n, card) {
+  const exits = ['NE', 'SE', 'SW', 'NW'].filter((_, bit) => card.mask & (1 << bit))
+  const hint = card.source ? 'Use Uromoti first' : card.id === 'path' ? exits.join(' · ') : ''
   return button(
     'inspect:' + m.i,
-    `<b>${n + 1}</b>${glyph(card.id, card.mask)}<span>${card.id === 'path' ? name(card) : rooms[card.id].name}<small>${change}</small></span><strong>${coord(m.i)}</strong>`,
+    `<b>${n + 1}</b>${glyph(card.id, card.mask)}<span>${rooms[card.id].name}${hint ? '<small>' + hint + '</small>' : ''}</span><strong>${coord(m.i)}</strong>`,
     'move',
   )
 }
+
+function turnDetails(keep) {
+  const changes = delta(state.board, plan.board)
+  const before = forecast(state.board, state.farm)
+  const after = forecast(plan.board, state.farm)
+  const progress =
+    before.maps !== after.maps && !before.rebuild && !after.rebuild
+      ? `<div class="row"><span>Maps left if rooms survive</span><b>${before.maps} → ${after.maps}</b></div>`
+      : ''
+  const conversions = plan.board.flatMap((c, i) => {
+    if (!c) return []
+    const original = state.board[i] ?? plan.cards[plan.moves.find((m) => m.i === i).index]
+    return c.id !== original.id || c.t !== original.t
+      ? [`<div class="row"><span>${coord(i)}</span><b>${name(c)}</b></div>`]
+      : []
+  })
+  const reason = plan.noPlacement
+    ? 'No placement found. Check the Path exits.'
+    : {
+        reconnect: 'Reconnects isolated tiles.',
+        bonus: 'Adds a bonus without a loop.',
+        space: 'This Path opens space for another room.',
+      }[plan.extension]
+  const unused = plan.skipped.map((i) => name(state.hand[i]))
+  const rows = [
+    ['Unused cards', unused],
+    ['Saved medallions', keep.map(titleOf)],
+  ]
+    .filter(([, items]) => items.length)
+    .map(
+      ([title, items]) =>
+        `<h4>${title}</h4><ul>${items.map((item) => '<li>' + item + '</li>').join('')}</ul>`,
+    )
+    .join('')
+  if (!reason && !rows && !changes && !progress && !conversions.length) return ''
+  return `<details class="turn-details"><summary>Turn details</summary>
+    ${reason ? '<p>' + reason + '</p>' : ''}
+    ${changes || progress ? '<h4>Estimated change</h4>' + changes + progress : ''}
+    ${conversions.length ? '<h4>Room changes</h4>' + conversions.join('') : ''}
+    ${rows}</details>`
+}
+
 function review() {
   if (!plan)
     return `<h2>Turn ${state.turn} plan</h2>${strategySwitch()}<p role="status">Comparing placements and medallions…</p>`
   if (view === 'goal' && !goal) return '<p role="status">Finding a route from this turn’s placements…</p>'
   if (view === 'goal')
-    return `<h2>Future route</h2><p>Look for these cards over the next few turns. This example assumes the board survives unchanged. Only this turn’s moves will be saved.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
+    return `<h2>Future route</h2><p>Possible next cards if your rooms survive.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
   ${
     goal.steps
       .slice(0, 6)
-      .map((m, i) => explain(m, i, m.card, goal.board))
+      .map((m, i) => placement(m, i, m.card))
       .join('') || '<p>No further extension found.</p>'
   }
   ${
     goal.steps.length > 6
       ? `<details><summary>Show ${goal.steps.length - 6} later placements</summary>${goal.steps
           .slice(6)
-          .map((m, i) => explain(m, i + 6, m.card, goal.board))
+          .map((m, i) => placement(m, i + 6, m.card))
           .join('')}</details>`
       : ''
   }${button('view:plan', 'Back to this turn', 'primary')}`
   if (view === 'current')
-    return `<h2>Current layout</h2><p>Your saved temple before this turn. Switch views to compare your plan.</p>${button('view:plan', 'Show this turn', 'primary')}`
-  const moves = plan.moves.map((m, i) => explain(m, i, plan.cards[m.index], plan.board)).join('')
+    return `<h2>Current layout</h2><p>Before this turn.</p>${button('view:plan', 'Show this turn', 'primary')}`
+  const moves = plan.moves.map((m, i) => placement(m, i, plan.cards[m.index])).join('')
   const spend = plan.spend
     .filter(({ n }) => !state.inventory[n].startsWith('add:'))
-    .map(
-      ({ n, i }) =>
-        `<p class="use">${medal(state.inventory[n])} Use ${titleOf(state.inventory[n])} at <strong>${coord(i)}</strong></p>`,
-    )
+    .map(({ n, i }) => {
+      const item = state.inventory[n]
+      const verb = item === 'upgrade' ? 'Upgrade' : 'Protect'
+      return button(
+        'inspect:' + i,
+        `${medal(item)}<span>${verb} · ${titleOf(item)}</span><strong>${coord(i)}</strong>`,
+        'use',
+      )
+    })
     .join('')
   const keep = state.inventory.filter((_, n) => !plan.spend.some((s) => s.n === n))
-  const reroll =
-    keep.includes('reroll') && plan.skipped.some((i) => !['access', 'reward'].includes(state.hand[i].id))
-  const changes = delta(state.board, plan.board)
-  const conversions = state.board.flatMap((c, i) =>
-    c && (c.id !== plan.board[i].id || c.t !== plan.board[i].t)
-      ? [coord(i) + ' becomes ' + name(plan.board[i])]
-      : [],
-  )
-  const saved = keep.filter((k) => !['reward', 'crystals', 'waystone', 'extra'].includes(k))
-  if (reroll) saved.splice(saved.indexOf('reroll'), 1)
-  let advice = 'Place the cards in order. Check the result in game before confirming.'
-  if (plan.extension) {
-    advice = {
-      reconnect: 'This move reconnects isolated tiles to the entrance.',
-      bonus: 'This room adds a bonus without making a loop.',
-      space: 'This Path opens space for another room next turn.',
-    }[plan.extension]
-  } else if (!moves && state.hand.length) {
-    advice =
-      state.strategy === 'optimal'
-        ? 'No placement improved the route score. Try Efficient to look for a single useful move.'
-        : 'Leave the board as it is. No useful placement found.'
-    if (plan.noPlacement) advice = 'No placement found. Check the board and the exits on your Path cards.'
-    if (!reroll)
-      advice += ' To run without placing a card, hold Ctrl and click Run Temple, or confirm on controller.'
-  } else if (!moves) advice = 'No room cards selected. Check your medallions before confirming.'
-  return `<h2>Turn ${state.turn} plan</h2>${strategySwitch()}<p aria-live="polite">${advice}</p>
-  ${moves}${spend}
-  ${conversions.length ? `<p><strong>Room changes</strong> · ${conversions.join(' · ')}</p>` : ''}
-  ${plan.skipped.length ? `<p><strong>Skip</strong> · ${plan.skipped.map((i) => name(state.hand[i])).join(' · ')}</p>` : ''}
-  ${reroll ? `<p>${moves ? 'Place the numbered cards first. ' : ''}Use Puhuarte to reroll the remaining cards, then enter the new choices.</p>${button('reroll', 'Record reroll', 'small')}` : ''}
-  ${keep.includes('crystals') ? '<p><strong>Xopec</strong> · Use below 60 crystal capacity.</p>' : ''}
-  ${keep.includes('waystone') ? '<p><strong>Zantipi</strong> · Use if you can handle another random Waystone modifier.</p>' : ''}
-  ${keep.includes('extra') ? '<p><strong>Estazunti</strong> · Save for an extra restricted card after defeating the Architect.</p>' : ''}
-  ${keep.includes('reward') ? '<p><strong>Hayoxi</strong> · Save for an unwanted restricted reward.</p>' : ''}
-  ${keep.some((k) => ['reward', 'crystals', 'waystone', 'extra'].includes(k)) ? '<p>Remove any of these you spend in Manage after the turn.</p>' : ''}
-  ${saved.length ? `<p><strong>Keep</strong> · ${saved.map(titleOf).join(', ')}</p>` : ''}
-  ${changes ? `<div class="delta"><strong>Estimated change</strong>${changes}</div>` : ''}
-  <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>`
+  const remaining = plan.skipped.filter((i) => !['access', 'reward'].includes(state.hand[i].id)).length
+  const reroll = keep.includes('reroll') && (remaining >= 3 || (!moves && remaining > 0))
+  if (reroll) keep.splice(keep.indexOf('reroll'), 1)
+  const skip = !moves && !reroll && state.hand.length
+  return `<h2>Turn ${state.turn}</h2>${strategySwitch()}
+    <div aria-live="polite">${moves ? '<h3 class="order">Place in order</h3>' + moves : ''}
+    ${spend}
+    ${reroll ? `<div class="use">${medal('reroll')}<span>Reroll ${remaining} ${remaining === 1 ? 'card' : 'cards'} · Puhuarte</span></div>` : ''}
+    ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Ctrl + Run Temple or confirm on controller.</p>' : ''}
+    ${!moves && !spend && !reroll && !skip ? '<p class="skip">No changes needed.</p>' : ''}
+    </div>${turnDetails(keep)}
+    <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Record reroll', 'primary') : button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>
+    ${reroll ? button('confirm', 'Finish without reroll', 'small finish') : ''}`
 }
 $('#nav').innerHTML =
   button('guide', icon('guide') + '<span>Quick guide</span>', 'navbtn', 'aria-label="Quick guide"') +
   tool('menu', 'menu', 'Temple menu')
-app.innerHTML = `<section class="map panel" aria-label="Temple board">
+app.innerHTML = `<div class="board-column"><section class="map panel" aria-label="Temple board">
     <div class="maphead"></div>
     <div class="viewport"><div class="board">
       <div class="grid">
@@ -425,7 +522,7 @@ app.innerHTML = `<section class="map panel" aria-label="Temple board">
       </div>
     </div></div>
     <div class="mapfoot"></div>
-  </section><section class="panel controls"></section>`
+  </section><section class="panel summary" aria-label="Temple progress"></section></div><section class="panel controls"></section>`
 function render() {
   const focus = document.activeElement
   const scroll = $('.controls .picker')?.scrollTop || 0
@@ -507,7 +604,9 @@ function editControls(c) {
 function showMedals() {
   dialog(
     'Medallions · ' + state.inventory.length + ' / 6',
-    `<p>Tap to add a drop. Remove spent medallions with the minus button.</p>${Object.entries(medallions)
+    `<p>Drops aren’t guaranteed. Tap to add a medallion you have. Use minus to remove one.</p>${Object.entries(
+      medallions,
+    )
       .map(([k, [label, help]]) => {
         const n = state.inventory.filter((x) => x.split(':')[0] === k).length
         return `<div class="medrow">${button('med:' + k, medal(k) + `<span>${label}<small>${help}</small></span>`, 'addmed', state.inventory.length >= 6 ? 'disabled' : '')}${tool('subtract:' + k, 'minus', 'Remove ' + label, !n)}<b>${n}</b>${tool('med:' + k, 'plus', 'Add ' + label, state.inventory.length >= 6)}</div>`
@@ -539,9 +638,10 @@ function showGuide() {
   dialog(
     'Quick guide',
     `<h3>1. Match your temple</h3><p>Start at E9, just up and right from the entrance. Tap a tile to set its room and tier. Include the Architect. Tap a Path to match its exits. Zoom in for a closer look.</p>
-  <h3>2. Enter your cards</h3><p>Lock the layout to prevent accidental edits. Add each card you drew, including duplicates. Open Manage under Medallions to add your drops.</p>
-  <h3>3. Solve the turn</h3><p>Follow the numbers on the board. You can leave cards unused. They expire when you run the temple. Check the moves in game before you confirm. Future route shows what you could build over later turns.</p>
+  <h3>2. Enter your cards</h3><p>Lock the layout to prevent accidental edits. Add each card you drew, including duplicates. Select Add Medallion... only for drops you received.</p>
+  <h3>3. Solve the turn</h3><p>Follow the numbers on the board. Open Turn details for bonus changes and unused cards. Unused cards expire when you run the temple. Check the moves in game before you confirm. Future route shows what you could build over later turns.</p>
   <h3>4. Update after a run</h3><p>The grid stays 9 × 9. Select Update after run to erase lost tiles, change tiers or move the Architect. If a room became a Path, tap it and match the exits. Check accessible reward rooms after each run.</p>
+  <h3>Maps to finish</h3><p>Tap the estimate below the board to set your room goal and farming pace. The solver weighs progress against map costs and saves scarce room medallions for stronger moves.</p>
   <h3>How the solver ranks moves</h3><p>Both modes compare a limited set of moves. Optimal can skip a whole hand. Efficient then looks for one move that adds a bonus, opens space or reconnects tiles. The solver favors long routes, rare monsters, pack count, effectiveness and item rarity. It cannot predict drops, assassinations or destabilisation.</p>
   ${button('close', 'Got it', 'primary')}`,
   )
@@ -587,8 +687,10 @@ function act(action) {
       modal.close()
       brush = null
       enlarged = false
-      change({ ...(x === 'demo' ? demo() : initial()), strategy: state.strategy })
+      change({ ...(x === 'demo' ? demo() : initial()), strategy: state.strategy, farm: state.farm })
       return reveal('.map')
+    case 'forecast':
+      return showForecast()
     case 'stats':
       return showStats()
     case 'gaps':
