@@ -354,7 +354,7 @@ function moves(state, cards, limit, farm) {
     for (const { i, degree, end, onward, join, bends, upgrades } of choices.slice(0, limit)) {
       const next = place(b, i, card)
       const access = reachable(next)
-      if (royalAtRisk(next, access)) continue
+      if ((route || state.remaining.length === 1) && royalAtRisk(next, access)) continue
       if (!access.has(i) || access.size <= active.size || [...active].some((j) => !access.has(j))) continue
       const score = value(totals(next, access))
       const path = card.id === 'path'
@@ -462,7 +462,8 @@ function search(board, cards, width, depth, farm) {
       beam.push(s)
       if (beam.length === width) break
     }
-    if (beam[0].score > best.score) best = beam[0]
+    const safe = next.find((s) => !royalAtRisk(s.b, s.active))
+    if (safe && safe.score > best.score) best = safe
   }
   return best
 }
@@ -480,7 +481,9 @@ export function solve(board, hand, inventory, farm = defaultFarm) {
   let best = search(board, cards, 14, cards.length, farm)
   let noPlacement = false
   if (hand.some((c) => offered.includes(c.id)) && !best.moves.length) {
-    const choices = moves(best, cards, board.length, farm).sort((a, b) => b.score - a.score)
+    const choices = moves(best, cards, board.length, farm)
+      .filter((s) => !royalAtRisk(s.b, s.active))
+      .sort((a, b) => b.score - a.score)
     noPlacement = !choices.length
     if (!best.policy.maintenance) best = growthMove(best, cards, choices) ?? best
   }

@@ -787,6 +787,9 @@ test('crossing Royal Access requires a playable finish in the same hand', () => 
   ]) {
     assert.equal(reachable(plan.board).has(13), false)
   }
+  const farm = calculatePlan({ board, hand, inventory: ['add:garrison'], rush: false })
+  assert.ok(reachable(farm.board).has(13))
+  assert.ok(reachable(farm.board).has(4))
   const complete = rushPlan(board, hand, ['add:garrison'])
   assert.deepEqual(
     complete.moves.map((m) => coord(m.i)),
@@ -849,4 +852,14 @@ test('short Path hands can detour around Royal Access without opening it early',
   const active = reachable(board)
   assert.ok(active.has(4))
   assert.ok(active.has(58))
+})
+
+test('console rewards can swap slots to keep Royal Access disconnected', () => {
+  const board = editTile(start(), 67, tile('architect'))
+  const event = newEncounter('console', false)
+  event.cards = ['access', 'reward'].map((id) => ({ id, tiles: [58, 72] }))
+  const plan = encounterPlan(board, event, false)
+  assert.equal(plan.board[72].id, 'access')
+  assert.equal(plan.board[58].id, 'reward')
+  assert.equal(reachable(plan.board).has(72), false)
 })

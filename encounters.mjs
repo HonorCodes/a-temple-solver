@@ -100,39 +100,39 @@ export function encounterPlan(board, event, atlasReady, rush = false) {
       return [{ index, card, choices }]
     })
     .sort((a, b) => rank(a.card.id) - rank(b.card.id))
-  const taken = new Map()
-  function assign(entry, seen) {
-    for (const i of [...entry.choices].sort((a, b) => Number(taken.has(a)) - Number(taken.has(b)))) {
+  function assign(taken, entry, seen, slots = entry.choices) {
+    for (const i of [...slots].sort((a, b) => Number(taken.has(a)) - Number(taken.has(b)))) {
       if (seen.has(i)) continue
       seen.add(i)
-      if (!taken.has(i) || assign(taken.get(i), seen)) {
+      if (!taken.has(i) || assign(taken, taken.get(i), seen)) {
         taken.set(i, entry)
         return true
       }
     }
     return false
   }
-  for (const entry of cards) assign(entry, new Set())
-  const next = board.slice()
-  const moves = Array.from(taken, ([i, { index, card }]) => {
-    next[i] = card
-    return { i, index, card }
-  }).sort((a, b) => rank(a.card.id) - rank(b.card.id))
-  if (!royalAtRisk(next)) return { board: next, moves }
+  function placement(taken) {
+    const next = board.slice()
+    const moves = Array.from(taken, ([i, { index, card }]) => {
+      next[i] = card
+      return { i, index, card }
+    }).sort((a, b) => rank(a.card.id) - rank(b.card.id))
+    return { board: next, moves }
+  }
+  const taken = new Map()
+  for (const entry of cards) assign(taken, entry, new Set())
+  const all = placement(taken)
+  if (!royalAtRisk(all.board)) return all
 
-  const safe = board.slice()
-  const kept = []
-  for (const move of moves) {
-    const alternatives = taken.get(move.i).choices.filter((j) => !taken.has(j))
-    for (const i of [move.i, ...alternatives]) {
-      if (safe[i]) continue
-      safe[i] = move.card
-      if (!royalAtRisk(safe)) {
-        kept.push({ ...move, i })
-        break
-      }
-      safe[i] = null
+  let safe = new Map()
+  for (const entry of cards) {
+    for (const slot of entry.choices) {
+      const trial = new Map(safe)
+      if (!assign(trial, entry, new Set(), [slot])) continue
+      if (royalAtRisk(placement(trial).board)) continue
+      safe = trial
+      break
     }
   }
-  return { board: safe, moves: kept }
+  return placement(safe)
 }
