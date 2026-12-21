@@ -1,0 +1,632 @@
+import { rooms } from './rooms.mjs'
+import { icon, glyph } from './icons.mjs'
+import { initial, restore, readLayout, minimum, offered, medallions, demo } from './state.mjs'
+import { coord, tile, paths, pathName, linked, reachable, solve, future, totals, labels } from './engine.mjs'
+
+const $ = (s) => document.querySelector(s)
+const app = $('#app'),
+  modal = $('#modal')
+const storageKey = 'temple-solver-v1'
+const undo = [],
+  redo = []
+const mobile = () => matchMedia('(max-width:800px)').matches
+function reveal(selector) {
+  if (mobile()) $(selector).scrollIntoView({ block: 'start' })
+}
+const roman = ['', 'I', 'II', 'III', 'IV']
+let state = initial(),
+  brush = null,
+  view = 'plan',
+  plan = null,
+  goal = null,
+  timer,
+  editing = null,
+  temp = null
+let worker = null
+function route() {
+  if (worker || goal) return
+  const current = plan
+  const show = (result) => {
+    worker?.terminate()
+    worker = null
+    if (current === plan) {
+      goal = result
+      if (view === 'goal') render()
+    } else if (view === 'goal') route()
+  }
+  const local = () => show(future(current.board))
+  try {
+    worker = new Worker(new URL('./route.mjs', import.meta.url), { type: 'module' })
+    worker.onmessage = (e) => show(e.data)
+    worker.onerror = local
+    worker.postMessage(current.board)
+  } catch {
+    setTimeout(local, 0)
+  }
+}
+let storageError = false
+try {
+  const stored = localStorage.getItem(storageKey)
+  if (stored) state = restore(stored)
+} catch {
+  storageError = true
+}
+function notify(s) {
+  clearTimeout(timer)
+  $('#notice').textContent = s
+  timer = setTimeout(() => ($('#notice').textContent = ''), 3400)
+}
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state))
+    storageError = false
+  } catch {
+    storageError = true
+  }
+}
+function change(patch) {
+  undo.push(state)
+  if (undo.length > 80) undo.shift()
+  redo.length = 0
+  state = { ...state, ...patch }
+  view = 'plan'
+  plan = goal = null
+  save()
+  render()
+}
+function historyStep(from, to) {
+  if (!from.length) return
+  to.push(state)
+  state = from.pop()
+  brush = plan = goal = null
+  view = 'plan'
+  save()
+  render()
+}
+const button = (action, text, cls = '', attr = '') =>
+  `<button type="button" data-act="${action}" class="${cls}" ${attr}>${text}</button>`
+const tool = (a, k, label, disabled = false) =>
+  button(a, icon(k), 'tool', `title="${label}" aria-label="${label}" ${disabled ? 'disabled' : ''}`)
+const name = (c) =>
+  rooms[c.id].name +
+  (c.id === 'path' ? ' · ' + pathName(c.mask) : rooms[c.id].max > 1 ? ' ' + roman[c.t] : '')
+const titleOf = (k) =>
+  medallions[k.split(':')[0]][0] + (k.startsWith('add:') ? ' · ' + rooms[k.slice(4)].name : '')
+const percent = (n) => (n > 0 ? '+' : '') + Number(n.toFixed(1)) + '%'
+const count = (b) => b.filter(Boolean).length
+const locked = () => state.phase !== 'setup'
+function preview() {
+  if (state.phase !== 'review' || view === 'current') return state.board
+  return view === 'goal' && goal ? goal.board : plan.board
+}
+function board() {
+  const b = preview(),
+    active = reachable(b)
+  const marks =
+    state.phase === 'review' && view !== 'current' ? (view === 'goal' ? goal?.steps || [] : plan.moves) : []
+  const cells = b.map((c, i) => {
+    const order = marks.findIndex((m) => m.i === i)
+    const classes = [
+      'cell',
+      c ? 'filled' : '',
+      c?.id === 'path' ? 'road' : '',
+      order >= 0 ? 'proposed' : '',
+      c && c.id !== 'architect' && !active.has(i) ? 'isolated' : '',
+      c?.locked ? 'protected' : '',
+    ].join(' ')
+    const title =
+      (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
+      coord(i) +
+      ' · ' +
+      (c ? name(c) : 'Empty') +
+      (c?.locked ? ' · Protected' : '') +
+      (c && c.id !== 'architect' && !active.has(i) ? ' · Disconnected' : '')
+    const connectors = c
+      ? linked(b, i)
+          .filter((j) => j > i)
+          .map((j) => `<i class="link ${j === i + 1 ? 'east' : 'south'}"></i>`)
+          .join('')
+      : ''
+    const inner = c
+      ? glyph(c.id, c.mask) +
+        (rooms[c.id].max > 1 ? `<small aria-hidden="true">${roman[c.t]}</small>` : '') +
+        (c.locked ? icon('lock') : '')
+      : ''
+    return button(
+      'cell:' + i,
+      connectors + inner + (order >= 0 ? `<b data-order="${order + 1}" aria-hidden="true"></b>` : ''),
+      classes,
+      `aria-label="${title}" title="${title}" tabindex="${i === 76 ? 0 : -1}"`,
+    )
+  })
+  const gaps = b.filter((c, i) => c && c.id !== 'architect' && !active.has(i)).length
+  return `<section class="map panel" aria-label="Temple board">
+    <div class="maptop"><h2>${locked() ? icon('lock') : ''}${state.phase === 'review' ? { plan: 'This turn', current: 'Current layout', goal: 'Future route' }[view] : 'Your temple'}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}<span></span>${locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')}</div></div>
+    ${
+      state.phase === 'review'
+        ? `<div class="switch">${[
+            ['current', 'Current'],
+            ['plan', 'This turn'],
+            ['goal', 'Future route'],
+          ]
+            .map(([v, label]) =>
+              button('view:' + v, label, view === v ? 'active' : '', `aria-pressed="${view === v}"`),
+            )
+            .join('')}</div>`
+        : ''
+    }
+    <div class="board"><div class="axis cols">${[...'ABCDEFGHI'].map((x) => '<span>' + x + '</span>').join('')}</div><div class="axis rows">${Array.from({ length: 9 }, (_, i) => '<span>' + (i + 1) + '</span>').join('')}</div>
+    <div class="grid">${cells.join('')}</div><div class="foyer">Entrance</div></div>
+    <div class="mapfoot">${gaps ? button('gaps', icon('info') + gaps + ' disconnected', 'warning small') : `<span>${count(b)} / 81 tiles</span>`}${button('stats', icon('stats') + ' Modifiers', 'small')}</div>
+  </section>`
+}
+const steps = () =>
+  `<ol class="steps">${['Setup', 'Plan', 'Review']
+    .map((s, i) => {
+      const diff = ['setup', 'plan', 'review'].indexOf(state.phase) - i
+      return `<li ${!diff ? 'aria-current="step"' : ''} class="${diff >= 0 ? 'on' : ''}"><span>${diff > 0 ? icon('check') : i + 1}</span>${s}</li>`
+    })
+    .join('')}</ol>`
+function picker(ids, action, current) {
+  return `<div class="picker">${ids
+    .map((id) => {
+      const qty = action === 'offer' ? state.hand.filter((c) => c.id === id).length : 0
+      return button(
+        action + ':' + id,
+        glyph(id) + (qty ? `<b>${qty}</b>` : '') + '<span>' + rooms[id].name + '</span>',
+        current === id ? 'active' : '',
+        `title="${rooms[id].description}" ${action === 'brush' ? 'aria-pressed="' + (current === id) + '"' : ''}`,
+      )
+    })
+    .join('')}</div>`
+}
+function tierRow(c, action) {
+  const min = minimum(c.id),
+    max = rooms[c.id].max
+  if (max === 1) return ''
+  return `<div class="tier"><span>Tier</span>${Array.from({ length: max - min + 1 }, (_, i) => button(action + ':' + (min + i), roman[min + i], c.t === min + i ? 'active' : '', `aria-pressed="${c.t === min + i}"`)).join('')}</div>`
+}
+const ids = [
+  'path',
+  'garrison',
+  'armoury',
+  'commander',
+  'spymaster',
+  'smithy',
+  'alchemy',
+  'generator',
+  'synth',
+  'surgeon',
+  'golem',
+  'thaumaturge',
+  'corruption',
+  'sacrifice',
+  'legion',
+  'transcendent',
+  'architect',
+  'access',
+  'vault',
+  'reward',
+  'sacrificial',
+]
+function setup() {
+  return `<h2>Match your temple</h2>
+  <p>Tap a tile to choose its room and tier. To place several of the same room, pick a brush first.</p>
+  <div class="row actions">${button('demo', icon('example') + ' Try example', 'small')}${button('import', icon('upload') + ' Import', 'small')}</div>
+  <div class="bar"><strong class="desktop">${brush ? (brush.id === 'erase' ? 'Eraser' : rooms[brush.id].name) : 'Room brushes'}</strong>
+    ${button('palette', brush && brush.id !== 'erase' ? glyph(brush.id, brush.mask) + rooms[brush.id].name : icon('plus') + ' Pick brush', 'mobile small')}
+    ${brush && brush.id !== 'erase' ? tierRow(brush, 'tier') : ''}
+    ${button('erase', icon('erase') + ' Erase', 'small ' + (brush?.id === 'erase' ? 'active' : ''))}</div>
+  <div class="desktop">${picker(ids, 'brush', brush?.id)}</div>
+  <div class="cta">${button('lock', icon('lock') + ' Lock layout', 'primary')}</div>`
+}
+function inventory() {
+  return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Manage', 'small')}</div>
+    <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Add any medallions you have.</span>'}</div>`
+}
+function planning() {
+  return `<h2>Plan turn ${state.turn}</h2><p>Tap each card you were offered. Tap again to add a duplicate.</p>
+    <div class="row"><strong>Room cards <small>${state.hand.length}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
+    <div class="chips">${state.hand.map((c, i) => button('remove:' + i, glyph(c.id, c.mask) + (c.id === 'path' ? 'Path' : rooms[c.id].name) + icon('close'), 'chip', `aria-label="Remove ${name(c)}" title="${name(c)}"`)).join('') || '<span>No cards selected yet.</span>'}</div>
+    ${inventory()}
+    ${picker(
+      ids.filter((id) => offered.includes(id)),
+      'offer',
+    )}
+    <div class="cta">${button('solve', icon('spark') + ' Solve turn', 'primary', state.hand.length || state.inventory.length ? '' : 'disabled')}</div>`
+}
+function delta(before, after) {
+  const old = totals(before),
+    now = totals(after)
+  return Object.keys(labels)
+    .filter((k) => Math.abs((now[k] || 0) - (old[k] || 0)) > 0.049)
+    .map(
+      (k) =>
+        `<div class="row"><span>${labels[k]}</span><b class="${(now[k] || 0) < (old[k] || 0) ? 'warning' : ''}">${percent((now[k] || 0) - (old[k] || 0))}</b></div>`,
+    )
+    .join('')
+}
+function explain(m, n, card, b) {
+  const c = b[m.i]
+  const change = card.source
+    ? 'Use Uromoti to add this card first.'
+    : c.id !== card.id
+      ? 'Becomes ' + name(c)
+      : c.t > card.t
+        ? 'Reaches tier ' + roman[c.t]
+        : rooms[c.id].description
+  return button(
+    'inspect:' + m.i,
+    `<b>${n + 1}</b>${glyph(card.id, card.mask)}<span>${card.id === 'path' ? name(card) : rooms[card.id].name}<small>${change}</small></span><strong>${coord(m.i)}</strong>`,
+    'move',
+  )
+}
+function review() {
+  if (view === 'goal' && !goal) return '<p role="status">Finding a route from this turn’s placements…</p>'
+  if (view === 'goal')
+    return `<h2>Future route</h2><p>Look for these cards over the next few turns. This example assumes the board survives unchanged. Only this turn’s moves will be saved.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
+  ${
+    goal.steps
+      .slice(0, 6)
+      .map((m, i) => explain(m, i, m.card, goal.board))
+      .join('') || '<p>No further extension found.</p>'
+  }
+  ${
+    goal.steps.length > 6
+      ? `<details><summary>Show ${goal.steps.length - 6} later placements</summary>${goal.steps
+          .slice(6)
+          .map((m, i) => explain(m, i + 6, m.card, goal.board))
+          .join('')}</details>`
+      : ''
+  }${button('view:plan', 'Back to this turn', 'primary')}`
+  if (view === 'current')
+    return `<h2>Current layout</h2><p>Your saved temple before this turn. Switch views to compare your plan.</p>${button('view:plan', 'Show this turn', 'primary')}`
+  const moves = plan.moves.map((m, i) => explain(m, i, plan.cards[m.index], plan.board)).join('')
+  const spend = plan.spend
+    .filter(({ n }) => !state.inventory[n].startsWith('add:'))
+    .map(
+      ({ n, i }) =>
+        `<p class="use">${icon('medal')} Use ${titleOf(state.inventory[n])} at <strong>${coord(i)}</strong></p>`,
+    )
+    .join('')
+  const keep = state.inventory.filter((_, n) => !plan.spend.some((s) => s.n === n))
+  const reroll =
+    keep.includes('reroll') && plan.skipped.some((i) => !['access', 'reward'].includes(state.hand[i].id))
+  const changes = delta(state.board, plan.board)
+  const conversions = state.board.flatMap((c, i) =>
+    c && (c.id !== plan.board[i].id || c.t !== plan.board[i].t)
+      ? [coord(i) + ' becomes ' + name(plan.board[i])]
+      : [],
+  )
+  const saved = keep.filter((k) => !['reward', 'crystals', 'waystone'].includes(k))
+  if (reroll) saved.splice(saved.indexOf('reroll'), 1)
+  return `<h2>Turn ${state.turn} plan</h2><p>${moves ? 'Place the cards in order. Check the result in game before confirming.' : 'Keep your layout. No available placement improved this plan.'}</p>
+  ${moves}${spend}
+  ${conversions.length ? `<p><strong>Room changes</strong> · ${conversions.join(' · ')}</p>` : ''}
+  ${plan.skipped.length ? `<p><strong>Skip</strong> · ${plan.skipped.map((i) => name(state.hand[i])).join(' · ')}</p>` : ''}
+  ${reroll ? `<p>Use Puhuarte after placing the recommended cards, then enter the new choices.</p>${button('reroll', 'Record reroll', 'small')}` : ''}
+  ${keep.includes('crystals') ? '<p><strong>Xopec</strong> · Use below 60 crystal capacity.</p>' : ''}
+  ${keep.includes('waystone') ? '<p><strong>Zantipi</strong> · Use if you can handle another random Waystone modifier.</p>' : ''}
+  ${keep.includes('reward') ? '<p><strong>Hayoxi</strong> · Save for an unwanted restricted reward.</p>' : ''}
+  ${keep.some((k) => ['reward', 'crystals', 'waystone'].includes(k)) ? '<p>Remove any of these you spend in Manage after the turn.</p>' : ''}
+  ${saved.length ? `<p><strong>Keep</strong> · ${saved.map(titleOf).join(', ')}</p>` : ''}
+  ${changes ? `<div class="delta"><strong>Estimated change</strong>${changes}</div>` : ''}
+  <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>`
+}
+function render() {
+  const focus = document.activeElement?.dataset.act
+  const y = window.scrollY,
+    scroll = $('.picker')?.scrollTop || 0
+  if (state.phase === 'review' && !plan) plan = solve(state.board, state.hand, state.inventory)
+  if (view === 'goal' && !goal) route()
+  $('#nav').innerHTML =
+    button('guide', icon('guide') + '<span>Quick guide</span>', 'navbtn', 'aria-label="Quick guide"') +
+    tool('menu', 'menu', 'Temple menu')
+  app.innerHTML =
+    board() +
+    `<section class="panel controls">${steps()}<div class="content">${{ setup, plan: planning, review }[state.phase]()}</div></section>`
+  $('#save').textContent = storageError ? 'Local save unavailable. Export a copy.' : 'Saved on this device'
+  if ($('.picker')) $('.picker').scrollTop = scroll
+  if (focus) document.querySelector(`[data-act="${focus}"]`)?.focus({ preventScroll: true })
+  window.scrollTo(0, y)
+}
+function dialog(title, html) {
+  modal.innerHTML = `<div class="row"><h2 id="dialogtitle">${title}</h2>${tool('close', 'close', 'Close')}</div>${html}<div role="alert" id="error"></div>`
+  if (!modal.open) modal.showModal()
+  modal.scrollTop = 0
+}
+function assign(i, c) {
+  if (i === 76 && !(c?.id === 'path' && c.mask & 4)) return notify('E9 needs a Path with a south exit.')
+  const board = state.board.slice()
+  board[i] = c
+  modal.close()
+  change({ board })
+}
+function choosePath(action) {
+  dialog(
+    'Match the Path exits',
+    `<p>Select the orientation shown on your card.</p><div class="pathlist">${paths.map((m) => button(action + ':' + m, glyph('path', m), '', `aria-label="${pathName(m)}" title="${pathName(m)}"`)).join('')}</div>`,
+  )
+}
+function inspect(i) {
+  const b = preview(),
+    c = b[i]
+  if (!c) {
+    notify('Empty tile ' + coord(i))
+    return
+  }
+  const r = rooms[c.id]
+  const bonus = Object.entries(r.tiers[c.t - 1])
+    .map(([k, v]) => `<div class="row"><span>${labels[k]}</span><strong>${percent(v)}</strong></div>`)
+    .join('')
+  dialog(
+    coord(i) + ' · ' + name(c),
+    `<p>${r.description}</p>${bonus}<p>Connected to ${linked(b, i).map(coord).join(', ') || 'no adjacent rooms'}.</p>${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${!locked() ? editControls(c) : ''}`,
+  )
+}
+function editControls(c) {
+  return `${tierRow(c, 'level')}${c.id === 'path' ? button('orient', 'Change exits', 'secondary') : ''}${editing === 76 ? '' : `<div class="pair">${button('delete', 'Remove', 'secondary')}${button('replace', 'Replace', 'primary')}</div>`}`
+}
+function showMedals() {
+  dialog(
+    'Medallions · ' + state.inventory.length + ' / 6',
+    `<p>Tap to add a drop. Remove spent medallions with the minus button.</p>${Object.entries(medallions)
+      .map(([k, [label, help]]) => {
+        const n = state.inventory.filter((x) => x.split(':')[0] === k).length
+        return `<div class="medrow">${button('med:' + k, `<span>${label}<small>${help}</small></span>`, 'addmed', state.inventory.length >= 6 ? 'disabled' : '')}${tool('subtract:' + k, 'minus', 'Remove ' + label, !n)}<b>${n}</b>${tool('med:' + k, 'plus', 'Add ' + label, state.inventory.length >= 6)}</div>`
+      })
+      .join('')}${button('close', 'Done', 'primary')}`,
+  )
+}
+function addMed(k) {
+  if (state.inventory.length >= 6) return
+  change({ inventory: [...state.inventory, k] })
+  showMedals()
+}
+function handAdd(c) {
+  modal.close()
+  if (state.hand.length >= 12) return notify('Remove a card before adding more.')
+  change({ hand: [...state.hand, c] })
+}
+function showStats() {
+  const sums = totals(preview())
+  const rows = Object.entries(sums)
+    .map(([k, v]) => `<div class="row"><span>${labels[k]}</span><strong>${percent(v)}</strong></div>`)
+    .join('')
+  dialog(
+    'Temple modifiers',
+    `<p>Estimated bonuses from rooms connected to E9. Repeated bonuses diminish after three copies. The game applies its own rounding.</p>${rows || '<p>Connect a room to see its effects here.</p>'}<p>These bonuses do not predict currency drops.</p>`,
+  )
+}
+function showGuide() {
+  dialog(
+    'Quick guide',
+    `<h3>1. Match your temple</h3><p>Start at E9, above the entrance. Place the rooms you see in game, including the Architect. Choose the tier before placing or tap a room to change it. The board saves here as you go.</p>
+  <h3>2. Lock and add cards</h3><p>Locking prevents edits in the planner. It does not protect rooms in game. Add each offered card and any medallions you have. Match Path exits exactly.</p>
+  <h3>3. Follow the numbers</h3><p>Place the numbered cards in order. Compare the current board, this turn and a possible future route. Skip unwanted cards. They expire when you run the temple.</p>
+  <h3>4. Update after a run</h3><p>Confirm your moves, then use Edit to match any rooms lost, converted or promoted in game. An interior room can become a Path, even in a long chain.</p>
+  <h3>How plans are ranked</h3><p>The solver compares a limited set of move orders. It favors rare monsters, pack count, effectiveness, item rarity and long routes. It estimates adjacency bonuses and discounts repeated rooms. It cannot predict drops, assassinations or random damage to the temple.</p>
+  <p>Check unusual connections and upgrades in game. The game takes priority. See <a href="https://poe2db.tw/us/Atziris_Temple" target="_blank" rel="noreferrer">PoE2DB</a> and the <a href="https://www.poe2wiki.net/wiki/Atziri%27s_Temple" target="_blank" rel="noreferrer">community wiki</a>.</p>${button('close', 'Got it', 'primary')}`,
+  )
+}
+function download() {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }))
+  a.download = 'temple-turn-' + state.turn + '.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+function commitTurn(reroll) {
+  const inventory = state.inventory.filter((_, i) => !plan.spend.some((s) => s.n === i))
+  if (reroll) inventory.splice(inventory.indexOf('reroll'), 1)
+  const hand = reroll
+    ? plan.skipped.map((i) => state.hand[i]).filter((c) => ['access', 'reward'].includes(c.id))
+    : []
+  const board = plan.board.map((c) => (c && !reroll ? tile(c.id, c.t, c.mask) : c))
+  change({ board, inventory, hand, turn: state.turn + Number(!reroll), phase: 'plan' })
+  reveal(reroll ? '.controls' : '.map')
+  notify(reroll ? 'Enter your new cards.' : 'Turn saved. Edit any changes after your run.')
+}
+function act(action) {
+  const [a, x] = action.split(':'),
+    i = Number(x)
+  switch (a) {
+    case 'undo':
+      return historyStep(undo, redo)
+    case 'redo':
+      return historyStep(redo, undo)
+    case 'menu':
+      return dialog(
+        'Temple menu',
+        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('demo', icon('example') + ' Try example')}${button('export', icon('save') + ' Export save')}${button('import', icon('upload') + ' Import layout')}${button('reset', icon('reset') + ' New temple')}</div>`,
+      )
+    case 'export':
+      download()
+      return modal.close()
+    case 'import':
+      return dialog(
+        'Import layout',
+        `<p>Choose a Temple Solver save or paste a Tetriszocker layout link. Check Path exits and reward rooms after import. You can undo this change.</p><input type="file" accept=".json" id="file" aria-label="Temple save"><textarea id="url" aria-label="Layout link" placeholder="Paste layout link" maxlength="4096"></textarea>${button('read', 'Import layout', 'primary')}`,
+      )
+    case 'read':
+      return importBoard()
+    case 'close':
+      return modal.close()
+    case 'guide':
+      return showGuide()
+    case 'demo':
+    case 'reset':
+      return dialog(
+        a === 'demo' ? 'Try a sample turn?' : 'Start a new temple?',
+        `<p>${a === 'demo' ? 'Load a sample layout with six cards and two medallions. Lock it to try the solver.' : 'Clear the layout, cards and medallions.'} This replaces your current save. Undo brings it back until you reload.</p><div class="pair">${button('close', 'Cancel', 'secondary')}${button('load:' + a, a === 'demo' ? 'Load example' : 'New temple', 'primary')}</div>`,
+      )
+    case 'load':
+      modal.close()
+      brush = null
+      change(x === 'demo' ? demo() : initial())
+      return reveal('.map')
+    case 'stats':
+      return showStats()
+    case 'gaps':
+      return dialog(
+        'Disconnected rooms',
+        '<p>These tiles have no route from E9. Check the room types and add missing Paths. The solver counts only connected rooms.</p><p>' +
+          preview()
+            .map((c, j) => (c && c.id !== 'architect' && !reachable(preview()).has(j) ? coord(j) : ''))
+            .filter(Boolean)
+            .join(', ') +
+          '</p>',
+      )
+    case 'edit':
+      change({ phase: 'setup' })
+      return reveal('.map')
+    case 'lock':
+      if (state.board[76]?.id !== 'path' || !(state.board[76].mask & 4))
+        return notify('Place a Path with a south exit at E9 first.')
+      brush = null
+      change({ phase: 'plan' })
+      return reveal('.controls')
+    case 'erase':
+      brush = brush?.id === 'erase' ? null : { id: 'erase' }
+      return render()
+    case 'palette':
+      return dialog('Pick a brush', picker(ids, 'brush', brush?.id))
+    case 'brush':
+      modal.close()
+      if (x === 'path') return choosePath('pathBrush')
+      brush = brush?.id === x ? null : tile(x, minimum(x))
+      return render()
+    case 'pathBrush':
+      modal.close()
+      brush = tile('path', 1, i)
+      return render()
+    case 'tier':
+      brush = { ...brush, t: i }
+      return render()
+    case 'cell':
+      editing = i
+      if (locked()) return inspect(i)
+      if (brush?.id === 'erase') return assign(i, null)
+      if (state.board[i]) return inspect(i)
+      if (brush) return assign(i, brush)
+      return act('replace')
+    case 'inspect':
+      return inspect(i)
+    case 'level':
+      return assign(editing, { ...state.board[editing], t: i })
+    case 'delete':
+      return assign(editing, null)
+    case 'replace':
+      brush = null
+      return dialog('Choose a room · ' + coord(editing), picker(ids, 'choose'))
+    case 'choose':
+      if (x === 'path') return choosePath('oriented')
+      temp = tile(x, minimum(x))
+      if (rooms[x].max === 1) return assign(editing, temp)
+      return dialog(
+        rooms[x].name,
+        `<p>${rooms[x].description}</p>${tierRow(temp, 'chooseTier')}${button('place', 'Place at ' + coord(editing), 'primary')}`,
+      )
+    case 'chooseTier':
+      temp = { ...temp, t: i }
+      $('.tier').outerHTML = tierRow(temp, 'chooseTier')
+      return
+    case 'place':
+      return assign(editing, temp)
+    case 'orient':
+      return choosePath('oriented')
+    case 'oriented':
+      if (editing === 76 && !(i & 4)) {
+        $('#error').textContent = 'Choose a Path with a south exit for E9.'
+        return
+      }
+      return assign(editing, tile('path', 1, i))
+    case 'offer':
+      return x === 'path' ? choosePath('pathOffer') : handAdd(tile(x))
+    case 'pathOffer':
+      return handAdd(tile('path', 1, i))
+    case 'remove':
+      return change({ hand: state.hand.filter((_, n) => n !== i) })
+    case 'clear':
+      return change({ hand: [] })
+    case 'medals':
+      return showMedals()
+    case 'med':
+      if (x === 'add')
+        return dialog(
+          'Which room is on Uromoti?',
+          picker(
+            offered.filter((k) => k !== 'path'),
+            'added',
+          ),
+        )
+      return addMed(x)
+    case 'added':
+      return addMed('add:' + x)
+    case 'removeMed':
+      return change({ inventory: state.inventory.filter((_, n) => n !== i) })
+    case 'subtract': {
+      const n = state.inventory.findLastIndex((k) => k.split(':')[0] === x)
+      act('removeMed:' + n)
+      return showMedals()
+    }
+    case 'solve':
+      change({ phase: 'review' })
+      return reveal('.map')
+    case 'view':
+      view = x
+      render()
+      return reveal('.map')
+    case 'back':
+      change({ phase: 'plan' })
+      return reveal('.controls')
+    case 'confirm':
+    case 'reroll':
+      return commitTurn(a === 'reroll')
+  }
+}
+async function importBoard() {
+  try {
+    const file = $('#file').files[0]
+    if (file?.size > 50000) throw Error()
+    const s = file ? restore(await file.text()) : { ...initial(), board: readLayout($('#url').value) }
+    if (s.board[76]?.id !== 'path' || !(s.board[76].mask & 4)) throw Error()
+    modal.close()
+    brush = null
+    change(s)
+  } catch {
+    $('#error').textContent = 'Could not read this layout. Check the save or paste the full link.'
+  }
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]')
+  if (el && !el.disabled) act(el.dataset.act)
+  if (e.target === modal) {
+    const r = modal.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) modal.close()
+  }
+})
+document.addEventListener('keydown', (e) => {
+  if (modal.open) return
+  if (e.key === 'Escape') {
+    brush = null
+    render()
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault()
+    act(e.shiftKey ? 'redo' : 'undo')
+  }
+  const focused = e.target.closest('.cell')
+  if (!focused || !e.key.startsWith('Arrow')) return
+  const i = Number(focused.dataset.act.split(':')[1])
+  if ((e.key === 'ArrowLeft' && i % 9 === 0) || (e.key === 'ArrowRight' && i % 9 === 8)) return
+  const next = i + ({ ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[e.key] || 0)
+  e.preventDefault()
+  const destination = document.querySelector(`[data-act="cell:${next}"]`)
+  if (destination) {
+    focused.tabIndex = -1
+    destination.tabIndex = 0
+    destination.focus()
+  }
+})
+render()

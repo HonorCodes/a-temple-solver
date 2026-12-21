@@ -1,0 +1,388 @@
+import { rooms } from './rooms.mjs'
+
+export const coord = (i) => 'ABCDEFGHI'[i % 9] + (1 + Math.floor(i / 9))
+export const start = () => Array.from({ length: 81 }, (_, i) => (i === 76 ? tile('path') : null))
+export const tile = (id, t = 1, mask = 15) => ({ id, t, mask })
+export const paths = [5, 10, 3, 6, 12, 9, 7, 14, 13, 11, 15]
+export const masks = { 1: 'north', 2: 'east', 4: 'south', 8: 'west' }
+export const pathName = (mask) =>
+  Object.entries(masks)
+    .filter(([n]) => mask & n)
+    .map(([, s]) => s)
+    .join(', ')
+export const adj = Array.from({ length: 81 }, (_, i) =>
+  [i - 9, i % 9 === 8 ? -1 : i + 1, i + 9, i % 9 === 0 ? -1 : i - 1].filter((x) => x >= 0 && x < 81),
+)
+const direction = (i, j) => ({ '-9': 1, 1: 2, 9: 4, '-1': 8 })[j - i]
+export function connects(a, b) {
+  if (!a || !b) return false
+  return (
+    a.id === 'path' || b.id === 'path' || rooms[a.id].links.includes(b.id) || rooms[b.id].links.includes(a.id)
+  )
+}
+export const linked = (b, i) => adj[i].filter((j) => connects(b[i], b[j]))
+export function reachable(b) {
+  const seen = new Set(b[76] ? [76] : [])
+  for (const i of seen) for (const j of linked(b, i)) seen.add(j)
+  return seen
+}
+export const labels = {
+  packs: 'Monster packs',
+  rare: 'Rare monsters',
+  magic: 'Magic monsters',
+  rareEffect: 'Rare effectiveness',
+  rarity: 'Item rarity',
+  rareMods: 'Extra rare modifier',
+  normalEffect: 'Normal effectiveness',
+  magicEffect: 'Magic effectiveness',
+  uniqueEffect: 'Unique effectiveness',
+  humanoidEffect: 'Humanoid effectiveness',
+  constructEffect: 'Construct effectiveness',
+  chestRarity: 'Chest rarity',
+  rareChests: 'Rare chests',
+  gold: 'Gold',
+  experience: 'Experience',
+  spyEffect: 'Spymaster bonus',
+  golemEffect: 'Golem Works bonus',
+  thaumEffect: 'Thaumaturge bonus',
+}
+const weights = {
+  packs: 1.25,
+  rare: 1,
+  magic: 0.33,
+  rareEffect: 1.1,
+  rarity: 0.85,
+  rareMods: 0.85,
+  normalEffect: 0.24,
+  magicEffect: 0.35,
+  uniqueEffect: 0.12,
+  humanoidEffect: 0.28,
+  constructEffect: 0.22,
+  chestRarity: 0.16,
+  rareChests: 0.14,
+  gold: 0.03,
+  experience: 0,
+}
+const groups = {
+  spyEffect: ['garrison', 'commander', 'armoury', 'smithy', 'legion'],
+  golemEffect: ['generator', 'synth', 'surgeon', 'transcendent', 'alchemy'],
+  thaumEffect: ['corruption', 'vault', 'sacrifice'],
+}
+export function totals(b, active = reachable(b)) {
+  const ranks = {},
+    result = {}
+  for (const i of active) {
+    const { id, t } = b[i]
+    ;(ranks[id] ??= []).push(t)
+  }
+  const mods = {}
+  for (const [id, ts] of Object.entries(ranks)) {
+    const sum = (mods[id] = {})
+    ts.sort((a, b) => b - a).forEach((t, n) => {
+      const effect = 0.9 ** Math.max(0, n - 2)
+      for (const [k, v] of Object.entries(rooms[id].tiers[t - 1] ?? {})) sum[k] = (sum[k] || 0) + v * effect
+    })
+  }
+  const boost = {}
+  for (const [key, ids] of Object.entries(groups)) {
+    const bonus = Object.values(mods).reduce((n, m) => n + (m[key] || 0), 0)
+    if (bonus) for (const id of ids) boost[id] = bonus / 100
+  }
+  for (const [id, m] of Object.entries(mods))
+    for (const [k, v] of Object.entries(m)) result[k] = (result[k] || 0) + v * (1 + (boost[id] || 0))
+  return result
+}
+const value = (mods) => Object.entries(mods).reduce((s, [k, v]) => s + v * (weights[k] ?? 0.07), 0)
+const has = (b, i, id) => adj[i].some((j) => b[j]?.id === id)
+function commanderInChain(b, i) {
+  const seen = new Set([i])
+  for (const p of seen) {
+    if (b[p].id === 'commander') return true
+    if (b[p].id === 'path') continue
+    for (const j of linked(b, p)) seen.add(j)
+  }
+  return false
+}
+function eligible(b, i, card, near) {
+  const { id, mask } = card
+  if (id === 'path')
+    return (i === 76 && mask & 4) || near.some((j) => b[j].id === 'path' && mask & direction(i, j))
+  if (id === 'generator') return near.some((j) => b[j].id === 'path' && b[j].mask & direction(j, i))
+  if (
+    id === 'spymaster' &&
+    adj[i].some((j) => b[j]?.id === 'garrison' && (has(b, j, 'commander') || commanderInChain(b, j)))
+  )
+    return false
+  if (id === 'garrison' && has(b, i, 'spymaster') && (has(b, i, 'synth') || has(b, i, 'commander')))
+    return false
+  if (id === 'synth' && has(b, i, 'legion')) return false
+  if (['alchemy', 'thaumaturge', 'corruption', 'armoury'].includes(id)) {
+    const blocked = {
+      alchemy: 'armoury',
+      armoury: 'alchemy',
+      thaumaturge: 'corruption',
+      corruption: 'thaumaturge',
+    }[id]
+    if (
+      adj[i].filter((j) => b[j]?.id === blocked).length > 1 ||
+      adj[i].some((j) => b[j]?.id === blocked && has(b, j, id))
+    )
+      return false
+  }
+  return near.some((j) => connects(card, b[j]))
+}
+function power(b) {
+  const counts = {}
+  b.forEach((c, i) => {
+    if (c?.id !== 'generator') return
+    const dist = new Map([[i, 0]])
+    for (const [p, d] of dist) {
+      if (d >= Math.min(5, c.t + 2)) continue
+      for (const j of linked(b, p)) {
+        if (dist.has(j)) continue
+        if (b[j].id === 'path') dist.set(j, d + 1)
+        else if (['smithy', 'golem', 'synth'].includes(b[j].id)) {
+          counts[j] = (counts[j] || 0) + 1
+          dist.set(j, 99)
+        }
+      }
+    }
+  })
+  return counts
+}
+function upgraded(b, i, counts) {
+  const { id } = b[i]
+  const around = adj[i].map((j) => b[j]).filter(Boolean)
+  const matches = around.filter((c) => rooms[id].upgrades.includes(c.id))
+  const different = new Set(matches.map((c) => c.id)).size
+  switch (id) {
+    case 'commander':
+      return Math.max(1, matches.length)
+    case 'legion':
+      return 2 + Number(has(b, i, 'armoury'))
+    case 'transcendent':
+      return 2
+    case 'alchemy':
+      return 1 + around.filter((c) => c.id === 'thaumaturge').length
+    case 'thaumaturge':
+      return Math.max(1, ...around.filter((c) => c.id === 'sacrifice').map((c) => c.t))
+    case 'spymaster':
+    case 'sacrifice':
+      return 1
+    case 'surgeon':
+      return has(b, i, 'synth') ? 2 + Number(adj[i].some((j) => b[j]?.id === 'synth' && counts[j])) : 1
+    case 'golem':
+      return 1 + (counts[i] || 0)
+    case 'smithy':
+    case 'synth':
+      return 1 + Number(matches.some((c) => c.id !== 'generator')) + Number(!!counts[i])
+    default:
+      return 1 + different
+  }
+}
+export function place(board, i, card) {
+  const b = board.slice()
+  b[i] = card
+  const local = [i, ...adj[i]].filter((j) => b[j])
+  for (const j of local) {
+    if (b[j].id !== 'garrison') continue
+    if (has(b, j, 'spymaster')) b[j] = tile('legion', 2)
+    else if (has(b, j, 'synth')) b[j] = tile('transcendent', 2)
+  }
+  function raise(j, counts) {
+    const c = b[j]
+    const t = Math.min(3, rooms[c.id].max, upgraded(b, j, counts))
+    if (t > c.t) b[j] = { ...c, t }
+  }
+  for (const j of local) raise(j, {})
+  if (b.some((c) => c?.id === 'generator')) {
+    const counts = power(b)
+    b.forEach((c, j) => {
+      if (c) raise(j, counts)
+    })
+  }
+  return b
+}
+function options(b, active) {
+  const result = new Map()
+  if (!b[76]) result.set(76, [])
+  for (const p of active)
+    for (const i of adj[p])
+      if (!b[i] && !result.has(i))
+        result.set(
+          i,
+          adj[i].filter((j) => active.has(j)),
+        )
+  return result
+}
+function moves(state, cards, limit, route = false) {
+  const { b, active } = state
+  const frontier = options(b, active)
+  const seen = new Set()
+  const candidates = []
+  for (const index of state.remaining) {
+    const card = cards[index],
+      key = card.id + card.mask + card.t
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (card.id === 'access' && b.some((c) => c?.id === 'access')) continue
+    const choices = []
+    for (const [i, near] of frontier) {
+      if (!eligible(b, i, card, near)) continue
+      const degree = near.filter((j) => connects(card, b[j])).length
+      const onward = adj[i].filter((j) => !b[j]).length
+      const end = near.some((j) => connects(card, b[j]) && linked(b, j).length + Number(j === 76) <= 1)
+      const join = adj[i].some((j) => b[j] && !active.has(j) && connects(card, b[j]))
+      const upgrades = near.filter(
+        (j) => rooms[b[j].id].upgrades.includes(card.id) || rooms[card.id].upgrades.includes(b[j].id),
+      ).length
+      const rank = upgrades * 4 + Number(end) * 3 + Number(join) * 10 + onward - (degree - 1) * 2
+      const tail = state.moves.at(-1)?.i
+      const continues = tail !== undefined && near.includes(tail) && connects(card, b[tail])
+      const bends = route ? (continues ? 22 : 0) + (end ? 12 : 0) - Math.max(0, degree - 1) * 48 : 0
+      choices.push({ i, rank: rank + bends, degree, end, onward, join, bends })
+    }
+    choices.sort((a, b) => b.rank - a.rank)
+    for (const { i, degree, end, onward, join, bends } of choices.slice(0, limit)) {
+      const next = place(b, i, card)
+      const access = reachable(next)
+      if (!access.has(i) || access.size <= active.size) continue
+      const score = value(totals(next, access))
+      const path = card.id === 'path'
+      const growth = (end ? 6 : -5) + (onward ? 1 : -3) - Math.max(0, degree - 1) * 15
+      const penalty = path
+        ? end && onward && degree <= 1
+          ? 6
+          : 12
+        : ['access', 'reward'].includes(card.id)
+          ? 8
+          : 2
+      const extra =
+        state.extra +
+        growth +
+        bends -
+        penalty +
+        (join ? 5 : 0) -
+        (card.source ? 2 : 0) -
+        (card.id === 'spymaster' && b.some((c) => c?.id === 'spymaster') ? 3 : 0)
+      candidates.push({
+        b: next,
+        active: access,
+        remaining: state.remaining.filter((n) => n !== index),
+        moves: [...state.moves, { index, i }],
+        extra,
+        score: score + extra,
+      })
+    }
+  }
+  return candidates
+}
+function keyOf(s) {
+  return s.moves
+    .map((m) => m.index + '@' + m.i)
+    .sort()
+    .join()
+}
+function search(board, cards, width, depth, route = false) {
+  const active = reachable(board)
+  let best = {
+    b: board,
+    active,
+    remaining: cards.map((_, i) => i),
+    moves: [],
+    extra: 0,
+    score: value(totals(board, active)),
+  }
+  let beam = [best]
+  for (let d = 0; d < depth; d++) {
+    const next = beam.flatMap((s) => moves(s, cards, route ? 3 : 7, route)).sort((a, b) => b.score - a.score)
+    if (!next.length) break
+    const seen = new Set()
+    beam = []
+    for (const s of next) {
+      const k = keyOf(s)
+      if (seen.has(k)) continue
+      seen.add(k)
+      beam.push(s)
+      if (beam.length === width) break
+    }
+    if (beam[0].score > best.score) best = beam[0]
+  }
+  return best
+}
+export function solve(board, hand, inventory) {
+  const cards = hand.slice()
+  inventory.forEach((item, n) => {
+    if (item.startsWith('add:')) cards.push({ ...tile(item.slice(4)), source: n + 1 })
+  })
+  const best = search(board, cards, 14, cards.length)
+  const boardAfter = best.b.slice()
+  const spend = []
+  for (const { index, i } of best.moves) {
+    const c = cards[index]
+    if (c.source) spend.push({ n: c.source - 1, i })
+    boardAfter[i] = tile(boardAfter[i].id, boardAfter[i].t, boardAfter[i].mask)
+  }
+  for (const kind of ['upgrade', 'lock']) {
+    inventory.forEach((item, n) => {
+      if (item !== kind) return
+      let gain = kind === 'upgrade' ? 4 : 10,
+        pick
+      const base = value(totals(boardAfter, best.active))
+      for (const i of best.active) {
+        const c = boardAfter[i]
+        if (c.id === 'path' || c.locked || ['architect', 'reward', 'access', 'sacrificial'].includes(c.id))
+          continue
+        if (kind === 'upgrade' && c.t >= Math.min(rooms[c.id].max, 3)) continue
+        const copy = boardAfter.slice()
+        copy[i] = kind === 'upgrade' ? { ...c, t: c.t + 1 } : null
+        const delta =
+          (value(
+            totals(copy, kind === 'lock' ? new Set([...best.active].filter((p) => p !== i)) : best.active),
+          ) -
+            base) *
+          (kind === 'lock' ? -1 : 1)
+        if (delta > gain) {
+          pick = i
+          gain = delta
+        }
+      }
+      if (pick !== undefined) {
+        const c = boardAfter[pick]
+        boardAfter[pick] = kind === 'lock' ? { ...c, locked: true } : { ...c, t: c.t + 1 }
+        spend.push({ n, i: pick })
+      }
+    })
+  }
+  return {
+    board: boardAfter,
+    cards,
+    moves: best.moves,
+    skipped: best.remaining.filter((i) => i < hand.length),
+    spend,
+  }
+}
+export function future(board) {
+  let b = board
+  const steps = []
+  const cards = [
+    'garrison',
+    'spymaster',
+    'armoury',
+    'commander',
+    'alchemy',
+    'thaumaturge',
+    'corruption',
+    'smithy',
+    'synth',
+    'path',
+  ].map((id) => tile(id))
+  for (let n = 0; n < 56; n++) {
+    const next = search(b, cards, 3, 2, true)
+    if (!next.moves.length) break
+    const m = next.moves[0]
+    b = place(b, m.i, cards[m.index])
+    steps.push({ ...m, card: cards[m.index] })
+  }
+  return { board: b, steps }
+}

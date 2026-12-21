@@ -1,0 +1,122 @@
+function room(name, description, tiers = [{}], links = [], upgrades = []) {
+  return { name, max: tiers.length, description, tiers, links, upgrades }
+}
+
+export const rooms = {
+  path: room('Path', 'Connects nearby rooms. Check the exits before placing it.'),
+  garrison: room(
+    'Garrison',
+    'Adds monster packs. A Spymaster or Synthflesh Lab converts it into barracks.',
+    [
+      { packs: 8 },
+      { packs: 12, normalEffect: 10 },
+      { packs: 16, normalEffect: 15 },
+      { packs: 20, normalEffect: 18 },
+    ],
+    ['commander', 'armoury', 'spymaster', 'synth'],
+    ['commander', 'armoury'],
+  ),
+  commander: room(
+    'Commander',
+    'Boosts rare monsters. Two or three adjacent Garrisons or Transcendent Barracks raise its tier.',
+    [{ rareEffect: 10 }, { rareEffect: 25 }, { rareEffect: 35 }, { rareEffect: 40 }],
+    ['garrison', 'transcendent'],
+    ['garrison', 'transcendent'],
+  ),
+  armoury: room(
+    'Armoury',
+    'Boosts humanoid monsters and upgrades Garrisons and Legion Barracks.',
+    [{ humanoidEffect: 10 }, { humanoidEffect: 25 }, { humanoidEffect: 35 }, { humanoidEffect: 40 }],
+    ['garrison', 'legion', 'smithy', 'alchemy'],
+    ['smithy', 'alchemy'],
+  ),
+  smithy: room(
+    'Smithy',
+    'Improves item rarity in chests. Tier 3 unlocks the Masterwork Forge.',
+    [{ chestRarity: 15 }, { chestRarity: 30 }, { chestRarity: 45 }, { chestRarity: 50 }],
+    ['armoury', 'golem'],
+    ['golem'],
+  ),
+  spymaster: room(
+    'Spymaster',
+    'Boosts military rooms and converts adjacent Garrisons into Legion Barracks.',
+    [{ spyEffect: 8 }, { spyEffect: 15 }, { spyEffect: 22 }, { spyEffect: 25 }],
+    ['garrison', 'legion'],
+  ),
+  legion: room(
+    'Legion Barracks',
+    'Adds rare monsters. Forms at tier 2 and cannot connect to a Commander.',
+    [{}, { rare: 25 }, { rare: 35 }, { rare: 40 }],
+    ['armoury', 'spymaster', 'synth'],
+    ['armoury'],
+  ),
+  synth: room(
+    'Synthflesh Lab',
+    'Increases experience from monsters and converts adjacent Garrisons into Transcendent Barracks.',
+    [{ experience: 10 }, { experience: 20 }, { experience: 30 }, { experience: 35 }],
+    ['garrison', 'legion', 'transcendent', 'surgeon'],
+    ['surgeon'],
+  ),
+  transcendent: room(
+    'Transcendent Barracks',
+    'Adds magic monsters. Forms at tier 2 and counts toward Commander upgrades.',
+    [{}, { magic: 25 }, { magic: 35 }, { magic: 40 }],
+    ['synth', 'commander'],
+  ),
+  surgeon: room(
+    'Flesh Surgeon',
+    'Boosts unique monsters. A powered Synthflesh Lab raises it by two tiers.',
+    [{ uniqueEffect: 10 }, { uniqueEffect: 20 }, { uniqueEffect: 30 }, { uniqueEffect: 35 }],
+    ['synth'],
+    ['synth'],
+  ),
+  golem: room(
+    'Golem Works',
+    'Boosts Generators, both labs, Flesh Surgeons and Transcendent Barracks.',
+    [{ golemEffect: 8 }, { golemEffect: 15 }, { golemEffect: 22 }, { golemEffect: 25 }],
+    ['smithy'],
+  ),
+  alchemy: room(
+    'Alchemy Lab',
+    'Improves item rarity from monsters. Tier 3 also increases gold drops.',
+    [{ rarity: 10 }, { rarity: 25 }, { rarity: 35, gold: 50 }, { rarity: 40, gold: 60 }],
+    ['armoury', 'thaumaturge'],
+    ['thaumaturge'],
+  ),
+  thaumaturge: room(
+    'Thaumaturge',
+    'Boosts Corruption Chambers, Treasure Vaults and the Sacrificial Chamber.',
+    [{ thaumEffect: 8 }, { thaumEffect: 15 }, { thaumEffect: 22 }, { thaumEffect: 25 }],
+    ['alchemy', 'corruption', 'sacrifice', 'generator'],
+    ['sacrifice'],
+  ),
+  corruption: room(
+    'Corruption Chamber',
+    'Gives rare monsters a chance to gain an extra modifier. Contains a Corruption Altar.',
+    [{ rareMods: 10 }, { rareMods: 25 }, { rareMods: 35 }, { rareMods: 40 }],
+    ['thaumaturge', 'sacrifice'],
+    ['thaumaturge', 'sacrifice'],
+  ),
+  sacrifice: room(
+    'Sacrificial Chamber',
+    'Adds rare chests. Use a Sacrifice Room card to raise its tier.',
+    [{ rareChests: 15 }, { rareChests: 30 }, { rareChests: 45 }, { rareChests: 50 }],
+    ['generator', 'thaumaturge', 'corruption'],
+  ),
+  generator: room(
+    'Generator',
+    'Boosts constructs and supplies power through connected paths.',
+    [{ constructEffect: 10 }, { constructEffect: 25 }, { constructEffect: 35 }, { constructEffect: 40 }],
+    ['thaumaturge', 'sacrifice'],
+    ['thaumaturge', 'sacrifice'],
+  ),
+  vault: room(
+    'Treasure Vault',
+    'Improves item rarity from monsters. Nearby rooms determine the chests inside.',
+    [{ rarity: 25 }],
+  ),
+  sacrificial: room('Sacrifice Room', 'Removes an eligible room to upgrade the Sacrificial Chamber.'),
+  architect: room("Architect's Chamber", 'Defeat the Architect to unlock the console for restricted rooms.'),
+  access: room('Royal Access Chamber', 'Complete the ritual to unlock the door to Atziri.'),
+  reward: room('Reward Room', 'A restricted room with a reward that depends on the chosen card.'),
+}
