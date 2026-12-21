@@ -158,9 +158,14 @@ function findFinish(start, cards, cap) {
     }))
   const seen = new Map()
   let budget = 4000
+  let best
   function visit(state, left) {
     const goals = fields.filter((g) => !state.active.has(g.i))
-    if (!goals.length) return { ...state, route: bossRoute(state.board, state.active) }
+    if (!goals.length) {
+      const finish = { ...state, route: bossRoute(state.board, state.active) }
+      if (!best || comparePlans(finish, best) < 0) best = finish
+      return
+    }
     if (!left) return
     const key = moveKey(state.moves, cards)
     if (seen.get(key) >= left) return
@@ -173,13 +178,12 @@ function findFinish(start, cards, cap) {
       .sort(([i], [j]) => distance(i) - distance(j))
     for (const next of placements(state, cards, cap, choices)) {
       if (--budget < 0) return
-      const finish = visit(next, left - 1)
-      if (finish) return finish
+      visit(next, left - 1)
     }
   }
   for (let n = route.gaps.length; n <= remaining.length && budget > 0; n++) {
-    const finish = visit(start, n)
-    if (finish) return finish
+    visit(start, n)
+    if (best) return best
   }
 }
 

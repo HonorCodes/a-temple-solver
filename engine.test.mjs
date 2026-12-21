@@ -903,6 +903,14 @@ test('a console bridge cannot expose the key without a reachable door in either 
     assert.equal(result.moves.length, 3)
     assert.equal(beginRun(result.board, { rush }).step, 'atziri')
   }
+  encounter.cards[0].tiles.push(0, 18, 36, 54)
+  encounter.cards[1].tiles.push(8, 26, 44, 62, 80)
+  const crowded = encounterPlan(board, encounter, false, true)
+  assert.deepEqual(
+    crowded.moves.map((m) => m.i),
+    [15, 14, 4],
+  )
+  assert.equal(beginRun(crowded.board, { rush: true }).step, 'atziri')
 })
 
 test('an already exposed chamber needs a complete rescue in either mode', () => {
@@ -1064,7 +1072,7 @@ test('Rush can detour around a Synthflesh Lab using three fixed Path exits', () 
   assert.equal(beginRun(board, { rush: true }).step, 'architect')
 })
 
-test('a six-card hand can finish through a biome when a Generator blocks the short route', () => {
+test('a six-card detour around a Generator also exposes the adjacent biome', () => {
   const board = start()
   for (let i = 67; i >= 13; i -= 9) board[i] = tile('path')
   board[6] = tile('generator')
@@ -1081,9 +1089,22 @@ test('a six-card hand can finish through a biome when a Generator blocks the sho
   ]
   const plan = rushPlan(board, hand, [])
   assert.ok(plan.route.ready)
-  assert.ok(plan.route.tiles.includes(24))
+  assert.ok(reachable(plan.board).has(24))
   assert.equal(beginRun(plan.board, { rush: true }).step, 'atziri')
   assert.deepEqual(afterRun(plan.board).changes, [7, 24])
+})
+
+test('Rush saves Uromoti when the hand has an equally short detour', () => {
+  const board = start()
+  for (let i = 67; i >= 13; i -= 9) board[i] = tile('path')
+  board[6] = tile('generator')
+  board[7] = tile('access')
+  board[28] = tile('architect')
+  const hand = [tile('armoury'), tile('path', 1, 5), tile('corruption'), tile('garrison'), tile('garrison')]
+  const plan = rushPlan(board, hand, ['add:commander'])
+  assert.ok(plan.route.ready)
+  assert.equal(plan.moves.length, 4)
+  assert.deepEqual(plan.spend, [])
 })
 
 test('only accessible restricted rooms expire and a through connection becomes a Path', () => {

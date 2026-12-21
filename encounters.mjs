@@ -108,13 +108,14 @@ function rushRewards(board, projected, cards) {
     }
     choices.sort(
       (a, b) =>
-        Number(a.unsafe) - Number(b.unsafe) ||
         a.route.gaps.length - b.route.gaps.length ||
         a.moves.length - b.moves.length ||
         a.route.cost - b.route.cost ||
         Number(b.route.target === atziriDoor) - Number(a.route.target === atziriDoor),
     )
-    plans = choices.slice(0, 24)
+    const safe = choices.filter((p) => !p.unsafe).slice(0, 24)
+    const provisional = choices.filter((p) => p.unsafe).slice(0, 24)
+    plans = safe.concat(provisional)
   }
   const best = plans.find((p) => !p.unsafe)
   return best ? { board: best.board, moves: best.moves } : { board, moves: [], noSafeSlot: true }
