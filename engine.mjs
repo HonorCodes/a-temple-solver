@@ -206,7 +206,7 @@ function commanderInChain(b, i) {
   }
   return false
 }
-function eligible(b, i, card, near) {
+export function eligible(b, i, card, near) {
   const { id, mask } = card
   if (id === 'path')
     return (i === 76 && mask & 4) || near.some((j) => b[j].id === 'path' && mask & direction(i, j))
@@ -306,7 +306,7 @@ export function place(board, i, card) {
   }
   return b
 }
-function options(b, active) {
+export function options(b, active) {
   const result = new Map()
   if (!b[76]) result.set(76, [])
   for (const p of active)
@@ -461,13 +461,17 @@ function search(board, cards, width, depth, farm) {
   }
   return best
 }
-export function solve(board, hand, inventory, farm = defaultFarm) {
+export function turnCards(hand, inventory) {
   const cards = hand.slice()
   inventory.forEach((item, n) => {
     const id = item.slice(4)
     if (item.startsWith('add:') && id !== 'path' && offered.includes(id))
       cards.push({ ...tile(id), source: n + 1 })
   })
+  return cards
+}
+export function solve(board, hand, inventory, farm = defaultFarm) {
+  const cards = turnCards(hand, inventory)
   let best = search(board, cards, 14, cards.length, farm)
   let noPlacement = false
   if (hand.some((c) => offered.includes(c.id)) && !best.moves.length) {

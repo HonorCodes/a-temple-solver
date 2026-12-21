@@ -1,3 +1,4 @@
+import { bossRoute, calculatePlan } from './rush.mjs'
 import { architect, chamber, canMark, newEncounter, pool, encounterPlan } from './encounters.mjs'
 import { rooms, restricted, offered } from './rooms.mjs'
 import { icon, glyph, medal } from './icons.mjs'
@@ -20,8 +21,6 @@ import {
   direction,
   linked,
   reachable,
-  solve,
-  future,
   totals,
   forecast,
   pace,
@@ -66,12 +65,7 @@ function calculate(kind) {
     render()
   }
   function local() {
-    if (running === job && state === job.snapshot)
-      finish(
-        kind === 'plan'
-          ? solve(data.board, data.hand, data.inventory, data.farm)
-          : future(data.board, data.farm),
-      )
+    if (running === job && state === job.snapshot) finish(calculatePlan(data))
   }
   try {
     job.worker = new Worker(new URL('./route.mjs', import.meta.url), { type: 'module' })
@@ -139,7 +133,7 @@ function preview() {
   return view === 'goal' && goal ? goal.board : plan.board
 }
 let previousCells = []
-let previousBoard, previousMarks, previousSelection
+let previousBoard, previousMarks, previousSelection, previousRoute
 const noMoves = []
 const markup = new WeakMap()
 function update(element, html) {
@@ -150,6 +144,13 @@ function update(element, html) {
 function renderBoard() {
   const b = preview(),
     active = reachable(b)
+  const route =
+    state.rush && !state.encounter && state.phase !== 'setup'
+      ? state.phase === 'review' && view !== 'current'
+        ? plan?.route
+        : bossRoute(b)
+      : null
+  const outline = route?.tiles.join(',') ?? ''
   const selection = state.encounter?.cards[state.encounter.selected]
   const marks = state.encounter?.review
     ? plan.moves
@@ -159,12 +160,17 @@ function renderBoard() {
         : plan.moves
       : noMoves
   const cells =
-    b === previousBoard && marks === previousMarks && selection === previousSelection
+    b === previousBoard &&
+    marks === previousMarks &&
+    selection === previousSelection &&
+    previousRoute === outline
       ? previousCells
       : b.map((c, i) => {
           const order = marks.findIndex((m) => m.i === i)
           const marked = selection?.tiles.includes(i) && !state.encounter.review
+          const onRoute = route?.tiles.includes(i)
           const classes = [
+            onRoute ? 'bossRoute' : '',
             marked ? 'marked' : '',
             'cell',
             c ? 'filled' : '',
@@ -175,6 +181,7 @@ function renderBoard() {
           ].join(' ')
           const title =
             (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
+            (onRoute ? 'Boss route · ' : '') +
             (marked ? 'Selected · ' : '') +
             coord(i) +
             ' · ' +
@@ -207,14 +214,14 @@ function renderBoard() {
   const gaps = b.filter((c, i) => c && c.id !== 'architect' && !active.has(i)).length
   update(
     $('.maphead'),
-    `<div class="maptop"><h2>${locked() ? icon('lock') : ''}${state.encounter ? (state.encounter.review ? 'Preview' : selection ? 'Mark tiles' : 'Rewards') : state.phase === 'review' ? { plan: 'This turn', current: 'Current layout', goal: 'Future route' }[view] : 'Your temple'}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}<span></span>${state.encounter ? button('toCards', icon('down') + ' Cards', 'small') : locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')}</div></div>
+    `<div class="maptop"><h2>${locked() ? icon('lock') : ''}${state.encounter ? (state.encounter.review ? 'Preview' : selection ? 'Mark tiles' : 'Rewards') : state.phase === 'review' ? { plan: 'This turn', current: 'Current layout', goal: state.rush ? 'Boss route' : 'Future route' }[view] : 'Your temple'}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}<span></span>${state.encounter ? button('toCards', icon('down') + ' Cards', 'small') : locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')}</div></div>
     ${selection && !state.encounter.review ? `<div class="markBar">${glyph(selection.id)}<span>${rooms[selection.id].name} · ${selection.tiles.length}</span></div>` : ''}
     ${
       state.phase === 'review'
         ? `<div class="switch">${[
             ['current', 'Current'],
             ['plan', 'This turn'],
-            ['goal', 'Future route'],
+            ['goal', state.rush ? 'Boss route' : 'Future route'],
           ]
             .map(([v, label]) =>
               button('view:' + v, label, view === v ? 'active' : '', `aria-pressed="${view === v}"`),
@@ -244,6 +251,7 @@ function renderBoard() {
   previousBoard = b
   previousMarks = marks
   previousSelection = selection
+  previousRoute = outline
 }
 const steps = () =>
   `<ol class="steps">${['Setup', 'Plan', 'Review']
@@ -302,11 +310,64 @@ function estimateText({ runs, maps, rebuild }, farm = state.farm) {
       : 'Target out of reach'
   return `≈ ${maps} ${maps === 1 ? 'map' : 'maps'} · ${runs} ${runs === 1 ? 'run' : 'runs'}`
 }
+function modeSwitch() {
+  return button(
+    'rush',
+    glyph('atziri') + 'Atziri Rush<span></span>',
+    'rushSwitch',
+    `role="switch" aria-checked="${state.rush}"`,
+  )
+}
+function routeStatus(route) {
+  if (route.stage === 'missing') return 'Mark the Architect or Royal Access'
+  if (!route.tiles.length) return 'Route blocked · Check the layout'
+  const target = route.stage === 'atziri' ? 'Atziri' : 'Architect'
+  return (
+    target +
+    ' · ' +
+    (route.ready ? 'Route open' : route.gaps.length + (route.gaps.length === 1 ? ' gap' : ' gaps'))
+  )
+}
+function rushAction(route, board) {
+  if (route.stage === 'missing') return 'Place the Architect. If you have Royal Access, mark it instead.'
+  if (!route.tiles.length) return 'Check the blocked route in Edit.'
+  const at = coord(route.target)
+  if (route.stage === 'architect')
+    return route.ready
+      ? 'Defeat the Architect at ' + at + '. Choose Royal Access.'
+      : 'Connect the Architect at ' + at + ' in a level 75+ temple.'
+  if (!route.ready) {
+    const active = reachable(board)
+    if (active.has(route.target)) return 'Connect E1 before starting the ritual.'
+    if (active.has(4) || route.target === 4) return 'Connect Royal Access at ' + at + '.'
+    return 'Connect Royal Access at ' + at + ' and E1. Wait to start the ritual.'
+  }
+  return (
+    'Complete the ritual at ' +
+    at +
+    (route.target === 4 ? '. Defeat Atziri.' : '. Enter at E1 and defeat Atziri.') +
+    (route.tiles.some((i) => board[i]?.id === 'architect') ? ' This route crosses the Architect.' : '')
+  )
+}
+function rushNote(board) {
+  const route = bossRoute(board)
+  const done = state.consoleUsed && state.pending
+  const text = done ? 'Close the temple. Update the layout before the next run.' : rushAction(route, board)
+  const vault = !done && route.stage === 'atziri' && route.ready
+  return `<div class="rushNote"><strong>${text}</strong>${vault ? '<span>Use Atziri’s Medallion to open her vault.</span>' : ''}</div>`
+}
+function bossView() {
+  const { route, board } = plan
+  return `<h2>${routeStatus(route)}</h2>${rushNote(board)}
+    <p>Teal marks the route. ${route.gaps.length ? 'Dashed tiles need future cards.' : ''}</p>
+    ${button('view:plan', 'Back to this turn', 'primary')}`
+}
+
 function renderSummary(board, active) {
   const mods = totals(board, active)
   const keys = [...new Set([...priorities, ...Object.keys(mods)])]
   const visible = keys.filter((k) => mods[k]).slice(0, 6)
-  const stats = visible.length ? visible : priorities
+  const stats = visible.length || state.rush ? visible : priorities
   const estimate = forecast(board, state.farm, active)
   const cells = stats
     .map((k) => `<div><dt>${labels[k]}</dt><dd>${mods[k] ? percent(mods[k]) : '0%'}</dd></div>`)
@@ -320,11 +381,20 @@ function renderSummary(board, active) {
         : 'After this turn'
       : 'Current bonuses'
   const more = Object.keys(mods).filter((k) => mods[k]).length - visible.length
+  const route = state.rush ? bossRoute(board) : null
+  const bonuses = `<div class="row"><h3>${heading}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
+    <dl class="bonuses">${cells}</dl>`
   update(
     $('.summary'),
-    `<div class="row"><h3>${heading}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
-    <dl class="bonuses">${cells}</dl>
-    ${button('forecast', `<span>${estimate.stage} · ${estimate.count}/${state.farm.target}</span><strong>${estimateText(estimate)}</strong>${icon('edit')}`, 'forecast', 'title="Edit farming goal and map estimate"')}`,
+    (stats.length ? bonuses : '') +
+      (route
+        ? `<div class="rushSummary">${glyph(route.stage === 'atziri' ? 'atziri' : 'architect')}<strong>${routeStatus(route)}</strong></div>`
+        : button(
+            'forecast',
+            `<span>${estimate.stage} · ${estimate.count}/${state.farm.target}</span><strong>${estimateText(estimate)}</strong>${icon('edit')}`,
+            'forecast',
+            'title="Edit farming goal and map estimate"',
+          )),
   )
 }
 
@@ -392,7 +462,9 @@ function showForecast() {
 function setup() {
   const afterRun = state.turn > 1
   const moving = brush?.id === 'architect'
-  let hint = 'Tap a tile to choose its room and tier. To place several of the same room, pick a brush first.'
+  let hint = state.rush
+    ? 'Match your level 75+ temple. Include the Architect or your Royal Access Chamber.'
+    : 'Tap a tile to choose its room and tier. To place several of the same room, pick a brush first.'
   if (afterRun) hint = 'Erase lost tiles. Tap a room to change its tier, replace it or turn it into a Path.'
   if (moving) hint = 'Tap an empty tile for the Architect. The old chamber will clear automatically.'
   const label = architect(state.board) >= 0 ? 'Move Architect' : 'Place Architect'
@@ -404,7 +476,7 @@ function setup() {
   )
   return `<h2>${afterRun ? 'Update your temple' : 'Match your temple'}</h2>
   <p>${hint}</p>
-  ${!state.atlasReady && !afterRun ? button('guide', icon('guide') + ' Earn 36 Atlas points first', 'atlas-tip') : ''}
+  ${!state.rush && !state.atlasReady && !afterRun ? button('guide', icon('guide') + ' Earn 36 Atlas points first', 'atlas-tip') : ''}
   <div class="row setupTools">${action}${afterRun ? '' : button('demo', icon('example') + ' Try example', 'small example')}</div>
   <div class="bar"><strong class="desktop">${brush ? (brush.id === 'erase' ? 'Eraser' : rooms[brush.id].name) : 'Room brushes'}</strong>
     ${button('palette', brush && brush.id !== 'erase' ? glyph(brush.id, brush.mask) + rooms[brush.id].name : icon('plus') + ' Pick brush', 'mobile small')}
@@ -422,8 +494,11 @@ function inventory() {
     <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, medal(k) + titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Drops aren’t guaranteed. Add only what you have.</span>'}</div>`
 }
 function encounterButtons() {
-  const boss = state.consoleUsed ? -1 : architect(state.board)
-  const altar = chamber(state.board)
+  const boss =
+    state.consoleUsed || (state.rush && state.board.some((c) => c?.id === 'access'))
+      ? -1
+      : architect(state.board)
+  const altar = state.rush ? -1 : chamber(state.board)
   if (boss < 0 && altar < 0) return ''
   return `<div class="triggers">${boss >= 0 ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small', reachable(state.board).has(boss) ? '' : 'disabled title="Connect the Architect to the entrance first"') : ''}${altar >= 0 ? button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card', 'small') : ''}</div>`
 }
@@ -473,13 +548,15 @@ function specialPanel() {
       ),
     )
     .join('')
-  const available = pool(state.board, e).filter(
+  const poolIds = pool(state.board, e)
+  const royalOnly = state.rush && poolIds.includes('access')
+  const available = (royalOnly ? ['access'] : poolIds).filter(
     (id) => id !== 'access' || !e.cards.some((c) => c.id === 'access'),
   )
   const options = altar
     ? ''
     : `
-   <p>Pick each offered card and mark its highlighted tiles.</p>
+   <p>${royalOnly ? 'Choose Royal Access. Mark only its highlighted tiles.' : state.rush ? 'Royal Access needs a level 75+ temple.' : 'Pick each offered card and mark its highlighted tiles.'}</p>
    <div class="switch">${['Present', 'Below 75', '75+'].map((area) => button('area:' + area, area === 'Present' ? 'Before Doryani' : area === '75+' ? 'Level 75+' : 'Below 75', area === e.area ? 'active' : '', `aria-pressed="${area === e.area}"`)).join('')}</div>
    ${e.area !== 'Present' ? button('biomes', (e.secrets ? '✓ ' : '+ ') + 'Secrets of the Ancients', 'small', `aria-pressed="${e.secrets}"`) : ''}
    ${picker(available, 'special')}
@@ -567,8 +644,22 @@ function eventAction(a, x, i) {
 
 function planning() {
   if (state.encounter) return specialPanel()
+  if (state.rush && state.consoleUsed && state.pending)
+    return `<h2>After the Architect</h2>${rushNote(state.board)}<div class="cta">${button('edit', icon('edit') + ' Update after run', 'primary')}</div>`
+  const route = state.rush ? bossRoute(state.board) : null
+  const ready = route?.ready
+  const solveButton =
+    state.rush && !route.tiles.length
+      ? button('edit', icon('edit') + ' Edit layout', 'primary')
+      : button(
+          'solve',
+          icon('spark') + (state.rush ? ' Solve rush' : ' Solve turn'),
+          'primary',
+          ready || state.hand.length || state.inventory.length ? '' : 'disabled',
+        )
   return `<h2>Plan turn ${state.turn}</h2>
     ${state.pending ? `<div class="after-run">${button('edit', icon('edit') + ' Update after run', 'small update')}${button('unchanged', 'No changes', 'small')}</div>` : ''}
+    ${state.rush ? rushNote(state.board) : ''}
     ${encounterButtons()}
     <div class="row"><strong>Room cards <small>${state.hand.length}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
     <div class="chips">${state.hand.map((c, i) => button('remove:' + i, glyph(c.id, c.mask) + (c.id === 'path' ? 'Path' : rooms[c.id].name) + icon('close'), 'chip', `aria-label="Remove ${name(c)}" title="${name(c)}"`)).join('') || '<span>Tap a card for each copy you drew.</span>'}</div>
@@ -581,7 +672,7 @@ function planning() {
       ),
       'offer',
     )}
-    <div class="cta">${button('solve', icon('spark') + ' Solve turn', 'primary', state.hand.length || state.inventory.length ? '' : 'disabled')}</div>`
+    <div class="cta">${solveButton}</div>`
 }
 function delta(before, after) {
   const old = totals(before),
@@ -609,7 +700,7 @@ function turnDetails(keep) {
   const before = forecast(state.board, state.farm)
   const after = forecast(plan.board, state.farm)
   const progress =
-    before.maps !== null && after.maps !== null && before.maps !== after.maps
+    !state.rush && before.maps !== null && after.maps !== null && before.maps !== after.maps
       ? `<div class="row"><span>Maps left if rooms survive</span><b>${before.maps} → ${after.maps}</b></div>`
       : ''
   const conversions = plan.board.flatMap((c, i) => {
@@ -648,6 +739,9 @@ function turnDetails(keep) {
 function review() {
   if (!plan)
     return `<h2>Turn ${state.turn} plan</h2><p role="status">Comparing placements and medallions…</p>`
+  if (state.rush && !plan.route.tiles.length)
+    return rushNote(state.board) + button('edit', 'Edit layout', 'primary')
+  if (state.rush && view === 'goal') return bossView()
   if (view === 'goal' && !goal) return '<p role="status">Finding a route from this turn’s placements…</p>'
   if (view === 'goal')
     return `<h2>Future route</h2><p>Possible next cards if your rooms survive.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
@@ -682,12 +776,17 @@ function review() {
     .join('')
   const keep = state.inventory.filter((_, n) => !plan.spend.some((s) => s.n === n))
   const remaining = plan.skipped.length
-  const reroll = keep.includes('reroll') && (remaining >= 3 || (!moves && remaining > 0))
+  const reroll =
+    keep.includes('reroll') &&
+    (state.rush
+      ? !plan.route.ready && plan.route.tiles.length > 0 && remaining > 0
+      : remaining >= 3 || (!moves && remaining > 0))
   if (reroll) keep.splice(keep.indexOf('reroll'), 1)
-  const skip = !moves && !reroll && state.hand.length
+  const skip = !moves && !reroll && (state.hand.length || state.rush)
   return `<h2>Turn ${state.turn}</h2>
     <div aria-live="polite">${moves ? '<h3 class="order">Place in order</h3>' + moves : ''}
     ${spend}
+    ${state.rush && !reroll ? rushNote(plan.board) : ''}
     ${reroll ? `<div class="use">${medal('reroll')}<span>Reroll ${remaining} ${remaining === 1 ? 'card' : 'cards'} · Puhuarte</span></div>` : ''}
     ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Ctrl + Run Temple or confirm on controller.</p>' : ''}
     ${!moves && !spend && !reroll && !skip ? '<p class="skip">No changes needed.</p>' : ''}
@@ -713,9 +812,10 @@ app.innerHTML = `<div class="board-column"><section class="map panel" aria-label
 function render() {
   const focus = document.activeElement
   const scroll = $('.controls .picker')?.scrollTop || 0
-  if (state.encounter?.review && !plan) plan = encounterPlan(state.board, state.encounter, state.atlasReady)
+  if (state.encounter?.review && !plan)
+    plan = encounterPlan(state.board, state.encounter, state.atlasReady, state.rush)
   if (state.phase === 'review' && !plan) calculate('plan')
-  if (plan && view === 'goal' && !goal) calculate('goal')
+  if (!state.rush && plan && view === 'goal' && !goal) calculate('goal')
   renderBoard()
   const box = $('.viewport')
   if (box.classList.contains('enlarged') !== enlarged) {
@@ -725,7 +825,7 @@ function render() {
   }
   update(
     $('.controls'),
-    `${state.encounter ? '' : steps()}<div class="content">${{ setup, plan: planning, review }[state.phase]()}</div>`,
+    `${state.encounter ? '' : steps()}<div class="content">${state.encounter ? '' : modeSwitch()}${{ setup, plan: planning, review }[state.phase]()}</div>`,
   )
   const status = $('#save')
   status.classList.toggle('unsaved', storageError)
@@ -912,6 +1012,10 @@ function showGuide() {
   dialog(
     'Quick guide',
     `
+ <h3>Atziri Rush</h3>
+ <p>For a shot at Zerphi’s Infamy, open Atziri’s Vault. Start with a level 75+ temple. You can rush while earning Atlas points.</p>
+ <ol><li>Mark the Architect, lock the layout and enter your cards. Follow the numbers.</li><li>Defeat the Architect. Select <strong>Architect defeated</strong> and mark the offered Royal Access tiles. Update the board after the run.</li><li>Connect Royal Access and E1. Complete the ritual, defeat Atziri and use her Medallion at the vault. Update the layout before repeating.</li></ol>
+ <p>Both bosses increase room loss. Fight them on separate runs. Switch Rush off to build a long chain.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
  ${button('atlas', 'Atziri’s Assets · 3 Wealth ' + icon('guide'), 'secondary atlas-link')}
@@ -952,6 +1056,9 @@ function act(action) {
   const [a, x] = action.split(':'),
     i = Number(x)
   switch (a) {
+    case 'rush':
+      if (!state.encounter) change({ rush: !state.rush })
+      return
     case 'zoom':
       enlarged = !enlarged
       return render()
@@ -996,6 +1103,7 @@ function act(action) {
       change({
         ...(x === 'demo' ? demo() : initial()),
         atlasReady: state.atlasReady,
+        rush: state.rush,
         farm: { ...state.farm, history: [] },
       })
       return reveal('.map')

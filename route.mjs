@@ -1,5 +1,2 @@
-import { future, solve } from './engine.mjs'
-self.onmessage = ({ data }) =>
-  self.postMessage(
-    data.hand ? solve(data.board, data.hand, data.inventory, data.farm) : future(data.board, data.farm),
-  )
+import { calculatePlan } from './rush.mjs'
+self.onmessage = ({ data }) => self.postMessage(calculatePlan(data))

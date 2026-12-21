@@ -19,6 +19,7 @@ export const initial = () => ({
   turn: 1,
   phase: 'setup',
   atlasReady: false,
+  rush: false,
   consoleUsed: false,
   encounter: null,
   pending: null,
@@ -46,6 +47,7 @@ export function restore(raw) {
     turn,
     phase,
     atlasReady,
+    rush,
     pending,
     turnStart,
     farm,
@@ -90,9 +92,10 @@ export function restore(raw) {
     phase: migrated && phase === 'review' ? 'plan' : phase,
     farm: settings(farm),
     atlasReady: atlasReady === true,
+    rush: rush === true,
     pending:
       roomCount(pending?.before) && roomCount(pending.sent)
-        ? { before: pending.before, sent: pending.sent }
+        ? { before: pending.before, sent: pending.sent, ...(pending.rush === true ? { rush: true } : {}) }
         : null,
     turnStart: roomCount(turnStart) ? turnStart : null,
   }
@@ -146,10 +149,14 @@ function settings(saved) {
 export function trackTurn(state, board, reroll) {
   const before = state.turnStart ?? forecast(state.board).count
   if (reroll) return { turnStart: before, pending: null }
-  return { turnStart: null, pending: { before, sent: forecast(board).count } }
+  return {
+    turnStart: null,
+    pending: { before, sent: forecast(board).count, ...(state.rush ? { rush: true } : {}) },
+  }
 }
 export function finishRun({ pending, farm, board }) {
   if (!pending) return {}
+  if (pending.rush) return { pending: null }
   const sample = { ...pending, kept: forecast(board).count }
   return { pending: null, farm: { ...farm, history: [...farm.history, sample].slice(-6) } }
 }

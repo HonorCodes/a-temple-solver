@@ -1,3 +1,4 @@
+import { royalSlot } from './rush.mjs'
 import { restricted, biomes } from './rooms.mjs'
 import { reachable, tile, adj, connects, sacrificePlan } from './engine.mjs'
 
@@ -63,9 +64,20 @@ export function restoreEncounter(board, event) {
   return next
 }
 
-export function encounterPlan(board, event, atlasReady) {
+export function encounterPlan(board, event, atlasReady, rush = false) {
   if (event.kind === 'altar') return sacrificePlan(board, event.cards[0].tiles)
   const allowed = pool(board, event)
+  if (rush && allowed.includes('access')) {
+    const index = event.cards.findIndex((c) => c.id === 'access')
+    if (index < 0) return { board, moves: [] }
+    const slots = event.cards[index].tiles.filter((i) => canMark(board, 'console', i))
+    const i = royalSlot(board, slots)
+    if (i === undefined) return { board, moves: [] }
+    const next = board.slice()
+    const card = tile('access')
+    next[i] = card
+    return { board: next, moves: [{ index, i, card }] }
+  }
   const active = reachable(board)
   const priority = ['access', 'reward', 'gems', 'extraction']
   if (atlasReady) priority.push(priority.shift())

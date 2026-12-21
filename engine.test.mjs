@@ -1,3 +1,4 @@
+import { rushPlan, calculatePlan, bossRoute } from './rush.mjs'
 import { newEncounter, pool, encounterPlan, canMark } from './encounters.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -568,4 +569,148 @@ test('a deliberate sacrifice does not raise the observed loss rate', () => {
   assert.deepEqual(finishRun(state).farm.history, [{ before: 1, sent: 1, kept: 1 }])
   state.board[67] = null
   assert.deepEqual(finishRun(state).farm.history, [{ before: 1, sent: 1, kept: 0 }])
+})
+
+test('Rush needs a real target and never invents an Architect or Royal Access card', () => {
+  const b = start()
+  const empty = rushPlan(b, [tile('path')], [])
+  assert.equal(empty.route.stage, 'missing')
+  assert.deepEqual(empty.moves, [])
+  b[58] = tile('architect')
+  const restricted = rushPlan(b, [tile('access'), tile('architect')], ['add:access'])
+  assert.deepEqual(restricted.moves, [])
+  assert.equal(restricted.route.ready, false)
+})
+
+test('Rush prefers a Path to a high-value bonus and saves unrelated medallions', () => {
+  const b = start()
+  b[58] = tile('architect')
+  const hand = [tile('vault'), tile('path', 1, 5), tile('garrison')]
+  const plan = rushPlan(b, hand, ['upgrade', 'lock', 'add:smithy'])
+  assert.deepEqual(plan.moves, [{ index: 1, i: 67 }])
+  assert.deepEqual(plan.spend, [])
+  assert.deepEqual(plan.skipped, [0, 2])
+  assert.equal(plan.route.ready, true)
+  assert.equal(b[67], null)
+})
+
+test('Rush respects Path directions and uses a named room to finish a missing link', () => {
+  const b = start()
+  b[58] = tile('architect')
+  const hand = [tile('path', 1, 10)]
+  const blocked = rushPlan(b, hand, [])
+  assert.equal(blocked.route.ready, false)
+  const plan = rushPlan(b, hand, ['lock', 'add:armoury'])
+  assert.deepEqual(plan.moves, [{ index: 1, i: 67 }])
+  assert.deepEqual(plan.spend, [{ n: 1, i: 67 }])
+  assert.equal(plan.board[67].id, 'armoury')
+  assert.equal(plan.route.ready, true)
+})
+
+test('spare Paths approach the door without filling E1 before Royal Access', () => {
+  const board = start()
+  board[75] = tile('architect')
+  const hand = Array.from({ length: 8 }, () => tile('path', 1, 5))
+  const plan = rushPlan(board, hand, [])
+  assert.deepEqual(
+    plan.moves.map((m) => m.i),
+    [67, 58, 49, 40, 31, 22, 13],
+  )
+  assert.equal(plan.board[4], null)
+  assert.equal(plan.route.stage, 'architect')
+})
+
+test('Atziri requires both Royal Access and E1, even if the Architect is reachable', () => {
+  const board = start()
+  board[75] = tile('architect')
+  board[77] = tile('access')
+  assert.equal(bossRoute(board).ready, false)
+  for (const i of [67, 58, 49, 40, 31, 22, 13]) board[i] = tile('path')
+  const plan = rushPlan(board, [tile('path', 1, 5), tile('armoury')], [])
+  assert.deepEqual(plan.moves, [{ index: 0, i: 4 }])
+  assert.equal(plan.route.stage, 'atziri')
+  assert.equal(plan.route.ready, true)
+  assert.ok(!plan.route.tiles.includes(75))
+  const ready = rushPlan(plan.board, [tile('vault')], ['lock', 'upgrade'])
+  assert.deepEqual(ready.moves, [])
+  assert.deepEqual(ready.spend, [])
+  board[77] = null
+  board[6] = tile('access')
+  board[4] = tile('path')
+  assert.deepEqual(bossRoute(board).gaps, [5])
+  assert.equal(bossRoute(board).ready, false)
+})
+
+test('Royal Access at E1 counts each missing tile once and needs no extra door card', () => {
+  const board = start()
+  board[4] = tile('access')
+  const route = bossRoute(board)
+  assert.equal(route.gaps.length, 7)
+  const plan = rushPlan(
+    board,
+    Array.from({ length: 7 }, () => tile('path', 1, 5)),
+    [],
+  )
+  assert.equal(plan.route.ready, true)
+  assert.equal(plan.board[4].id, 'access')
+  assert.equal(new Set(plan.moves.map((m) => m.index)).size, 7)
+})
+
+test('Rush only picks a marked Royal Access slot, even on a completed Atlas', () => {
+  const { board } = demo()
+  const event = newEncounter('console', true)
+  event.cards = [
+    { id: 'reward', tiles: [4] },
+    { id: 'access', tiles: [0, 4, 14] },
+  ]
+  const plan = encounterPlan(board, event, true, true)
+  assert.equal(plan.moves.length, 1)
+  assert.equal(plan.board[4].id, 'access')
+  event.cards[1].tiles = [0]
+  assert.equal(encounterPlan(board, event, true, true).board[0].id, 'access')
+  event.cards[1].tiles = []
+  assert.equal(encounterPlan(board, event, true, true).moves.length, 0)
+})
+
+test('Rush survives reload and never counts a boss run as farming progress', () => {
+  const state = demo()
+  delete state.rush
+  assert.equal(restore(JSON.stringify(state)).rush, false)
+  assert.deepEqual(calculatePlan(state), solve(state.board, state.hand, state.inventory, state.farm))
+  state.rush = true
+  const plan = calculatePlan(state)
+  assert.equal(plan.route.stage, 'architect')
+  Object.assign(state, trackTurn(state, plan.board, false), { board: plan.board })
+  const saved = restore(JSON.stringify(state))
+  assert.equal(saved.rush, true)
+  saved.rush = false
+  assert.deepEqual(finishRun(saved), { pending: null })
+})
+
+test('Rush skips dead ends but can finish a connection with a vault', () => {
+  const board = start()
+  board[4] = tile('access')
+  assert.deepEqual(rushPlan(board, [tile('vault')], []).moves, [])
+  board[67] = tile('vault')
+  const paths = Array.from({ length: 6 }, () => tile('path'))
+  const reroute = rushPlan(board, paths, [])
+  assert.equal(reroute.board[67].id, 'vault')
+  assert.ok(reroute.moves.length > 0)
+  assert.ok(reroute.route.gaps.length < bossRoute(board).gaps.length)
+  const near = start()
+  near[58] = tile('architect')
+  assert.equal(rushPlan(near, [tile('vault')], []).route.ready, true)
+})
+
+test('a Path hand can detour around a non-Path when the direct route cannot extend', () => {
+  const b = start()
+  b[67] = tile('garrison')
+  b[4] = tile('access')
+  const plan = rushPlan(
+    b,
+    Array.from({ length: 6 }, () => tile('path')),
+    [],
+  )
+  assert.ok([75, 77].includes(plan.moves[0].i))
+  assert.ok(plan.route.gaps.length < bossRoute(b).gaps.length)
 })

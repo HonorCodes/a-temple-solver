@@ -12,6 +12,7 @@
 <p align="center">
   <strong><a href="https://honorcodes.github.io/a-temple-solver/">Open solver</a></strong>
   · <a href="#try-a-turn">Example</a>
+  · <a href="#atziri-rush">Rush</a>
   · <a href="#farm-the-temple">Farming</a>
 </p>
 
@@ -59,6 +60,17 @@ The solver changes priorities as your temple grows. The label below the board sh
 </p>
 
 **Current** shows your saved board. **Future route** shows one possible extension if your rooms survive and the right cards appear.
+
+## Atziri Rush
+
+Turn on **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s Infamy can drop there. Boss kills increase destabilisation, so leave Rush off when you want to keep a long chain.
+
+1. Match your level 75+ temple, including the Architect or an existing Royal Access Chamber. Lock it and enter your cards.
+2. Select **Solve rush**. Follow the numbered placements. **Boss route** highlights the route in teal. Dashed tiles show gaps you still need to fill.
+3. If you need Royal Access, defeat the Architect. Select **Architect defeated** and mark the tiles offered for Royal Access. Confirm the placement, close the temple and update the layout.
+4. Once Royal Access and **E1** both connect to the entrance, complete the ritual first. Defeat Atziri and use her Medallion at the vault. Update the board before the next run.
+
+Rush favors fewer gaps and short paths. It can use spare Path cards to approach E1 before you have Royal Access. The route can change after a new hand or a room loss. Rush runs stay out of the farming estimate.
 
 ## Farm the temple
 
