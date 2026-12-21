@@ -249,13 +249,13 @@ function moves(state, cards, limit, route = false) {
     for (const { i, degree, end, onward, join, bends } of choices.slice(0, limit)) {
       const next = place(b, i, card)
       const access = reachable(next)
-      if (!access.has(i) || access.size <= active.size) continue
+      if (!access.has(i) || access.size <= active.size || [...active].some((j) => !access.has(j))) continue
       const score = value(totals(next, access))
       const path = card.id === 'path'
       const growth = (end ? 6 : -5) + (onward ? 1 : -3) - Math.max(0, degree - 1) * 15
       const penalty = path
         ? end && onward && degree <= 1
-          ? 6
+          ? 7
           : 12
         : ['access', 'reward'].includes(card.id)
           ? 8
@@ -274,6 +274,7 @@ function moves(state, cards, limit, route = false) {
         remaining: state.remaining.filter((n) => n !== index),
         moves: [...state.moves, { index, i }],
         extra,
+        modifiers: score,
         score: score + extra,
       })
     }
@@ -285,6 +286,20 @@ function keyOf(s) {
     .map((m) => m.index + '@' + m.i)
     .sort()
     .join()
+}
+function growthMove(state, cards, candidates) {
+  for (const next of candidates) {
+    const { index, i } = next.moves[0]
+    const card = cards[index]
+    if (card.source || ['access', 'reward'].includes(card.id)) continue
+    if (next.modifiers < state.score) continue
+    const links = linked(next.b, i).filter((j) => state.active.has(j))
+    if (links.length !== 1) continue
+    if (next.active.size > state.active.size + 1) return { ...next, extension: 'reconnect' }
+    if (next.modifiers > state.score) return { ...next, extension: 'bonus' }
+    if (card.id === 'path' && adj[i].some((j) => !next.b[j] && adj[j].every((k) => !state.b[k])))
+      return { ...next, extension: 'space' }
+  }
 }
 function search(board, cards, width, depth, route = false) {
   const active = reachable(board)
@@ -313,12 +328,18 @@ function search(board, cards, width, depth, route = false) {
   }
   return best
 }
-export function solve(board, hand, inventory) {
+export function solve(board, hand, inventory, strategy = 'efficient') {
   const cards = hand.slice()
   inventory.forEach((item, n) => {
     if (item.startsWith('add:')) cards.push({ ...tile(item.slice(4)), source: n + 1 })
   })
-  const best = search(board, cards, 14, cards.length)
+  let best = search(board, cards, 14, cards.length)
+  let noPlacement = false
+  if (hand.length && !best.moves.length) {
+    const choices = moves(best, cards, board.length).sort((a, b) => b.score - a.score)
+    noPlacement = !choices.length
+    if (strategy === 'efficient') best = growthMove(best, cards, choices) ?? best
+  }
   const boardAfter = best.b.slice()
   const spend = []
   for (const { index, i } of best.moves) {
@@ -361,6 +382,8 @@ export function solve(board, hand, inventory) {
     board: boardAfter,
     cards,
     moves: best.moves,
+    noPlacement,
+    extension: best.extension,
     skipped: best.remaining.filter((i) => i < hand.length),
     spend,
   }

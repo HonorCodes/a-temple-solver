@@ -22,7 +22,23 @@ Lock the layout when it matches the game. Locking prevents accidental edits. To 
 
 Add each offered card, including duplicates. Under **Medallions**, select **Manage** to record drops. For Uromoti, choose the room on the medallion.
 
-Check the recommendations against the game before you confirm. After a run, use **Edit** to record lost rooms, new Paths, and tier changes. Lock the updated board to plan the next turn.
+## Choose a strategy
+
+**Efficient** is the default. If the solver would skip your entire hand, it checks for one more move. It can add a room bonus, reconnect isolated tiles or open space with a Path. It avoids closing a loop or spending a room medallion for that extra move.
+
+**Optimal** skips the hand if none of the plans it checks beat the current route score. You can switch modes while reviewing a turn. Both use the same cards and medallions.
+
+Check the moves in game before you confirm. If you skip every card, hold Ctrl and click **Run Temple** or accept the prompt on controller. Unused cards expire.
+
+## Update after a run
+
+The grid stays 9 × 9. After you close the temple, select **Update after run** and match the board to the Temple Console.
+
+- Use **Erase** for lost rooms and Paths. Check reward rooms and Royal Access after a boss fight.
+- Tap a room to set its tier, replace it or select **Turn into a Path** and match the exits.
+- If the Architect moved, select **Move Architect** and tap the new tile. Erase any lost room there first.
+
+Lock the updated layout and enter the next hand. Use **Manage** to record new medallions or remove any you spent in game.
 
 ## How the solver chooses moves
 

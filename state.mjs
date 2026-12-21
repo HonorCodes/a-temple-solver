@@ -14,7 +14,14 @@ export const medallions = {
   crystals: ['Xopec', 'Add six to crystal capacity, up to 60.'],
   waystone: ['Zantipi', 'Add a random Waystone modifier.'],
 }
-export const initial = () => ({ board: start(), hand: [], inventory: [], turn: 1, phase: 'setup' })
+export const initial = () => ({
+  board: start(),
+  hand: [],
+  inventory: [],
+  turn: 1,
+  phase: 'setup',
+  strategy: 'efficient',
+})
 function cleanTile(c) {
   if (
     !c ||
@@ -29,7 +36,7 @@ function cleanTile(c) {
   return { ...tile(c.id, c.t, c.mask), locked: c.locked === true }
 }
 export function restore(raw) {
-  const { board, hand, inventory, turn, phase } = JSON.parse(raw)
+  const { board, hand, inventory, turn, phase, strategy } = JSON.parse(raw)
   if (
     board.length !== 81 ||
     hand.length > 12 ||
@@ -55,6 +62,7 @@ export function restore(raw) {
     inventory,
     turn,
     phase,
+    strategy: strategy === 'optimal' || (!strategy && phase === 'review') ? 'optimal' : 'efficient',
   }
 }
 export function demo() {
@@ -79,4 +87,14 @@ export function demo() {
   ]
   s.inventory = ['lock', 'upgrade']
   return s
+}
+
+export function editTile(board, i, card) {
+  const next = board.slice()
+  if (card?.id === 'architect') {
+    const old = next.findIndex((c) => c?.id === 'architect')
+    if (old !== -1) next[old] = null
+  }
+  next[i] = card
+  return next
 }

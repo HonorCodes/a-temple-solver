@@ -1,6 +1,6 @@
 import { rooms } from './rooms.mjs'
 import { icon, glyph, medal } from './icons.mjs'
-import { initial, restore, minimum, offered, medallions, demo } from './state.mjs'
+import { initial, restore, editTile, minimum, offered, medallions, demo } from './state.mjs'
 import {
   coord,
   tile,
@@ -53,7 +53,9 @@ function calculate(kind) {
   }
   function local() {
     if (running === job && state === job.snapshot)
-      finish(kind === 'plan' ? solve(data.board, data.hand, data.inventory) : future(data.board))
+      finish(
+        kind === 'plan' ? solve(data.board, data.hand, data.inventory, data.strategy) : future(data.board),
+      )
   }
   try {
     job.worker = new Worker(new URL('./route.mjs', import.meta.url), { type: 'module' })
@@ -265,9 +267,23 @@ const ids = [
   'sacrificial',
 ]
 function setup() {
-  return `<h2>Match your temple</h2>
-  <p>Tap a tile to choose its room and tier. To place several of the same room, pick a brush first.</p>
-  ${button('demo', icon('example') + ' Try example', 'small example')}
+  const afterRun = state.turn > 1
+  const moving = brush?.id === 'architect'
+  let hint = 'Tap a tile to choose its room and tier. To place several of the same room, pick a brush first.'
+  if (afterRun) hint = 'Erase lost tiles. Tap a room to change its tier, replace it or turn it into a Path.'
+  if (moving) hint = 'Tap an empty tile for the Architect. The old chamber will clear automatically.'
+  const architect = state.board.some((c) => c?.id === 'architect') ? 'Move Architect' : 'Place Architect'
+  const action = afterRun
+    ? button(
+        'brush:architect',
+        glyph('architect') + (moving ? ' Cancel move' : ' ' + architect),
+        'small example',
+        `aria-pressed="${moving}"`,
+      )
+    : button('demo', icon('example') + ' Try example', 'small example')
+  return `<h2>${afterRun ? 'Update your temple' : 'Match your temple'}</h2>
+  <p>${hint}</p>
+  ${action}
   <div class="bar"><strong class="desktop">${brush ? (brush.id === 'erase' ? 'Eraser' : rooms[brush.id].name) : 'Room brushes'}</strong>
     ${button('palette', brush && brush.id !== 'erase' ? glyph(brush.id, brush.mask) + rooms[brush.id].name : icon('plus') + ' Pick brush', 'mobile small')}
     ${brush && brush.id !== 'erase' ? tierRow(brush, 'tier') : ''}
@@ -279,10 +295,18 @@ function inventory() {
   return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Manage', 'small')}</div>
     <div class="chips">${state.inventory.map((k, i) => button('removeMed:' + i, medal(k) + titleOf(k) + icon('close'), 'chip', `aria-label="Remove ${titleOf(k)}"`)).join('') || '<span>Add any medallions you have.</span>'}</div>`
 }
+function strategySwitch() {
+  return `<div class="switch strategy" role="group" aria-label="Placement strategy">
+    ${['efficient', 'optimal'].map((id) => button('strategy:' + id, id === 'efficient' ? 'Efficient' : 'Optimal', state.strategy === id ? 'active' : '', `aria-pressed="${state.strategy === id}"`)).join('')}
+  </div>`
+}
 function planning() {
-  return `<h2>Plan turn ${state.turn}</h2><p>Tap each card you were offered. Tap again to add a duplicate.</p>
+  return `<h2>Plan turn ${state.turn}</h2>
+    ${state.turn > 1 ? button('edit', icon('edit') + ' Update after run', 'small update') : ''}
+    ${strategySwitch()}
+    <p class="strategy-help">${state.strategy === 'efficient' ? 'Try one useful placement when the whole hand would be skipped.' : 'Skip the hand if no move improves the route score.'}</p>
     <div class="row"><strong>Room cards <small>${state.hand.length}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
-    <div class="chips">${state.hand.map((c, i) => button('remove:' + i, glyph(c.id, c.mask) + (c.id === 'path' ? 'Path' : rooms[c.id].name) + icon('close'), 'chip', `aria-label="Remove ${name(c)}" title="${name(c)}"`)).join('') || '<span>No cards selected yet.</span>'}</div>
+    <div class="chips">${state.hand.map((c, i) => button('remove:' + i, glyph(c.id, c.mask) + (c.id === 'path' ? 'Path' : rooms[c.id].name) + icon('close'), 'chip', `aria-label="Remove ${name(c)}" title="${name(c)}"`)).join('') || '<span>Tap a card for each copy you drew.</span>'}</div>
     ${inventory()}
     ${picker(
       ids.filter((id) => offered.includes(id)),
@@ -317,7 +341,8 @@ function explain(m, n, card, b) {
   )
 }
 function review() {
-  if (!plan) return '<p role="status">Comparing placements and medallions…</p>'
+  if (!plan)
+    return `<h2>Turn ${state.turn} plan</h2>${strategySwitch()}<p role="status">Comparing placements and medallions…</p>`
   if (view === 'goal' && !goal) return '<p role="status">Finding a route from this turn’s placements…</p>'
   if (view === 'goal')
     return `<h2>Future route</h2><p>Look for these cards over the next few turns. This example assumes the board survives unchanged. Only this turn’s moves will be saved.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
@@ -356,11 +381,27 @@ function review() {
   )
   const saved = keep.filter((k) => !['reward', 'crystals', 'waystone', 'extra'].includes(k))
   if (reroll) saved.splice(saved.indexOf('reroll'), 1)
-  return `<h2>Turn ${state.turn} plan</h2><p>${moves ? 'Place the cards in order. Check the result in game before confirming.' : 'Keep your layout. No available placement improved this plan.'}</p>
+  let advice = 'Place the cards in order. Check the result in game before confirming.'
+  if (plan.extension) {
+    advice = {
+      reconnect: 'This move reconnects isolated tiles to the entrance.',
+      bonus: 'This room adds a bonus without making a loop.',
+      space: 'This Path opens space for another room next turn.',
+    }[plan.extension]
+  } else if (!moves && state.hand.length) {
+    advice =
+      state.strategy === 'optimal'
+        ? 'No placement improved the route score. Try Efficient to look for a single useful move.'
+        : 'Leave the board as it is. No useful placement found.'
+    if (plan.noPlacement) advice = 'No placement found. Check the board and the exits on your Path cards.'
+    if (!reroll)
+      advice += ' To run without placing a card, hold Ctrl and click Run Temple, or confirm on controller.'
+  } else if (!moves) advice = 'No room cards selected. Check your medallions before confirming.'
+  return `<h2>Turn ${state.turn} plan</h2>${strategySwitch()}<p aria-live="polite">${advice}</p>
   ${moves}${spend}
   ${conversions.length ? `<p><strong>Room changes</strong> · ${conversions.join(' · ')}</p>` : ''}
   ${plan.skipped.length ? `<p><strong>Skip</strong> · ${plan.skipped.map((i) => name(state.hand[i])).join(' · ')}</p>` : ''}
-  ${reroll ? `<p>Use Puhuarte after placing the recommended cards, then enter the new choices.</p>${button('reroll', 'Record reroll', 'small')}` : ''}
+  ${reroll ? `<p>${moves ? 'Place the numbered cards first. ' : ''}Use Puhuarte to reroll the remaining cards, then enter the new choices.</p>${button('reroll', 'Record reroll', 'small')}` : ''}
   ${keep.includes('crystals') ? '<p><strong>Xopec</strong> · Use below 60 crystal capacity.</p>' : ''}
   ${keep.includes('waystone') ? '<p><strong>Zantipi</strong> · Use if you can handle another random Waystone modifier.</p>' : ''}
   ${keep.includes('extra') ? '<p><strong>Estazunti</strong> · Save for an extra restricted card after defeating the Architect.</p>' : ''}
@@ -415,8 +456,8 @@ function dialog(title, html) {
 }
 function assign(i, c) {
   if (i === 76 && !(c?.id === 'path' && c.mask & 4)) return notify('E9 needs a Path with a southwest exit.')
-  const board = state.board.slice()
-  board[i] = c
+  const board = editTile(state.board, i, c)
+  if (c?.id === 'architect') brush = null
   modal.close()
   change({ board })
 }
@@ -458,7 +499,10 @@ function inspect(i) {
   )
 }
 function editControls(c) {
-  return `${tierRow(c, 'level')}${editing === 76 ? '' : `<div class="pair">${button('delete', 'Remove', 'secondary')}${button('replace', 'Replace', 'primary')}</div>`}`
+  if (editing === 76) return ''
+  return `${tierRow(c, 'level')}
+    ${c.id === 'path' ? '' : button('convert', glyph('path') + ' Turn into a Path', 'small convert')}
+    <div class="pair">${button('delete', 'Remove', 'secondary')}${button('replace', 'Replace', 'primary')}</div>`
 }
 function showMedals() {
   dialog(
@@ -497,8 +541,8 @@ function showGuide() {
     `<h3>1. Match your temple</h3><p>Start at E9, just up and right from the entrance. Tap a tile to set its room and tier. Include the Architect. Tap a Path to match its exits. Zoom in for a closer look.</p>
   <h3>2. Enter your cards</h3><p>Lock the layout to prevent accidental edits. Add each card you drew, including duplicates. Open Manage under Medallions to add your drops.</p>
   <h3>3. Solve the turn</h3><p>Follow the numbers on the board. You can leave cards unused. They expire when you run the temple. Check the moves in game before you confirm. Future route shows what you could build over later turns.</p>
-  <h3>4. Update after a run</h3><p>Select Edit to record lost rooms, conversions and tier changes. Even a room in the middle of a long chain can become a Path.</p>
-  <h3>How the solver ranks moves</h3><p>The solver compares a limited set of move orders. It favors long routes, rare monsters, pack count, effectiveness and item rarity. It estimates bonuses from nearby rooms and discounts repeated rooms. It cannot predict drops, assassinations or destabilisation.</p>
+  <h3>4. Update after a run</h3><p>The grid stays 9 × 9. Select Update after run to erase lost tiles, change tiers or move the Architect. If a room became a Path, tap it and match the exits. Check accessible reward rooms after each run.</p>
+  <h3>How the solver ranks moves</h3><p>Both modes compare a limited set of moves. Optimal can skip a whole hand. Efficient then looks for one move that adds a bonus, opens space or reconnects tiles. The solver favors long routes, rare monsters, pack count, effectiveness and item rarity. It cannot predict drops, assassinations or destabilisation.</p>
   ${button('close', 'Got it', 'primary')}`,
   )
 }
@@ -511,7 +555,7 @@ function commitTurn(reroll) {
   const board = plan.board.map((c) => (c && !reroll ? tile(c.id, c.t, c.mask) : c))
   change({ board, inventory, hand, turn: state.turn + Number(!reroll), phase: 'plan' })
   reveal(reroll ? '.controls' : '.map')
-  notify(reroll ? 'Enter your new cards.' : 'Turn saved. Edit any changes after your run.')
+  notify(reroll ? 'Enter your new cards.' : 'Turn saved. Update the board after your run.')
 }
 function act(action) {
   const [a, x] = action.split(':'),
@@ -543,7 +587,7 @@ function act(action) {
       modal.close()
       brush = null
       enlarged = false
-      change(x === 'demo' ? demo() : initial())
+      change({ ...(x === 'demo' ? demo() : initial()), strategy: state.strategy })
       return reveal('.map')
     case 'stats':
       return showStats()
@@ -596,6 +640,8 @@ function act(action) {
       return assign(editing, { ...state.board[editing], t: i })
     case 'delete':
       return assign(editing, null)
+    case 'convert':
+      return choosePath('oriented')
     case 'replace':
       return dialog('Choose a room · ' + coord(editing), picker(ids, 'choose'))
     case 'choose':
@@ -647,6 +693,9 @@ function act(action) {
       act('removeMed:' + n)
       return showMedals()
     }
+    case 'strategy':
+      if (x === state.strategy) return
+      return change({ strategy: x })
     case 'solve':
       enlarged = false
       change({ phase: 'review' })

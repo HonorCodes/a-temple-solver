@@ -16,7 +16,7 @@ import {
   solve,
   future,
 } from './engine.mjs'
-import { demo, initial, restore, medallions } from './state.mjs'
+import { demo, initial, restore, medallions, editTile } from './state.mjs'
 
 test('the board never wraps across a row boundary', () => {
   assert.equal(coord(76), 'E9')
@@ -168,4 +168,111 @@ test('every room, boss and medallion image resolves to a distinct local WebP', (
   assert.match(glyph('garrison'), /IconGarrison\.webp/)
   assert.match(glyph('spymaster'), /IconViperSpymaster\.webp/)
   assert.match(medal('add:armoury'), /MedallionBonusRoom\.webp/)
+})
+
+test('Efficient opens space with a single Path when Optimal would pass', () => {
+  const board = start()
+  const hand = [5, 10, 3, 6, 12, 9].map((mask) => tile('path', 1, mask))
+  const strict = solve(board, hand, [], 'optimal')
+  assert.equal(strict.moves.length, 0)
+  assert.deepEqual(strict.skipped, [0, 1, 2, 3, 4, 5])
+  const result = solve(board, hand, [], 'efficient')
+  assert.equal(result.extension, 'space')
+  assert.equal(result.moves.length, 1)
+  const { i, index } = result.moves[0]
+  assert.ok([67, 75, 77].includes(i))
+  assert.ok(hand[index].mask & direction(i, 76))
+  assert.equal(result.skipped.length, 5)
+  assert.deepEqual(board, start())
+})
+
+test('a small bonus can break a sequence of skipped hands without spending a stored room', () => {
+  const board = start()
+  board[67] = tile('vault')
+  for (const id of ['smithy', 'surgeon', 'golem']) {
+    const hand = [tile(id)]
+    assert.equal(solve(board, hand, [], 'optimal').moves.length, 0)
+    const result = solve(board, hand, [], 'efficient')
+    assert.equal(result.extension, 'bonus')
+    assert.deepEqual(
+      result.moves.map((m) => m.index),
+      [0],
+    )
+    assert.ok([75, 77].includes(result.moves[0].i))
+  }
+  const saved = solve(board, [tile('reward')], ['add:smithy'], 'efficient')
+  assert.deepEqual(saved.moves, [])
+  assert.deepEqual(saved.spend, [])
+})
+
+test('Efficient will not close a loop to fill the last gap or overwrite a full grid', () => {
+  const board = Array.from({ length: 81 }, () => tile('path'))
+  for (const gap of [67, null]) {
+    const b = board.slice()
+    if (gap !== null) b[gap] = null
+    const result = solve(b, [tile('path'), tile('smithy')], [], 'efficient')
+    assert.deepEqual(result.moves, [])
+    assert.deepEqual(result.board, b)
+  }
+})
+
+test('both strategies agree on a valuable move and respect blocked exits', () => {
+  const b = start()
+  b[76].mask = 5
+  b[67] = tile('architect')
+  for (const mode of ['efficient', 'optimal']) {
+    assert.deepEqual(solve(b, [tile('generator')], [], mode).moves, [])
+    const result = solve(b, [tile('garrison')], [], mode)
+    assert.equal(result.moves.length, 1)
+    assert.equal(result.extension, undefined)
+    assert.equal(totals(result.board).packs, 8)
+  }
+})
+
+test('after a run the Architect can move, rooms can disappear and new Paths can reconnect the chain', () => {
+  const board = start()
+  board[67] = tile('architect')
+  board[58] = tile('garrison', 3)
+  const moved = editTile(board, 8, tile('architect'))
+  assert.equal(moved[67], null)
+  assert.equal(moved[8].id, 'architect')
+  assert.equal(board[67].id, 'architect')
+  assert.equal(reachable(moved).has(58), false)
+  const connected = editTile(moved, 67, tile('path', 1, 5))
+  assert.equal(totals(connected).packs, 16)
+  const changed = editTile(connected, 58, tile('path', 1, 12))
+  assert.equal(totals(changed).packs, undefined)
+  const lost = editTile(changed, 58, null)
+  assert.equal(lost.length, 81)
+  assert.deepEqual([...reachable(lost)], [76, 67])
+  assert.equal(lost[8].id, 'architect')
+})
+
+test('strategy survives reload and earlier saves still open', () => {
+  const s = initial()
+  assert.equal(s.strategy, 'efficient')
+  s.strategy = 'optimal'
+  assert.equal(restore(JSON.stringify(s)).strategy, 'optimal')
+  delete s.strategy
+  assert.equal(restore(JSON.stringify(s)).strategy, 'efficient')
+  s.phase = 'review'
+  assert.equal(restore(JSON.stringify(s)).strategy, 'optimal')
+})
+
+test('Efficient can bridge a missing Path after a run', () => {
+  const board = start()
+  board[67] = tile('vault')
+  board[74] = tile('smithy')
+  const result = solve(board, [tile('path', 1, 10)], [], 'efficient')
+  assert.equal(result.extension, 'reconnect')
+  assert.deepEqual(result.moves, [{ index: 0, i: 75 }])
+  assert.equal(reachable(result.board).has(74), true)
+})
+
+test('a blocked hand is different from a deliberate skip', () => {
+  const board = start()
+  board[67] = tile('vault')
+  board[76].mask = 5
+  assert.equal(solve(board, [tile('generator')], [], 'optimal').noPlacement, true)
+  assert.equal(solve(board, [tile('smithy')], [], 'optimal').noPlacement, false)
 })

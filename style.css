@@ -827,6 +827,25 @@ footer {
   font-size: 14px;
   min-height: 36px;
 }
+.strategy {
+  margin: 14px 0 0;
+}
+.strategy button {
+  min-height: 40px;
+}
+.content > .strategy-help {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.update,
+.convert {
+  margin: 6px 0 0 -7px;
+}
+.convert .glyph,
+.example .glyph {
+  width: 22px;
+  height: 22px;
+}
 .move {
   display: grid;
   grid-template-columns: auto auto 1fr auto;
