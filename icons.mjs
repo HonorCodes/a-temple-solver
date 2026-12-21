@@ -62,7 +62,6 @@ const medallionArt = {
   add: 'MedallionBonusRoom',
   extra: 'MedallionExtraRewardRoom',
   reward: 'MedallionRerollRewardRoom',
-  crystals: 'MedallionIncreaseMaxTokens',
   waystone: 'MedallionRandomWaystoneModifier',
 }
 function image(file) {

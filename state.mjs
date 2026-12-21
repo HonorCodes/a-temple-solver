@@ -9,7 +9,6 @@ export const medallions = {
   add: ['Uromoti', 'Add the room named on this medallion.'],
   extra: ['Estazunti', 'Place an extra restricted card after defeating the Architect.'],
   reward: ['Hayoxi', 'Reroll the reward on a restricted card.'],
-  crystals: ['Xopec', 'Add six to crystal capacity, up to 60.'],
   waystone: ['Zantipi', 'Add a random Waystone modifier.'],
 }
 export const initial = () => ({
@@ -19,6 +18,8 @@ export const initial = () => ({
   turn: 1,
   phase: 'setup',
   atlasReady: false,
+  progress: false,
+  prerogative: false,
   rush: false,
   consoleUsed: false,
   encounter: null,
@@ -37,7 +38,11 @@ function cleanTile(c) {
     !paths.includes(c.mask)
   )
     throw Error()
-  return { ...tile(c.id, c.t, c.mask), locked: c.locked === true }
+  return {
+    ...tile(c.id, c.t, c.mask),
+    locked: c.locked === true,
+    ...(c.upgraded === true ? { upgraded: true } : {}),
+  }
 }
 export function restore(raw) {
   const {
@@ -47,6 +52,8 @@ export function restore(raw) {
     turn,
     phase,
     atlasReady,
+    progress,
+    prerogative,
     rush,
     pending,
     turnStart,
@@ -65,7 +72,9 @@ export function restore(raw) {
     throw Error()
   const cards = hand.filter((c) => !restricted.includes(c?.id))
   const items = inventory.filter(
-    (k) => typeof k !== 'string' || !k.startsWith('add:') || !restricted.includes(k.slice(4)),
+    (k) =>
+      k !== 'crystals' &&
+      (typeof k !== 'string' || !k.startsWith('add:') || !restricted.includes(k.slice(4))),
   )
   const valid = [
     ...Object.keys(medallions).filter((k) => k !== 'add'),
@@ -92,6 +101,8 @@ export function restore(raw) {
     phase: migrated && phase === 'review' ? 'plan' : phase,
     farm: settings(farm),
     atlasReady: atlasReady === true,
+    progress: progress === true,
+    prerogative: prerogative === true,
     rush: rush === true,
     pending:
       roomCount(pending?.before) && roomCount(pending.sent)

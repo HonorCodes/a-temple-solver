@@ -1,5 +1,7 @@
 import {
   adj,
+  afterRun,
+  atlasRules,
   atziriDoor as door,
   royalAtRisk,
   connects,
@@ -76,15 +78,19 @@ export function bossRoute(board, active = reachable(board)) {
   return { stage, target, tiles, gaps, ready: !gaps.length, cost }
 }
 
-export function royalSlot(board, tiles) {
+export function royalSlot(board, tiles, rules = atlasRules()) {
+  const projected = afterRun(board, { ...rules, architectDefeated: true }).board
   let best = Infinity,
     pick
   for (const i of tiles) {
     const copy = board.slice()
     copy[i] = tile('access')
-    const active = reachable(copy)
-    if (royalAtRisk(copy, active)) continue
-    const { cost } = bossRoute(copy, active)
+    if (royalAtRisk(copy)) continue
+    const next = projected.slice()
+    next[i] = copy[i]
+    if (royalAtRisk(next)) continue
+    const { cost } = bossRoute(next)
+    if (!Number.isFinite(cost)) continue
     if (cost < best || (cost === best && i === door)) {
       best = cost
       pick = i
@@ -104,7 +110,7 @@ function comparePlans(a, b) {
   )
 }
 
-function extend(state, cards) {
+function extend(state, cards, cap) {
   const { board, remaining, active, route } = state
   const frontier = options(board, active)
   const seen = new Set()
@@ -116,7 +122,7 @@ function extend(state, cards) {
     seen.add(key)
     for (const [i, near] of frontier) {
       if (!eligible(board, i, card, near)) continue
-      const b = place(board, i, card)
+      const b = place(board, i, card, cap)
       const connected = reachable(b)
       if (!connected.has(i) || [...active].some((j) => !connected.has(j))) continue
       const path = bossRoute(b, connected)
@@ -154,7 +160,7 @@ function doorDistances(board, access) {
   return distances(board, costs, door, new Set()).distance
 }
 
-function prepareDoor(state, cards) {
+function prepareDoor(state, cards, cap) {
   const { board, route, active } = state
   if (active.has(door) || !route.tiles.length || royalAtRisk(board, active)) return
   const beforeConsole = route.stage === 'architect'
@@ -176,7 +182,7 @@ function prepareDoor(state, cards) {
       pick = { i, index }
     }
     if (!pick) break
-    const next = place(state.board, pick.i, cards[pick.index])
+    const next = place(state.board, pick.i, cards[pick.index], cap)
     const connected = reachable(next)
     if (royalAtRisk(next, connected)) break
     state.moves.push(pick)
@@ -187,7 +193,7 @@ function prepareDoor(state, cards) {
   }
 }
 
-export function rushPlan(board, hand, inventory) {
+export function rushPlan(board, hand, inventory, cap = 3) {
   const cards = turnCards(hand, inventory)
   let best = {
     board,
@@ -204,7 +210,7 @@ export function rushPlan(board, hand, inventory) {
     depth < cards.length && beam.length && !best.route.ready && best.route.tiles.length;
     depth++
   ) {
-    const candidates = beam.flatMap((s) => extend(s, cards)).sort(comparePlans)
+    const candidates = beam.flatMap((s) => extend(s, cards, cap)).sort(comparePlans)
     const safe = []
     const provisional = []
     const seen = new Set()
@@ -222,7 +228,7 @@ export function rushPlan(board, hand, inventory) {
     if (safe.length && comparePlans(safe[0], best) < 0) best = safe[0]
     beam = safe.concat(provisional)
   }
-  prepareDoor(best, cards)
+  prepareDoor(best, cards, cap)
   const result = best.board.slice()
   const spend = []
   for (const { index, i } of best.moves) {
@@ -239,7 +245,11 @@ export function rushPlan(board, hand, inventory) {
   }
 }
 
-export function calculatePlan({ board, hand, inventory, rush, farm }) {
-  if (!hand) return future(board, farm)
-  return rush || royalAtRisk(board) ? rushPlan(board, hand, inventory) : solve(board, hand, inventory, farm)
+export function calculatePlan(state) {
+  const { board, hand, inventory, rush, farm } = state
+  const rules = atlasRules(state)
+  if (!hand) return future(board, farm, { ...rules, used: state.used })
+  return rush || royalAtRisk(board)
+    ? rushPlan(board, hand, inventory, rules.cap)
+    : solve(board, hand, inventory, farm, rules)
 }

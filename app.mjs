@@ -14,6 +14,9 @@ import {
   demo,
 } from './state.mjs'
 import {
+  afterRun,
+  atlasRules,
+  device,
   coord,
   tile,
   paths,
@@ -46,6 +49,7 @@ let state = initial(),
   view = 'plan',
   plan = null,
   goal = null,
+  projection = null,
   timer,
   editing = null,
   temp = null
@@ -56,14 +60,16 @@ function calculate(kind) {
   running?.worker?.terminate()
   const job = { snapshot: state, kind }
   running = job
-  const data = kind === 'plan' ? state : { board: plan.board, farm: state.farm }
+  const data = kind === 'plan' ? state : { ...state, board: plan.board, hand: null, used: projection.used }
   function finish(result) {
     job.worker?.terminate()
     if (running !== job) return
     running = null
     if (state !== job.snapshot) return
-    if (kind === 'plan') plan = result
-    else goal = result
+    if (kind === 'plan') {
+      plan = result
+      projection = predict()
+    } else goal = result
     render()
   }
   function local() {
@@ -104,7 +110,7 @@ function change(patch) {
   redo.length = 0
   state = { ...state, ...patch }
   view = 'plan'
-  plan = goal = null
+  plan = goal = projection = null
   save()
   render()
 }
@@ -112,7 +118,7 @@ function historyStep(from, to) {
   if (!from.length) return
   to.push(state)
   state = from.pop()
-  brush = plan = goal = null
+  brush = plan = goal = projection = null
   view = 'plan'
   save()
   render()
@@ -129,9 +135,15 @@ const titleOf = (k) =>
 const percent = (n) => (n > 0 ? '+' : '') + Number(n.toFixed(1)) + '%'
 const count = (b) => b.filter(Boolean).length
 const locked = () => state.phase !== 'setup'
+function predict(used = []) {
+  const route = plan.route
+  const architectDefeated = route?.stage === 'architect' && route.ready
+  return { ...afterRun(plan.board, { ...atlasRules(state), architectDefeated, used }), used }
+}
 function preview() {
   if (state.encounter?.review && plan) return plan.board
   if (!plan || state.phase !== 'review' || view === 'current') return state.board
+  if (view === 'after') return projection.board
   return view === 'goal' && goal ? goal.board : plan.board
 }
 let previousCells = []
@@ -147,7 +159,7 @@ function renderBoard() {
   const b = preview(),
     active = reachable(b)
   const route =
-    state.rush && !state.encounter && state.phase !== 'setup'
+    state.rush && !state.encounter && state.phase !== 'setup' && view !== 'after'
       ? state.phase === 'review' && view !== 'current'
         ? plan?.route
         : bossRoute(b)
@@ -156,7 +168,7 @@ function renderBoard() {
   const selection = state.encounter?.cards[state.encounter.selected]
   const marks = state.encounter?.review
     ? plan.moves
-    : plan && state.phase === 'review' && view !== 'current'
+    : plan && state.phase === 'review' && view !== 'current' && view !== 'after'
       ? view === 'goal'
         ? goal?.steps || noMoves
         : plan.moves
@@ -171,8 +183,10 @@ function renderBoard() {
           const order = marks.findIndex((m) => m.i === i)
           const marked = selection?.tiles.includes(i) && !state.encounter.review
           const onRoute = route?.tiles.includes(i)
+          const lost = view === 'after' && projection?.changes.includes(i)
           const classes = [
             onRoute ? 'bossRoute' : '',
+            lost ? 'lost' : '',
             marked ? 'marked' : '',
             'cell',
             c ? 'filled' : '',
@@ -184,6 +198,7 @@ function renderBoard() {
           const title =
             (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
             (onRoute ? 'Boss route · ' : '') +
+            (lost ? 'Expected change · ' : '') +
             (marked ? 'Selected · ' : '') +
             coord(i) +
             ' · ' +
@@ -216,13 +231,14 @@ function renderBoard() {
   const gaps = b.filter((c, i) => c && c.id !== 'architect' && !active.has(i)).length
   update(
     $('.maphead'),
-    `<div class="maptop"><h2>${locked() ? icon('lock') : ''}${state.encounter ? (state.encounter.review ? 'Preview' : selection ? 'Mark tiles' : 'Rewards') : state.phase === 'review' ? { plan: 'This turn', current: 'Current layout', goal: state.rush ? 'Boss route' : 'Future route' }[view] : 'Your temple'}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}<span></span>${state.encounter ? button('toCards', icon('down') + ' Cards', 'small') : locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')}</div></div>
+    `<div class="maptop"><h2>${locked() ? icon('lock') : ''}${state.encounter ? (state.encounter.review ? 'Preview' : selection ? 'Mark tiles' : 'Rewards') : state.phase === 'review' ? { plan: 'This turn', current: 'Current layout', after: 'After run', goal: state.rush ? 'Boss route' : 'Future route' }[view] : 'Your temple'}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}<span></span>${state.encounter ? button('toCards', icon('down') + ' Cards', 'small') : locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')}</div></div>
     ${selection && !state.encounter.review ? `<div class="markBar">${glyph(selection.id)}<span>${rooms[selection.id].name} · ${selection.tiles.length}</span></div>` : ''}
     ${
       state.phase === 'review'
         ? `<div class="switch">${[
             ['current', 'Current'],
             ['plan', 'This turn'],
+            ['after', 'After run'],
             ['goal', state.rush ? 'Boss route' : 'Future route'],
           ]
             .map(([v, label]) =>
@@ -380,9 +396,11 @@ function renderSummary(board, active) {
   const heading = state.encounter?.review
     ? 'After changes'
     : projected
-      ? view === 'goal' && goal
-        ? 'Future route'
-        : 'After this turn'
+      ? view === 'after'
+        ? 'Estimated bonuses'
+        : view === 'goal' && goal
+          ? 'Future route'
+          : 'After this turn'
       : 'Current bonuses'
   const more = Object.keys(mods).filter((k) => mods[k]).length - visible.length
   const route = state.rush ? bossRoute(board) : null
@@ -391,14 +409,16 @@ function renderSummary(board, active) {
   update(
     $('.summary'),
     (stats.length ? bonuses : '') +
-      (route
-        ? `<div class="rushSummary">${glyph(route.stage === 'atziri' ? 'atziri' : 'architect')}<strong>${routeStatus(route)}</strong></div>`
-        : button(
-            'forecast',
-            `<span>${estimate.stage} · ${estimate.count}/${state.farm.target}</span><strong>${estimateText(estimate)}</strong>${icon('edit')}`,
-            'forecast',
-            'title="Edit farming goal and map estimate"',
-          )),
+      (view === 'after'
+        ? '<p class="estimateNote">Estimate only · Random losses may vary.</p>'
+        : route
+          ? `<div class="rushSummary">${glyph(route.stage === 'atziri' ? 'atziri' : 'architect')}<strong>${routeStatus(route)}</strong></div>`
+          : button(
+              'forecast',
+              `<span>${estimate.stage} · ${estimate.count}/${state.farm.target}</span><strong>${estimateText(estimate)}</strong>${icon('edit')}`,
+              'forecast',
+              'title="Edit farming goal and map estimate"',
+            )),
   )
 }
 
@@ -652,6 +672,13 @@ function eventAction(a, x, i) {
 
 function planning() {
   if (state.encounter) return specialPanel()
+  if (
+    state.pending?.rush &&
+    !state.consoleUsed &&
+    bossRoute(state.board).stage === 'atziri' &&
+    bossRoute(state.board).ready
+  )
+    return `<h2>After Atziri</h2><p>Match the surviving rooms. Check Royal Access and the Paths to E1.</p><div class="cta">${button('edit', icon('edit') + ' Update after run', 'primary')}</div>${button('unchanged', 'No changes', 'small finish')}`
   if (state.rush && state.consoleUsed && state.pending)
     return `<h2>After the Architect</h2>${rushNote(state.board)}<div class="cta">${button('edit', icon('edit') + ' Update after run', 'primary')}</div>`
   const route = state.rush ? bossRoute(state.board) : null
@@ -668,6 +695,7 @@ function planning() {
   return `<h2>Plan turn ${state.turn}</h2>
     ${state.pending ? `<div class="after-run">${button('edit', icon('edit') + ' Update after run', 'small update')}${button('unchanged', 'No changes', 'small')}</div>` : ''}
     ${state.rush || royalAtRisk(state.board) ? rushNote(state.board) : ''}
+    ${state.pending && !state.rush ? preserve(state.board) : ''}
     ${encounterButtons()}
     <div class="row"><strong>Room cards <small>${state.hand.length}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
     <div class="chips">${state.hand.map((c, i) => button('remove:' + i, glyph(c.id, c.mask) + (c.id === 'path' ? 'Path' : rooms[c.id].name) + icon('close'), 'chip', `aria-label="Remove ${name(c)}" title="${name(c)}"`)).join('') || '<span>Tap a card for each copy you drew.</span>'}</div>
@@ -744,15 +772,70 @@ function turnDetails(keep) {
     ${rows}</details>`
 }
 
+function preserve(board) {
+  const active = reachable(board)
+  const groups = new Map()
+  for (const i of active) {
+    const name = device(board[i])
+    if (!name || board[i].locked) continue
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name).push(coord(i))
+  }
+  if (!groups.size) return ''
+  const rows = [...groups]
+    .map(([name, coords]) => `<div><span>Skip the ${name}</span><strong>${coords.join(' · ')}</strong></div>`)
+    .join('')
+  return `<section class="preserve"><h3>Keep these rooms</h3>${rows}</section>`
+}
+
+function afterView() {
+  const { board, changes, spies, avoid, used, retention } = projection
+  const restrictedLoss = changes.some((i) => restricted.includes(plan.board[i].id))
+  const rows = changes
+    .map((i) => {
+      const c = plan.board[i]
+      const effect =
+        c.id === 'architect' ? 'Moves' : board[i] ? 'Becomes a Path' : spies.includes(i) ? 'At risk' : 'Lost'
+      return `<div class="lossRow">${glyph(c.id)}<span>${rooms[c.id].name} · ${coord(i)}</span><strong>${effect}</strong></div>`
+    })
+    .join('')
+  const warnings = [
+    plan.route?.ready ? 'Boss kills increase room loss.' : '',
+    spies.length
+      ? 'One exposed Spymaster may fall and upgrade another. Check ' + spies.map(coord).join(', ') + '.'
+      : '',
+    restrictedLoss && retention
+      ? 'Royal Prerogative gives each restricted room a 15% chance to survive.'
+      : '',
+  ].filter(Boolean)
+  const devices = avoid
+    .filter((i) => !plan.board[i].locked)
+    .map((i) =>
+      button(
+        'used:' + i,
+        `${glyph(plan.board[i].id)}<span>${plan.board[i].id === 'vault' ? 'Central vault' : device(plan.board[i])} · ${coord(i)}</span><strong>${used.includes(i) ? 'Used' : 'Skipped'}</strong>`,
+        'lossRow',
+        `aria-pressed="${used.includes(i)}"`,
+      ),
+    )
+    .join('')
+  return `<h2>After run</h2><p>Check the result in game before your next turn.</p>
+    ${rows || (!spies.length ? '<p>No predictable room losses.</p>' : '')}
+    ${warnings.map((line) => '<p>' + line + '</p>').join('')}
+    ${devices ? '<h3 class="order">Preview device use</h3>' + devices : ''}
+    <div class="cta">${button('view:plan', icon('back') + ' This turn', 'primary')}</div>`
+}
+
 function review() {
   if (!plan)
     return `<h2>Turn ${state.turn} plan</h2><p role="status">Comparing placements and medallions…</p>`
+  if (view === 'after') return afterView()
   if (state.rush && !plan.route.tiles.length)
     return rushNote(state.board) + button('edit', 'Edit layout', 'primary')
   if (state.rush && view === 'goal') return bossView()
   if (view === 'goal' && !goal) return '<p role="status">Finding a route from this turn’s placements…</p>'
   if (view === 'goal')
-    return `<h2>Future route</h2><p>Possible next cards if your rooms survive.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
+    return `<h2>Future route</h2><p>Possible cards after expected losses.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
   ${
     goal.steps
       .slice(0, 6)
@@ -800,13 +883,16 @@ function review() {
       '</div>'
     )
   const skip = !moves && !reroll && (state.hand.length || state.rush)
+  const keepRooms = state.rush ? '' : preserve(plan.board)
   return `<h2>Turn ${state.turn}</h2>
     <div aria-live="polite">${moves ? '<h3 class="order">Place in order</h3>' + moves : ''}
     ${spend}
+    ${keepRooms}
+    ${projection.spies.length ? button('view:after', icon('info') + ' Spymaster at risk · ' + projection.spies.map(coord).join(', '), 'small warning spyNotice') : ''}
     ${unsafe || (plan.route && !reroll) ? rushNote(plan.board) : ''}
     ${reroll ? `<div class="use">${medal('reroll')}<span>Reroll ${remaining} ${remaining === 1 ? 'card' : 'cards'} · Puhuarte</span></div>` : ''}
     ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Ctrl + Run Temple or confirm on controller.</p>' : ''}
-    ${!moves && !spend && !reroll && !skip ? '<p class="skip">No changes needed.</p>' : ''}
+    ${!moves && !spend && !reroll && !skip && !keepRooms ? '<p class="skip">No changes needed.</p>' : ''}
     </div>${turnDetails(keep)}
     <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Record reroll', 'primary') : button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>
     ${reroll && !unsafe ? button('confirm', 'Finish without reroll', 'small finish') : ''}`
@@ -830,7 +916,7 @@ function render() {
   const focus = document.activeElement
   const scroll = $('.controls .picker')?.scrollTop || 0
   if (state.encounter?.review && !plan)
-    plan = encounterPlan(state.board, state.encounter, state.atlasReady, state.rush)
+    plan = encounterPlan(state.board, state.encounter, state.atlasReady, state.rush, atlasRules(state))
   if (state.phase === 'review' && !plan) calculate('plan')
   if (!state.rush && plan && view === 'goal' && !goal) calculate('goal')
   renderBoard()
@@ -901,12 +987,13 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}<p>Connected to ${linked(b, i).map(coord).join(', ') || 'no adjacent rooms'}.</p>${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}<p>Connected to ${linked(b, i).map(coord).join(', ') || 'no adjacent rooms'}.</p>${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' destabilises this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
 }
 function editControls(c) {
   if (editing === 76) return ''
   return `${tierRow(c, 'level')}
+    ${rooms[c.id].max > 1 && !c.locked ? button('markUpgrade', (c.upgraded ? '✓ ' : '') + 'Quipolatl applied', 'small', `aria-pressed="${!!c.upgraded}"`) : ''}
     ${c.id === 'path' ? '' : button('convert', glyph('path') + ' Turn into a Path', 'small convert')}
     <div class="pair">${button('delete', 'Remove', 'secondary')}${button('replace', 'Replace', 'primary')}</div>`
 }
@@ -1039,6 +1126,13 @@ function showGuide() {
  <p>Take the small reduced destabilisation nodes first. Prioritize Stolen Authority for medallions, Power Relays for room bonuses and Riches of the Empire for Temple Currency.</p>
  <p>While collecting room medallions, consider saving The Lost Architect for last. It adds Zantipi to the drop pool.</p>
  ${button('ready', state.atlasReady ? '✓ All points earned · Undo' : 'I have all 36 points', 'small')}
+ ${
+   state.atlasReady
+     ? ''
+     : `<details class="partial"><summary>Still earning points?</summary>
+ ${button('progress', (state.progress ? '✓ ' : '') + 'Transcendent Progress · Tier IV', 'small', `aria-pressed="${state.progress}"`)}
+ ${button('prerogative', (state.prerogative ? '✓ ' : '') + 'Royal Prerogative · 15% survival', 'small', `aria-pressed="${state.prerogative}"`)}</details>`
+ }
  <h3>2. Charge the console</h3>
  <p>Use three Temple Tablets when slots allow. Look for <strong>5–10% chance to gain an additional Crystal from Vaal Beacons</strong>. Favor higher rolls. Extra packs are optional. Clear every Beacon.</p>
  <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
@@ -1047,6 +1141,8 @@ function showGuide() {
  <h3>4. Keep the valuable rooms</h3>
  <p>After killing the Architect, select <strong>Architect defeated</strong>. Pick each reward and mark its highlighted tiles. Use the same tiles for all cards only if the game does. Royal Access appears at level 75+ if you don’t already have it. Enable Secrets of the Ancients for biome cards.</p>
  <p>Estazunti adds a slot. Hayoxi rerolls one reward. Enter the new choices after using either. If you get a Sacrifice Room card, mark eligible rooms to check the upgrade.</p>
+ <p>Apply room medallions before entering. Keep one effect per room. If you already upgraded a room, tap it in setup and mark Quipolatl applied.</p>
+ <p>Check <strong>After run</strong> for likely losses. Using a listed device can cost you the room. A vulnerable Spymaster can die to upgrade another.</p>
  <p>Leave expendable side branches. Save room medallions for repairs. Boss kills increase losses. A room can become a Path even in the middle of a chain.</p>
  <p>After closing the temple, select Update after run. Erase losses, match new Paths, move the Architect if needed and lock again. If the board survived intact, select No changes.</p>
  <p>Tap the estimate to enter your map speed and crystal yield. After three recorded runs, the solver estimates whether your target is sustainable.</p>
@@ -1057,7 +1153,7 @@ function commitTurn(reroll) {
   if (!reroll && royalAtRisk(plan.board)) return notify('Connect E1 before running the temple.')
   const inventory = state.inventory.filter((_, i) => !plan.spend.some((s) => s.n === i))
   if (reroll) inventory.splice(inventory.indexOf('reroll'), 1)
-  const board = plan.board.map((c) => (c && !reroll ? tile(c.id, c.t, c.mask) : c))
+  const board = plan.board.map((c) => (c?.locked && !reroll ? { ...c, locked: false } : c))
   change({
     ...trackTurn(state, board, reroll),
     board,
@@ -1100,6 +1196,16 @@ function act(action) {
       modal.querySelector('[aria-pressed=true]').focus({ preventScroll: true })
       return
     }
+    case 'progress':
+    case 'prerogative': {
+      const scroll = modal.scrollTop
+      change({ [a]: !state[a] })
+      showGuide()
+      modal.querySelector('.partial').open = true
+      modal.scrollTop = scroll
+      modal.querySelector(`[data-act="${a}"]`).focus({ preventScroll: true })
+      return
+    }
     case 'ready':
       modal.close()
       return change({ atlasReady: !state.atlasReady })
@@ -1121,6 +1227,8 @@ function act(action) {
       change({
         ...(x === 'demo' ? demo() : initial()),
         atlasReady: state.atlasReady,
+        progress: state.progress,
+        prerogative: state.prerogative,
         rush: state.rush,
         farm: { ...state.farm, history: [] },
       })
@@ -1194,6 +1302,8 @@ function act(action) {
       return act('replace')
     case 'inspect':
       return inspect(i)
+    case 'markUpgrade':
+      return assign(editing, { ...state.board[editing], upgraded: !state.board[editing].upgraded })
     case 'level':
       return assign(editing, { ...state.board[editing], t: i })
     case 'delete':
@@ -1255,6 +1365,13 @@ function act(action) {
       enlarged = false
       change({ phase: 'review' })
       return reveal('.map')
+    case 'used': {
+      const { used } = projection
+      running?.worker?.terminate()
+      running = goal = null
+      projection = predict(used.includes(i) ? used.filter((j) => j !== i) : [...used, i])
+      return render()
+    }
     case 'view':
       view = x
       render()

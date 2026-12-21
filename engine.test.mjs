@@ -6,6 +6,9 @@ import { readFileSync } from 'node:fs'
 import { glyph, medal } from './icons.mjs'
 import { rooms, offered, restricted, biomes } from './rooms.mjs'
 import {
+  afterRun,
+  atlasRules,
+  device,
   defaultFarm,
   forecast,
   direction,
@@ -91,8 +94,12 @@ test('medallions respect the tier cap and protect individual rooms', () => {
   const p = solve(b, [], ['upgrade', 'lock', 'lock', 'lock'])
   assert.equal(p.board[75].t, 3)
   assert.equal(p.board[67].t, 3)
-  assert.equal(p.board.filter((c) => c?.locked).length, 2)
-  assert.equal(p.spend.length, 3)
+  assert.deepEqual(p.spend, [
+    { n: 0, i: 75 },
+    { n: 1, i: 67 },
+  ])
+  assert.equal(p.board[75].upgraded, true)
+  assert.equal(p.board[67].locked, true)
   assert.equal(b[75].t, 2)
 })
 test('Uromoti adds only its named card', () => {
@@ -811,6 +818,9 @@ test('an occupied but isolated E1 does not make a Royal Access slot safe', () =>
   }
   for (const i of [58, 49, 40, 31, 22, 13]) board[i] = tile('path')
   event.cards[0].tiles = [77]
+  assert.equal(encounterPlan(board, event, true, true).noSafeSlot, true)
+  board[67] = tile('path')
+  board[75] = tile('architect')
   assert.equal(encounterPlan(board, event, true, true).board[77].id, 'access')
 })
 
@@ -862,4 +872,122 @@ test('console rewards can swap slots to keep Royal Access disconnected', () => {
   assert.equal(plan.board[72].id, 'access')
   assert.equal(plan.board[58].id, 'reward')
   assert.equal(reachable(plan.board).has(72), false)
+})
+
+test('Royal Access placement accounts for the Architect moving off the only route to E1', () => {
+  const board = start()
+  for (const i of [67, 58, 49, 40, 31, 22, 4]) board[i] = tile('path')
+  board[13] = tile('architect')
+  const event = newEncounter('console', false)
+  event.cards = [{ id: 'access', tiles: [68, 0] }]
+  for (const rush of [true, false]) {
+    const plan = encounterPlan(board, event, false, rush)
+    assert.equal(plan.board[0].id, 'access')
+    assert.equal(plan.board[68], null)
+    assert.equal(plan.board[13].id, 'architect')
+  }
+  assert.equal(afterRun(board).board[13].id, 'architect')
+  const next = afterRun(board, { architectDefeated: true })
+  assert.equal(next.board[13], null)
+  assert.equal(reachable(next.board).has(4), false)
+})
+
+test('only accessible restricted rooms expire and a through connection becomes a Path', () => {
+  const board = start()
+  board[67] = tile('reward')
+  board[58] = tile('path')
+  board[75] = tile('gems')
+  board[0] = tile('access')
+  const next = afterRun(board, atlasRules({ prerogative: true }))
+  assert.equal(next.retention, 0.15)
+  assert.deepEqual(next.board[67], tile('path', 1, 5))
+  assert.ok(reachable(next.board).has(58))
+  assert.equal(next.board[0].id, 'access')
+  assert.equal(next.board[75], null)
+  assert.equal(board[75].id, 'gems')
+  assert.equal(future(board, { ...defaultFarm, target: 1 }).board[67].id, 'path')
+})
+
+test('device use previews a loss without saving it or removing untouched rooms', () => {
+  for (const id of ['vault', 'alchemy', 'thaumaturge', 'corruption', 'sacrifice']) {
+    const board = start()
+    if (id !== 'vault') assert.equal(device(tile(id, 2)), undefined)
+    for (const tier of id === 'vault' ? [1] : [3, 4]) {
+      board[67] = tile(id, tier)
+      const before = structuredClone(board)
+      const saved = afterRun(board)
+      assert.deepEqual(saved.avoid, [67])
+      assert.deepEqual(saved.board, before)
+      assert.equal(afterRun(board, { used: [67] }).board[67], null)
+      assert.deepEqual(board, before)
+    }
+  }
+  assert.equal(device(tile('smithy', 3)), undefined)
+  assert.equal(device(tile('surgeon', 4)), undefined)
+})
+
+test('a single upgrade persists across rerolls and cannot stack with another room medallion', () => {
+  const state = initial()
+  state.board[67] = tile('alchemy')
+  const plan = solve(state.board, [], ['upgrade', 'upgrade', 'lock'])
+  assert.deepEqual(plan.spend, [{ n: 0, i: 67 }])
+  assert.equal(plan.board[67].t, 2)
+  const saved = restore(
+    JSON.stringify({
+      ...state,
+      board: plan.board,
+      inventory: ['upgrade', 'lock'],
+      phase: 'plan',
+      turnStart: 1,
+    }),
+  )
+  assert.deepEqual(calculatePlan(saved).spend, [])
+  const replacement = editTile(saved.board, 67, tile('alchemy'))
+  assert.equal(solve(replacement, [], ['upgrade']).board[67].t, 2)
+})
+
+test('old saves discard obsolete storage medallions and retain the rest', () => {
+  const old = { ...demo(), inventory: ['lock', 'crystals', 'add:garrison'], phase: 'review' }
+  const saved = restore(JSON.stringify(old))
+  assert.deepEqual(saved.inventory, ['lock', 'add:garrison'])
+  assert.equal(saved.phase, 'plan')
+  assert.equal(saved.board[14].id, 'architect')
+  assert.equal(saved.hand.length, old.hand.length)
+  assert.equal(Object.hasOwn(medallions, 'crystals'), false)
+})
+
+test('Transcendent Progress unlocks natural fourth tiers while Quipolatl stops at III', () => {
+  const b = start()
+  b[67] = tile('alchemy', 3)
+  b[66] = tile('thaumaturge')
+  b[68] = tile('thaumaturge')
+  const upgrade = tile('thaumaturge')
+  assert.equal(place(b, 58, upgrade)[67].t, 3)
+  assert.equal(place(b, 58, upgrade, atlasRules({ progress: true }).cap)[67].t, 4)
+  const full = atlasRules({ atlasReady: true })
+  assert.deepEqual(full, { cap: 4, retention: 0.15 })
+  assert.equal(place(b, 58, upgrade, full.cap)[67].t, 4)
+  const solo = start()
+  solo[67] = tile('alchemy', 3)
+  assert.deepEqual(solve(solo, [], ['upgrade'], defaultFarm, full).spend, [])
+})
+
+test('Spymaster risk distinguishes expendable rooms, bridges and protected rooms', () => {
+  const b = start()
+  b[67] = tile('spymaster')
+  assert.deepEqual(afterRun(b).spies, [])
+  b[58] = tile('path')
+  b[75] = tile('spymaster', 3)
+  const result = afterRun(b)
+  assert.deepEqual(result.spies, [75])
+  assert.equal(result.board[75], null)
+  assert.ok(reachable(result.board).has(58))
+  const plan = solve(b, [], ['lock'])
+  assert.deepEqual(plan.spend, [{ n: 0, i: 75 }])
+  assert.deepEqual(afterRun(plan.board).spies, [])
+  b[75].t = 1
+  b[58] = null
+  const uncertain = afterRun(b)
+  assert.deepEqual(uncertain.spies.sort(), [67, 75])
+  assert.deepEqual(uncertain.board, b)
 })

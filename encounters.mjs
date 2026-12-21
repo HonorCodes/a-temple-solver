@@ -1,6 +1,15 @@
 import { royalSlot } from './rush.mjs'
 import { restricted, biomes } from './rooms.mjs'
-import { royalAtRisk, reachable, tile, adj, connects, sacrificePlan } from './engine.mjs'
+import {
+  afterRun,
+  atlasRules,
+  royalAtRisk,
+  reachable,
+  tile,
+  adj,
+  connects,
+  sacrificePlan,
+} from './engine.mjs'
 
 export const chamber = (board) => board.findIndex((c) => c?.id === 'sacrifice' && c.t < 3)
 export const architect = (board) => board.findIndex((c) => c?.id === 'architect')
@@ -64,22 +73,23 @@ export function restoreEncounter(board, event) {
   return next
 }
 
-export function encounterPlan(board, event, atlasReady, rush = false) {
-  if (event.kind === 'altar') return sacrificePlan(board, event.cards[0].tiles)
+export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
+  if (event.kind === 'altar') return sacrificePlan(board, event.cards[0].tiles, rules.cap)
   const allowed = pool(board, event)
   if (rush && event.kind === 'console') {
     if (!allowed.includes('access')) return { board, moves: [] }
     const index = event.cards.findIndex((c) => c.id === 'access')
     if (index < 0) return { board, moves: [] }
     const slots = event.cards[index].tiles.filter((i) => canMark(board, 'console', i))
-    const i = royalSlot(board, slots)
+    const i = royalSlot(board, slots, rules)
     if (i === undefined) return { board, moves: [], noSafeSlot: true }
     const next = board.slice()
     const card = tile('access')
     next[i] = card
     return { board: next, moves: [{ index, i, card }] }
   }
-  const active = reachable(board)
+  const projected = afterRun(board, { ...rules, architectDefeated: true }).board
+  const active = reachable(projected)
   const priority = ['access', 'reward', 'gems', 'extraction']
   if (atlasReady) priority.push(priority.shift())
   const rank = (id) => (priority.includes(id) ? priority.indexOf(id) : priority.length)
@@ -89,7 +99,7 @@ export function encounterPlan(board, event, atlasReady, rush = false) {
         return []
       const card = tile(id)
       const score = (i) => {
-        const near = adj[i].filter((j) => active.has(j) && connects(card, board[j]))
+        const near = adj[i].filter((j) => active.has(j) && connects(card, projected[j]))
         return (
           (id === 'access' && i === 4 ? 120 : 0) +
           (near.length ? 100 - near.length : 0) +
@@ -119,17 +129,23 @@ export function encounterPlan(board, event, atlasReady, rush = false) {
     }).sort((a, b) => rank(a.card.id) - rank(b.card.id))
     return { board: next, moves }
   }
+  function safePlacement(plan) {
+    if (royalAtRisk(plan.board)) return false
+    const next = projected.slice()
+    for (const { i, card } of plan.moves) next[i] = card
+    return !royalAtRisk(next)
+  }
   const taken = new Map()
   for (const entry of cards) assign(taken, entry, new Set())
   const all = placement(taken)
-  if (!royalAtRisk(all.board)) return all
+  if (safePlacement(all)) return all
 
   let safe = new Map()
   for (const entry of cards) {
     for (const slot of entry.choices) {
       const trial = new Map(safe)
       if (!assign(trial, entry, new Set(), [slot])) continue
-      if (royalAtRisk(placement(trial).board)) continue
+      if (!safePlacement(placement(trial))) continue
       safe = trial
       break
     }

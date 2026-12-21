@@ -26,6 +26,7 @@ In the example above, you draw six cards and play four. The Spymaster at **C7** 
 2. Select **Lock layout**, then **Solve turn**.
 3. Switch between **Current** and **This turn** to compare bonuses below the board.
 4. Open **Turn details** to see the two unused Paths and the room changes.
+5. Select **After run** and tap **Central vault · G4**. Opening it costs you the Treasure Vault and its rarity bonus. Tap again to leave it closed.
 
 Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25.9%**. Select **Modifiers** for the full list.
 
@@ -59,7 +60,9 @@ The solver changes priorities as your temple grows. The label below the board sh
   <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone with a possible chain across 60 tiles">
 </p>
 
-**Current** shows your saved board. **Future route** shows one possible extension if your rooms survive and the right cards appear.
+**Current** shows your saved board. **This turn** shows the numbered placements. **After run** estimates what stays. **Future route** builds on that estimate with a possible set of later cards.
+
+You can try a device in **After run** to see the cost before you use it. Only confirmed placements change your saved board. Match the actual losses after you close the temple.
 
 ## Atziri Rush
 
@@ -71,13 +74,15 @@ Turn on **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s In
 4. **Keep Royal Access disconnected until you can also reach E1.** You can reach E1 first or finish both routes in one turn. If you run with only Royal Access connected, you lose the chamber on exit.
 5. When both connect to the entrance, complete the Royal Access ritual. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
-Rush favors fewer gaps and short paths. It can use spare Path cards to approach E1 before you have Royal Access. The route can change after a new hand or a room loss. Rush runs stay out of the farming estimate.
+Rush checks Royal Access placements with the Architect gone, so his old chamber cannot serve as the only bridge to E1. It can use spare Path cards to approach E1 before you have Royal Access. The route can change after a new hand or a room loss. Rush runs stay out of the farming estimate.
 
 ## Farm the temple
 
 ### Finish the Temple Atlas first
 
 Open **Quick guide** and select **Atziri’s Assets** for the route and the full allocation. Earn all 36 Temple points before you invest in a long chain.
+
+If you’re still earning points, open **Still earning points?** in the guide. Mark **Transcendent Progress** to allow natural tier IV upgrades and **Royal Prerogative** for a 15% chance to keep each restricted room. Marking all 36 points enables both.
 
 1. Clear maps in Lira Vaal, northeast of the Atlas start.
 2. Defeat the Architect to unlock medallions. Use Royal Access to reach Atziri in your own temple.
@@ -102,6 +107,9 @@ The **Treasure Vault** in the normal hand is separate from the Architect’s vau
 
 Each run costs **six Energised Crystals**. You can keep running the rooms that survive. When the temple closes, destabilisation can remove a room or turn it into a Path.
 
+- **Skip devices you want to keep.** Leave the central Treasure Vault closed. Using the Soul Core Infuser, Gem Corrupter, Corruption Altar or Morphology Mechanism destabilises its room.
+- **Watch exposed Spymasters.** One can die to upgrade another. Check the marked rooms after the run. A lock can protect an exposed Spymaster.
+- **Apply room medallions before you enter.** The solver reserves each room for one medallion. If a room already has a Quipolatl upgrade, tap it in setup and mark **Quipolatl applied**. Clear the mark if you replace the room with a fresh copy.
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
 - **Leave room for repairs.** Keep expendable branches and save room medallions for breaks in the chain. A long chain alone cannot protect the rooms inside it.
 - **Choose when to fight bosses.** Defeating the Architect or Atziri increases destabilisation. Check which restricted rooms survived before updating your board.
@@ -132,7 +140,7 @@ The solver tests placement orders and keeps a shortlist of promising boards afte
 
 If you have Puhuarte, the solver suggests a reroll when at least three unrestricted cards remain. It can also suggest one when it would skip the hand and at least one card qualifies.
 
-You handle crystal capacity and Waystone modifiers in the game. The solver assumes no future medallion drops. It cannot predict room losses, Spymaster assassinations, future hands or currency drops. Check placements in the game before you confirm.
+The solver assumes no future medallion drops. It plans for accessible restricted rooms to disappear or become Paths and flags possible Spymaster losses. Random losses, the Architect’s next position, future cards and currency drops remain uncertain. Check the result in game.
 
 </details>
 
