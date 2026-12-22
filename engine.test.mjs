@@ -1,5 +1,5 @@
 import { rushPlan, calculatePlan, bossRoute } from './rush.mjs'
-import { newEncounter, pool, encounterPlan, canMark, consoleAdvice } from './encounters.mjs'
+import { newEncounter, pool, encounterPlan, canMark } from './encounters.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -36,6 +36,7 @@ import {
   beginRun,
   submitHand,
   medallionUse,
+  roomMedallions,
   recordPlan,
   runLayout,
   amendRun,
@@ -1296,23 +1297,24 @@ test('a reroll keeps placed rooms, consumes one copy, and starts no run until co
   const plan = calculatePlan(state)
   assert.equal(plan.reroll, true)
   assert.deepEqual(plan.skipped, [1, 2, 3, 4, 5])
-  assert.deepEqual(plan.spend, [{ n: 1, i: 67 }])
+  assert.deepEqual(plan.spend, [])
   const skip = recordPlan(state, plan)
-  assert.deepEqual(skip.inventory, ['reroll', 'reroll', 'waystone'])
+  assert.deepEqual(skip.inventory, state.inventory)
   assert.equal(skip.turn, 2)
   const next = restore(JSON.stringify({ ...state, ...recordPlan(state, plan, true) }))
-  assert.deepEqual(next.inventory, ['reroll', 'waystone'])
+  assert.deepEqual(next.inventory, ['upgrade', 'reroll', 'waystone'])
   assert.equal(next.turn, 1)
-  assert.equal(next.board[67].t, 3)
+  assert.equal(next.board[67].t, 2)
+  assert.equal(next.redraw, 5)
   assert.equal(next.board[58].id, 'armoury')
   assert.deepEqual(next.hand, [])
   assert.equal(next.pending, null)
   assert.equal(next.run, null)
-  next.hand = [tile('generator')]
+  next.hand = Array(5).fill(tile('generator'))
   Object.assign(next, recordPlan(next, calculatePlan(next), true))
-  assert.deepEqual(next.inventory, ['waystone'])
+  assert.deepEqual(next.inventory, ['upgrade', 'waystone'])
   assert.equal(next.turnStart, 1)
-  next.hand = [tile('garrison')]
+  next.hand = [tile('garrison'), ...Array(4).fill(tile('generator'))]
   const last = calculatePlan(next)
   assert.equal(last.reroll, false)
   assert.equal(recordPlan(next, last, true), null)
@@ -1746,7 +1748,7 @@ test('Zantipi tops up a farm on the turn it reaches the target and keeps spare c
   assert.equal(medallionUse(state, calculatePlan(state)).waystone.use, 0)
 })
 
-test('Zantipi waits for consent, a farming layout and a non-boss run', () => {
+test('Zantipi waits for consent and a regular run with bonus rooms', () => {
   const state = { ...initial(), inventory: ['waystone'], farm: { ...defaultFarm, target: 1 } }
   state.board[67] = tile('commander')
   const next = () => recordPlan(state, calculatePlan(state))
@@ -1754,9 +1756,10 @@ test('Zantipi waits for consent, a farming layout and a non-boss run', () => {
   state.waystones.target = 1
   assert.deepEqual(next().inventory, [])
   state.farm = defaultFarm
-  assert.deepEqual(next().inventory, ['waystone'])
+  assert.deepEqual(next().inventory, [])
   state.farm = { ...defaultFarm, target: 1 }
   state.board[75] = tile('architect')
+  assert.deepEqual(next().inventory, ['waystone'])
   state.rush = true
   assert.deepEqual(next().inventory, ['waystone'])
   state.rush = false
@@ -1816,23 +1819,24 @@ test('old and invalid modifier settings cannot spend inventory or erase a layout
   }
 })
 
-test('console medallions favor missing slots and never reroll Royal Access', () => {
+test('the console uses only the marked slots and never spends medallions during a run', () => {
   const board = start()
   board[67] = tile('architect')
   const event = newEncounter('console')
   event.cards = ['access', 'reward', 'augments'].map((id) => ({ id }))
   event.tiles = [0]
-  const advice = (rush = false) =>
-    consoleAdvice(event, encounterPlan(board, event, false, rush), ['reward', 'extra'], rush)
-  assert.deepEqual(advice(), { key: 'extra', index: 1 })
-  assert.equal(advice(true), null)
+  const state = { ...initial(), board, encounter: event, inventory: ['reward', 'extra'] }
+  const advice = () => roomMedallions(state, encounterPlan(board, event, false))
+  assert.deepEqual(advice(), [])
+  assert.equal(encounterPlan(board, event, false).moves.length, 1)
   event.tiles.push(1)
   event.tiles.push(2)
-  assert.deepEqual(advice(), { key: 'reward', index: 2 })
+  assert.deepEqual(advice(), [])
+  assert.equal(encounterPlan(board, event, false).moves.length, 3)
   event.cards.pop()
-  assert.equal(advice(), null)
+  assert.deepEqual(advice(), [])
   event.area = 'Present'
-  assert.equal(advice(), null)
+  assert.deepEqual(advice(), [])
 })
 
 function longRoad() {
@@ -2057,10 +2061,10 @@ test('the console changes the currency slot to keep Royal Access safe without sp
   assert.equal(plan.board[21].id, 'reward')
   assert.equal(plan.board[14].id, 'access')
   assert.equal(royalAtRisk(plan.board), false)
-  assert.equal(consoleAdvice(event, plan, ['extra'], false), null)
+  assert.deepEqual(plan.moves.map((m) => m.i).sort(), [14, 21])
   event.cards = [{ id: 'reward' }, { id: 'uniques' }]
   event.tiles = [4]
-  assert.equal(consoleAdvice(event, encounterPlan(board, event, true), ['reward'], false), null)
+  assert.equal(encounterPlan(board, event, true).moves[0].card.id, 'reward')
 })
 
 test('saved console cards share the union of previously marked tiles and recheck the placement order', () => {

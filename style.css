@@ -1129,6 +1129,35 @@ dialog details ol {
   width: 28px;
   height: 28px;
 }
+.use small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.trial {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 5px;
+  padding-block: 5px;
+}
+.trial .small {
+  border: 1px solid #725730;
+  border-radius: 6px;
+  background: #423425;
+  padding-inline: 9px;
+}
+.use.spare {
+  color: #ffc7ae;
+  background: #30221e;
+  border-color: #754b39;
+}
+.spare .icon {
+  width: 18px;
+}
+.roomAction span,
+.spare span {
+  overflow-wrap: anywhere;
+}
 .use.upgrade {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   background: #1e2c39;
@@ -1152,6 +1181,9 @@ dialog details ol {
   background: #3a251c;
   border: 1px solid #a45f38;
   color: #ffc9a2;
+}
+.use.reroll.roomAction {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 .rerollCards {
   grid-column: 2;
@@ -1960,13 +1992,36 @@ summary {
   white-space: nowrap;
 }
 @media (max-width: 800px) {
-  .guided .board-column {
+  .guided .board-column,
+  .reviewing .board-column {
     display: contents;
   }
-  .guided .summary {
+  .guided .summary,
+  .reviewing .summary {
     order: 1;
     width: 100%;
     margin: 0;
+  }
+  .reviewing .steps {
+    display: none;
+  }
+  .reviewing .content:has(.actions) > .rushSwitch {
+    float: right;
+    width: auto;
+    max-width: 70%;
+    font-size: 13px;
+    margin-bottom: 8px;
+    padding-inline: 9px;
+  }
+  .reviewing .content:has(.actions) > h2 {
+    line-height: 44px;
+    margin: 0;
+  }
+  .actions {
+    clear: both;
+  }
+  .actions .order {
+    margin-top: 0;
   }
 }
 @media (max-width: 420px) {

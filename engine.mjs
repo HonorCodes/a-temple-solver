@@ -633,13 +633,12 @@ function growthMove(state, cards, candidates) {
       return { ...next, extension: 'space' }
   }
 }
-function search(board, cards, width, depth, farm, rules) {
-  const route = !farm
+function searchStart(board, cards, farm, rules) {
   const active = reachable(board)
   const modifiers = lastingValue(board, active, rules)
   const policy = farm ? priorities(board, active, farm) : null
   const remainingCost = farm ? effort(board, active, farm, policy) : 0
-  let best = {
+  return {
     b: board,
     active,
     remaining: cards.flatMap((card, i) => (offered.includes(card.id) ? [i] : [])),
@@ -652,6 +651,10 @@ function search(board, cards, width, depth, farm, rules) {
     modifiers,
     score: modifiers - remainingCost,
   }
+}
+function search(board, cards, width, depth, farm, rules) {
+  const route = !farm
+  let best = searchStart(board, cards, farm, rules)
   let beam = [best]
   for (let d = 0; d < depth; d++) {
     const next = beam.flatMap((s) => moves(s, cards, route ? 3 : 7, farm)).sort((a, b) => b.score - a.score)
@@ -733,25 +736,51 @@ function planUpgrades(board, active, inventory, cap, spies) {
 
 export const possibleDraws = offered.map((id) => tile(id))
 
-function farmReroll(board, farm, rules, remaining, stalled) {
-  const { count } = forecast(board, farm)
-  if (!remaining || count >= farm.target) return false
-  if (!stalled && remaining < 3 && farm.target - count > remaining && !disconnected(board).length)
-    return false
-  const option = search(board, possibleDraws, 1, 1, farm, rules)
-  return option.moves.length > 0 && forecast(option.b, farm, option.active).count > count
+function farmReroll(best, hand, inventory, farm, rules) {
+  const copies = inventory.filter((item) => item === 'reroll').length
+  const left = best.remaining.filter((index) => index < hand.length)
+  if (!copies || !left.length) return false
+  const { b, active } = best
+  const { count } = forecast(b, farm, active)
+  const repairs = disconnected(b, active).length
+  if (count >= farm.target && !repairs) return false
+  const draw = searchStart(b, possibleDraws, farm, rules)
+  const useful = new Set()
+  for (const next of moves(draw, possibleDraws, 7, farm)) {
+    if (royalAtRisk(next.b, next.active)) continue
+    const id = possibleDraws[next.moves[0].index].id
+    if (repairs && disconnected(next.b, next.active).length < repairs && next.modifiers >= draw.modifiers)
+      return true
+    if (count >= farm.target || id === 'path' || next.score <= draw.score) continue
+    if (next.modifiers > draw.modifiers || next.remainingCost < draw.remainingCost) useful.add(id)
+  }
+  return (
+    useful.size > 0 &&
+    (left.length > 1 ||
+      hand.length === left.length ||
+      left.some((i) => hand[i].id === 'path') ||
+      copies > 1 ||
+      inventory.length === 6 ||
+      count + left.length >= farm.target ||
+      useful.size >= possibleDraws.length / 2)
+  )
 }
 
 export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasRules()) {
   const cards = turnCards(hand, inventory)
   let best = search(board, cards, 14, cards.length, farm, rules)
   let noPlacement = false
+  let reroll
   if (hand.some((c) => offered.includes(c.id)) && !best.moves.length) {
     const choices = moves(best, cards, board.length, farm)
       .filter((s) => !royalAtRisk(s.b, s.active))
       .sort((a, b) => b.score - a.score)
     noPlacement = !choices.length
-    if (!best.policy.maintenance) best = growthMove(best, cards, choices) ?? best
+    if (!best.policy.maintenance) {
+      const extension = growthMove(best, cards, choices)
+      if (extension?.extension === 'space' && farmReroll(best, hand, inventory, farm, rules)) reroll = true
+      else best = extension ?? best
+    }
   }
   const placed = best.b.slice()
   const spend = []
@@ -760,25 +789,37 @@ export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasR
     if (c.source) spend.push({ n: c.source - 1, i })
     placed[i] = tile(placed[i].id, placed[i].t, placed[i].mask)
   }
-  const spies = vulnerableSpies(placed, best.active, rules.cap)
-  const { layout: boardAfter, spend: upgrades } = planUpgrades(
-    placed,
-    best.active,
-    inventory,
-    rules.cap,
-    spies,
-  )
-  spend.push(...upgrades)
+  const plan = {
+    board: placed,
+    cards,
+    moves: best.moves,
+    noPlacement,
+    extension: best.extension,
+    skipped: best.remaining.filter((i) => i < hand.length),
+    reroll: reroll ?? farmReroll(best, hand, inventory, farm, rules),
+    spend,
+  }
+  return plan.reroll ? plan : finishPlacements(plan, inventory, farm, rules)
+}
+
+export function finishPlacements(plan, inventory, farm, rules) {
+  if (plan.route) return { ...plan, reroll: false }
+  const placed = plan.board.slice()
+  const active = reachable(placed)
+  const policy = priorities(placed, active, farm)
+  const spies = vulnerableSpies(placed, active, rules.cap)
+  const { layout: boardAfter, spend: upgrades } = planUpgrades(placed, active, inventory, rules.cap, spies)
+  const spend = [...plan.spend, ...upgrades]
   for (const [n, item] of inventory.entries()) {
     if (item !== 'lock') continue
     let gain = 10 + 3 / farm.crystals
     let pick
-    const base = value(totals(boardAfter, best.active))
-    for (const i of best.active) {
+    const base = value(totals(boardAfter, active))
+    for (const i of active) {
       const c = boardAfter[i]
       if (utility.has(c.id) || c.locked || c.upgraded) continue
-      const protection = linked(boardAfter, i).length === 1 && best.policy.buffers ? 1.6 : 1
-      const remaining = new Set(best.active)
+      const protection = linked(boardAfter, i).length === 1 && policy.buffers ? 1.6 : 1
+      const remaining = new Set(active)
       remaining.delete(i)
       const delta = protection * (base - value(totals(boardAfter, remaining)))
       const saving = delta + (spies.includes(i) ? 6 * c.t : 0)
@@ -791,18 +832,7 @@ export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasR
     boardAfter[pick] = { ...boardAfter[pick], locked: true }
     spend.push({ n, i: pick })
   }
-  const skipped = best.remaining.filter((i) => i < hand.length)
-  return {
-    board: boardAfter,
-    cards,
-    moves: best.moves,
-    noPlacement,
-    extension: best.extension,
-    skipped,
-    reroll:
-      inventory.includes('reroll') && farmReroll(boardAfter, farm, rules, skipped.length, !best.moves.length),
-    spend,
-  }
+  return { ...plan, board: boardAfter, reroll: false, spend }
 }
 export function future(board, farm = defaultFarm, rules = atlasRules()) {
   let b = afterRun(board, rules).board

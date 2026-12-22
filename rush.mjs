@@ -14,6 +14,7 @@ import {
   turnCards,
   possibleDraws,
   solve,
+  finishPlacements,
   future,
 } from './engine.mjs'
 import { offered } from './rooms.mjs'
@@ -324,7 +325,9 @@ export function calculatePlan(state) {
   const { board, hand, inventory, rush, farm } = state
   const rules = atlasRules(state)
   if (!hand) return future(board, farm, { ...rules, used: state.used })
-  return rush || royalAtRisk(board)
-    ? rushPlan(board, hand, inventory, rules.cap)
-    : solve(board, hand, inventory, farm, rules)
+  const plan =
+    rush || royalAtRisk(board)
+      ? rushPlan(board, hand, inventory, rules.cap)
+      : solve(board, hand, inventory, farm, rules)
+  return plan.reroll && state.skipReroll ? finishPlacements(plan, inventory, farm, rules) : plan
 }

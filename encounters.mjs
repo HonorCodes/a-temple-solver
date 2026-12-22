@@ -120,20 +120,6 @@ function rushRewards(board, projected, cards) {
   return best ? { board: best.board, moves: best.moves } : { board, moves: [], noSafeSlot: true }
 }
 
-export function consoleAdvice(event, plan, inventory, rush) {
-  if (event.kind !== 'console' || event.area === 'Present') return null
-  const priority = rush ? ['access'] : ['access', 'reward', 'gems', 'extraction']
-  const skipped = event.cards.findIndex(
-    (c, index) => priority.includes(c.id) && !plan.moves.some((m) => m.index === index),
-  )
-  if (skipped >= 0) return inventory.includes('extra') ? { key: 'extra', index: skipped } : null
-  if (rush || !inventory.includes('reward')) return null
-  const index = event.cards.findIndex(
-    (c, i) => ['augments', 'tablets', 'uniques'].includes(c.id) && plan.moves.some((m) => m.index === i),
-  )
-  return index < 0 ? null : { key: 'reward', index }
-}
-
 export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
   if (event.kind === 'altar') return sacrificePlan(board, event.tiles, rules.cap)
   const allowed = pool(board, event)
