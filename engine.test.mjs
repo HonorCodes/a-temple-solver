@@ -33,6 +33,7 @@ import {
   initial,
   beginRun,
   submitHand,
+  recordPlan,
   consoleCards,
   runLayout,
   amendRun,
@@ -1148,7 +1149,7 @@ test('Golem Works finishes the route from E1 through the H1 Currency Vault to Ro
   assert.equal(beginRun(plan.board, state).step, 'atziri')
   assert.deepEqual(exposedRewards(plan.board), [7, 16])
   const { board } = runLayout({ ...state, board: plan.board, run: beginRun(plan.board, state) })
-  assert.deepEqual(board[7], tile('path', 1, 12))
+  assert.equal(board[7], null)
   assert.equal(board[16], null)
   for (const i of [1, 19, 35]) assert.deepEqual(board[i], state.board[i])
 })
@@ -1238,6 +1239,46 @@ test('only accessible restricted rooms expire and a through connection becomes a
   assert.equal(future(board, { ...defaultFarm, target: 1 }).board[67].id, 'path')
 })
 
+test('a restricted room on a loop vanishes unless the other way around is lost', () => {
+  for (const id of restricted) {
+    const board = start()
+    board[67] = tile(id)
+    board[75] = board[66] = tile('path')
+    const state = { ...initial(), board, run: { ...beginRun(board), step: 'update' } }
+    const loop = runLayout(state)
+    assert.equal(loop.board[67], null, id)
+    assert.ok(reachable(loop.board).has(66))
+    state.run = amendRun(state.run, loop.board, 75, null)
+    const bridge = runLayout(state)
+    assert.deepEqual(bridge.board[67], tile('path', 1, 12), id)
+    state.run = amendRun(state.run, bridge.board, 66, null)
+    assert.equal(runLayout(state).board[67], null, id)
+    state.run = restoreRunTile(state, 66)
+    assert.deepEqual(runLayout(state).board[67], tile('path', 1, 12), id)
+    state.run = restoreRunTile(state, 67)
+    assert.equal(runLayout(state).board[67].id, id)
+  }
+})
+
+test('consecutive expiring rewards only leave the Paths needed by surviving rooms', () => {
+  const board = start()
+  board[67] = tile('reward')
+  board[58] = tile('gems')
+  board[57] = tile('extraction')
+  const lost = afterRun(board)
+  assert.deepEqual(lost.changes, [57, 58, 67])
+  assert.equal(reachable(lost.board).size, 1)
+  board[49] = tile('smithy')
+  const kept = afterRun(board)
+  assert.deepEqual(kept.board[67], tile('path', 1, 5))
+  assert.deepEqual(kept.board[58], tile('path', 1, 5))
+  assert.equal(kept.board[57], null)
+  assert.ok(reachable(kept.board).has(49))
+  const manual = afterRun(board, { edits: { 58: tile('path', 1, 6), 67: null } })
+  assert.equal(manual.board[67], null)
+  assert.equal(manual.board[58].mask, 6)
+})
+
 test('device use previews a loss without saving it or removing untouched rooms', () => {
   for (const id of ['vault', 'alchemy', 'thaumaturge', 'corruption', 'sacrifice']) {
     const board = start()
@@ -1254,6 +1295,73 @@ test('device use previews a loss without saving it or removing untouched rooms',
   }
   assert.equal(device(tile('smithy', 3)), undefined)
   assert.equal(device(tile('surgeon', 4)), undefined)
+})
+
+test('a reroll keeps placed rooms, consumes one copy, and starts no run until confirmation', () => {
+  const state = { ...initial(), phase: 'plan', inventory: ['reroll', 'upgrade', 'reroll', 'waystone'] }
+  state.board[76].mask = 5
+  state.board[67] = tile('alchemy', 2)
+  state.hand = [tile('armoury'), ...Array(5).fill(tile('generator'))]
+  const plan = calculatePlan(state)
+  assert.equal(plan.reroll, true)
+  assert.deepEqual(plan.skipped, [1, 2, 3, 4, 5])
+  assert.deepEqual(plan.spend, [{ n: 1, i: 67 }])
+  const skip = recordPlan(state, plan)
+  assert.deepEqual(skip.inventory, ['reroll', 'reroll', 'waystone'])
+  assert.equal(skip.turn, 2)
+  const next = restore(JSON.stringify({ ...state, ...recordPlan(state, plan, true) }))
+  assert.deepEqual(next.inventory, ['reroll', 'waystone'])
+  assert.equal(next.turn, 1)
+  assert.equal(next.board[67].t, 3)
+  assert.equal(next.board[58].id, 'armoury')
+  assert.deepEqual(next.hand, [])
+  assert.equal(next.pending, null)
+  assert.equal(next.run, null)
+  next.hand = [tile('generator')]
+  Object.assign(next, recordPlan(next, calculatePlan(next), true))
+  assert.deepEqual(next.inventory, ['waystone'])
+  assert.equal(next.turnStart, 1)
+  next.hand = [tile('garrison')]
+  const last = calculatePlan(next)
+  assert.equal(last.reroll, false)
+  assert.equal(recordPlan(next, last, true), null)
+  Object.assign(next, recordPlan(next, last))
+  assert.equal(next.turn, 2)
+  assert.deepEqual(next.pending, { before: 1, sent: 3 })
+  assert.deepEqual(completeRun(next, next.board).farm.history, [{ before: 1, sent: 3, kept: 3 }])
+})
+
+test('Puhuarte waits at the farming target or on a full board, and never rerolls stored rooms', () => {
+  const state = { ...demo(), hand: Array(4).fill(tile('path')), inventory: ['reroll'] }
+  const farm = { ...defaultFarm, target: 8 }
+  assert.equal(calculatePlan({ ...state, farm }).reroll, false)
+  assert.equal(calculatePlan(state).reroll, true)
+  state.board = Array.from({ length: 81 }, () => tile('path'))
+  assert.equal(calculatePlan(state).reroll, false)
+  state.hand = []
+  state.inventory.push('add:smithy')
+  assert.equal(calculatePlan(state).reroll, false)
+})
+
+test('Rush rerolls for progress toward the current boss, and saves the medallion once ready', () => {
+  const state = { ...initial(), rush: true, hand: [tile('vault')], inventory: ['reroll'] }
+  state.board[67] = tile('armoury')
+  assert.equal(calculatePlan(state).reroll, false)
+  state.board[49] = tile('architect')
+  const stuck = calculatePlan(state)
+  assert.equal(stuck.reroll, true)
+  assert.deepEqual(stuck.skipped, [0])
+  state.hand.push(tile('smithy'))
+  const ready = calculatePlan(state)
+  assert.ok(ready.route.ready)
+  assert.deepEqual(ready.skipped, [0])
+  assert.equal(ready.reroll, false)
+  assert.deepEqual(recordPlan(state, ready).inventory, ['reroll'])
+  const royal = vaultRoute()
+  royal.inventory = ['reroll']
+  assert.equal(calculatePlan(royal).reroll, false)
+  royal.hand = royal.hand.filter((c) => c.id !== 'golem')
+  assert.equal(calculatePlan(royal).reroll, true)
 })
 
 test('a single upgrade persists across rerolls and cannot stack with another room medallion', () => {

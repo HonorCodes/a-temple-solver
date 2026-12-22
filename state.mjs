@@ -210,6 +210,13 @@ export function submitHand(state, board, reroll = false) {
   }
 }
 
+export function recordPlan(state, plan, reroll = false) {
+  const copy = reroll ? state.inventory.indexOf('reroll') : -1
+  if (reroll && (copy < 0 || !plan.reroll || !plan.skipped.length)) return null
+  const inventory = state.inventory.filter((_, i) => i !== copy && !plan.spend.some((s) => s.n === i))
+  return { ...submitHand(state, plan.board, reroll), inventory }
+}
+
 function restoreRun(state, saved) {
   const { board, consoleUsed } = state
   const run = beginRun(board, state)

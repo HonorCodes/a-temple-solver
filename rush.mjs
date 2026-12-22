@@ -12,6 +12,7 @@ import {
   reachable,
   tile,
   turnCards,
+  possibleDraws,
   solve,
   future,
 } from './engine.mjs'
@@ -231,6 +232,18 @@ function prepareDoor(state, cards, cap) {
   }
 }
 
+function rushReroll(state, count, cap) {
+  const { route, board, active } = state
+  if (!count || route.ready || !route.tiles.length) return false
+  const redraw = { ...state, remaining: possibleDraws.map((_, i) => i) }
+  for (const next of placements(redraw, possibleDraws, cap, options(board, active))) {
+    const path = bossRoute(next.board)
+    if (!path.tiles.length || path.gaps.length >= route.gaps.length) continue
+    if (!next.exposed || path.gaps.length < count) return true
+  }
+  return false
+}
+
 export function rushPlan(board, hand, inventory, cap = 3) {
   const cards = turnCards(hand, inventory)
   const active = reachable(board)
@@ -274,12 +287,14 @@ export function rushPlan(board, hand, inventory, cap = 3) {
     if (cards[index].source) spend.push({ n: cards[index].source - 1, i })
     result[i] = tile(result[i].id, result[i].t, result[i].mask)
   }
+  const skipped = best.remaining.filter((i) => i < hand.length)
   return {
     board: result,
     cards,
     moves: best.moves,
     spend,
-    skipped: best.remaining.filter((i) => i < hand.length),
+    skipped,
+    reroll: inventory.includes('reroll') && rushReroll(best, skipped.length, cap),
     route: best.route,
   }
 }

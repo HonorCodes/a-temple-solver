@@ -73,15 +73,19 @@ function vulnerableSpies(board, active, cap) {
   })
 }
 
-function remains(board, i) {
-  const links = linked(board, i)
-  return links.length < 2
-    ? null
-    : tile(
-        'path',
-        1,
-        links.reduce((mask, j) => mask | direction(i, j), 0),
-      )
+function resolveLosses(board, losses) {
+  const survivors = [...reachable(board)].filter((i) => !losses.includes(i))
+  for (const i of losses) {
+    const room = board[i]
+    board[i] = null
+    const connected = reachable(board)
+    if (survivors.some((j) => !connected.has(j))) board[i] = room
+  }
+  for (const i of losses) {
+    if (!board[i]) continue
+    const mask = linked(board, i).reduce((mask, j) => mask | direction(i, j), 0)
+    board[i] = tile('path', 1, mask)
+  }
 }
 
 export function afterRun(
@@ -91,19 +95,19 @@ export function afterRun(
 ) {
   const spies = vulnerableSpies(board, active, cap)
   const avoid = []
+  const losses = []
   const next = board.map((c, i) => {
     if (Object.hasOwn(edits, i)) return edits[i]
     if (!c) return null
-    const moved = c.id === 'architect' && architectDefeated
+    if (c.id === 'architect' && architectDefeated) return null
     const reward = active.has(i) && restricted.includes(c.id)
     const trigger = active.has(i) && device(c)
     if (trigger) avoid.push(i)
     const spy = spies.length === 1 && spies[0] === i
-    if (moved || (!c.locked && (reward || spy || (trigger && used.includes(i))))) {
-      return moved ? null : remains(board, i)
-    }
+    if (!c.locked && (reward || spy || (trigger && used.includes(i)))) losses.push(i)
     return c.locked ? { ...c, locked: false } : c
   })
+  if (losses.length) resolveLosses(next, losses)
   const changes = board.flatMap((c, i) => (c?.id !== next[i]?.id ? [i] : []))
   const result = changes.length || Object.keys(edits).length ? adjustTiers(board, next, cap, edits) : next
   return { board: result, changes, avoid, spies, retention }
@@ -675,6 +679,17 @@ function planUpgrades(board, active, inventory, cap, spies) {
   return { layout, spend: targets.map((i, k) => ({ i, n: copies[k] })) }
 }
 
+export const possibleDraws = offered.map((id) => tile(id))
+
+function farmReroll(board, farm, rules, remaining, stalled) {
+  const { count } = forecast(board, farm)
+  if (!remaining || count >= farm.target) return false
+  if (!stalled && remaining < 3 && farm.target - count > remaining && !disconnected(board).length)
+    return false
+  const option = search(board, possibleDraws, 1, 1, farm, rules)
+  return option.moves.length > 0 && forecast(option.b, farm, option.active).count > count
+}
+
 export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasRules()) {
   const cards = turnCards(hand, inventory)
   let best = search(board, cards, 14, cards.length, farm, rules)
@@ -724,13 +739,16 @@ export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasR
     boardAfter[pick] = { ...boardAfter[pick], locked: true }
     spend.push({ n, i: pick })
   }
+  const skipped = best.remaining.filter((i) => i < hand.length)
   return {
     board: boardAfter,
     cards,
     moves: best.moves,
     noPlacement,
     extension: best.extension,
-    skipped: best.remaining.filter((i) => i < hand.length),
+    skipped,
+    reroll:
+      inventory.includes('reroll') && farmReroll(boardAfter, farm, rules, skipped.length, !best.moves.length),
     spend,
   }
 }

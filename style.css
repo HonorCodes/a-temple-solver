@@ -1142,7 +1142,53 @@ dialog details ol {
   color: #e3f2ff;
   border-color: #5b80a0;
 }
+.use.reroll,
+.small.reroll {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  background: #3a251c;
+  border: 1px solid #a45f38;
+  color: #ffc9a2;
+}
+.rerollCards {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.rerollCards > span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: #281a14;
+  border: 1px solid #865033;
+  border-radius: 5px;
+}
+.rerollCards .glyph {
+  width: 23px;
+  height: 23px;
+}
+.rerollCards .passage {
+  width: 16px;
+  height: 16px;
+  --rim: #ffb47e;
+  --wall: 1px;
+}
+.primary.reroll {
+  background: linear-gradient(#ffb481, #ed945d);
+  border-color: #ffb281;
+  color: #301709;
+}
 @media (hover: hover) {
+  .primary.reroll:hover:not(:disabled) {
+    background: #ffbe91;
+    border-color: #ffd5b9;
+  }
+  .small.reroll:hover {
+    background: #553222;
+    border-color: #ed945d;
+  }
   .use.upgrade:hover {
     background: var(--upgrade-fill);
     border-color: var(--upgrade);

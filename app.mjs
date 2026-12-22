@@ -4,7 +4,7 @@ import { rooms, restricted, offered, biomes } from './rooms.mjs'
 import { icon, glyph, medal } from './icons.mjs'
 import {
   initial,
-  submitHand,
+  recordPlan,
   consoleCards,
   runLayout,
   amendRun,
@@ -706,7 +706,11 @@ function specialPanel() {
     : state.inventory
         .map((k, i) =>
           ['extra', 'reward'].includes(k)
-            ? button('usedMed:' + i, medal(k) + ' Used ' + titleOf(k), 'small')
+            ? button(
+                'usedMed:' + i,
+                medal(k) + ' Used ' + titleOf(k),
+                k === 'reward' ? 'small reroll' : 'small',
+              )
             : '',
         )
         .join('')
@@ -915,7 +919,7 @@ function turnDetails(keep) {
       }[plan.extension]
   const unused = plan.skipped.map((i) => name(state.hand[i]))
   const rows = [
-    ['Unused cards', unused],
+    [plan.reroll ? 'Cards to reroll' : 'Unused cards', unused],
     ['Saved medallions', keep.map(titleOf)],
   ]
     .filter(([, items]) => items.length)
@@ -1011,6 +1015,17 @@ function afterView() {
     <div class="cta">${button('view:plan', icon('back') + ' This turn', 'primary')}</div>`
 }
 
+function rerollRow() {
+  const icons = plan.skipped
+    .map((i) => {
+      const card = state.hand[i]
+      return `<span role="img" title="${name(card)}" aria-label="${name(card)}">${glyph(card.id, card.mask)}</span>`
+    })
+    .join('')
+  const count = plan.skipped.length
+  return `<div class="use reroll">${medal('reroll')}<span>Reroll ${count} ${count === 1 ? 'card' : 'cards'} · Puhuarte</span><div class="rerollCards">${icons}</div></div>`
+}
+
 function review() {
   if (!plan)
     return `<h2>Turn ${state.turn} plan</h2><p role="status">Comparing placements and medallions…</p>`
@@ -1060,13 +1075,8 @@ function review() {
     })
     .join('')
   const keep = state.inventory.filter((_, n) => !plan.spend.some((s) => s.n === n))
-  const remaining = plan.skipped.length
   const unsafe = royalAtRisk(plan.board)
-  const reroll =
-    keep.includes('reroll') &&
-    (plan.route
-      ? !plan.route.ready && plan.route.tiles.length > 0 && remaining > 0
-      : remaining >= 3 || (!moves && remaining > 0))
+  const reroll = plan.reroll
   if (reroll) keep.splice(keep.indexOf('reroll'), 1)
   if (unsafe && !reroll)
     return (
@@ -1087,11 +1097,11 @@ function review() {
     ${keepRooms}
     ${projection.spies.length ? button('view:after', icon('info') + ' Spymaster at risk · ' + projection.spies.map(coord).join(', '), 'small warning spyNotice') : ''}
     ${unsafe || (boss && !reroll) ? rushNote(plan.board) : ''}
-    ${reroll ? `<div class="use">${medal('reroll')}<span>Reroll ${remaining} ${remaining === 1 ? 'card' : 'cards'} · Puhuarte</span></div>` : ''}
+    ${reroll ? rerollRow() : ''}
     ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Ctrl + Run Temple or confirm on controller.</p>' : ''}
     ${!moves && !spend && !reroll && !skip && !keepRooms && !visit && !boss ? '<p class="skip">No changes needed.</p>' : ''}
     </div>${turnDetails(keep)}
-    <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Record reroll', 'primary') : button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>
+    <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Record reroll', 'primary reroll') : button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>
     ${reroll && !unsafe ? button('confirm', 'Finish without reroll', 'small finish') : ''}`
 }
 $('#nav').innerHTML =
@@ -1410,9 +1420,9 @@ function showGuide() {
 }
 function commitTurn(reroll) {
   if (!reroll && royalAtRisk(plan.board)) return notify('Connect E1 before running the temple.')
-  const inventory = state.inventory.filter((_, i) => !plan.spend.some((s) => s.n === i))
-  if (reroll) inventory.splice(inventory.indexOf('reroll'), 1)
-  change({ ...submitHand(state, plan.board, reroll), inventory })
+  const next = recordPlan(state, plan, reroll)
+  if (!next) return
+  change(next)
   reveal(adjustment ? '.map' : '.controls')
   if (reroll) notify('Enter your new cards.')
 }

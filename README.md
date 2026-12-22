@@ -39,7 +39,7 @@ Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25
 2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room for one destabilisation.
 3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
 4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
-5. **Apply the highlighted actions.** If you use Puhuarte, select **Record reroll** and enter the replacement cards. Select **Solve turn** again and follow the new steps.
+5. **Apply the highlighted actions.** Blue marks upgrades. Orange shows the cards Puhuarte will reroll. Select **Record reroll**, enter the replacement cards and solve again. Your placed rooms stay on the board.
 6. **Confirm turn** once the board matches the game. If a boss is within reach, record the fight or skip it.
 7. **Check the board after the run.** Tap lost rooms or restore any that survived. Select **Confirm changes** or **No changes** to enter your next hand.
 
@@ -149,9 +149,9 @@ You can earn currency while you build. Include mapping and repairs when comparin
 
 The solver tests placement orders and keeps a shortlist of promising boards after each move. It discounts repeated bonuses after the third copy. It weighs the time to replace lost rooms against bonuses, open branches and the cost of using stored cards.
 
-If you have Puhuarte, the solver suggests a reroll when at least three unrestricted cards remain. It can also suggest one when it would skip the hand and at least one card qualifies.
+Puhuarte rerolls the ordinary cards left in your hand. While building, the solver looks for a draw that could grow the temple. It favors rerolling three or more cards, a stalled hand or a chance to repair or finish the layout. Once you reach your room target, it saves Puhuarte. Rush checks whether a new card could shorten the route to the Architect or Atziri. Recording a reroll spends one copy and keeps you on the same turn.
 
-The solver assumes no future medallion drops. It plans for accessible restricted rooms to disappear or become Paths and flags possible Spymaster losses. Random losses, the Architect’s next position, future cards and currency drops remain uncertain. Check the result in game.
+The solver assumes no future medallion drops. When a restricted room expires, it predicts a Path if the remaining rooms need that connection. Removing or restoring nearby rooms updates the prediction. Check the result in game, especially after a boss fight or several losses at once.
 
 </details>
 
