@@ -2,6 +2,9 @@
   color-scheme: dark;
   --gold: #e6c185;
   --bright: #ffdb9e;
+  --upgrade: #97bddb;
+  --upgrade-ink: #d5eaff;
+  --upgrade-fill: #233649;
   --line: #39332c;
   --ink: #f5eee3;
   --muted: #b8b2aa;
@@ -81,6 +84,10 @@ button:active:not(:disabled) {
   .grid .cell:hover {
     background: #59402b;
     color: var(--gold);
+  }
+  .grid .cell.upgrade:hover {
+    background: #496581;
+    border-color: var(--upgrade-ink);
   }
   .grid .cell:not(.filled):hover:after {
     content: '+';
@@ -559,6 +566,26 @@ dialog {
   box-shadow:
     inset 0 0 0 2px #ffd47d,
     inset 0 0 15px #f8b25355;
+}
+.cell.upgrade {
+  background: radial-gradient(circle, #4b7191, var(--upgrade-fill) 82%);
+  box-shadow:
+    inset 0 0 0 clamp(2px, 0.55cqw, 3px) var(--upgrade),
+    inset 0 0 12px #82baf055;
+}
+.cell.upgrade small {
+  background: #b5d6f1;
+  color: #102538;
+}
+.cell.upgrade small::before {
+  content: '↑';
+  font-family: system-ui, sans-serif;
+  font-weight: 800;
+}
+@container (max-width: 380px) {
+  .cell.upgrade small {
+    padding: 0 1px;
+  }
 }
 .cell.isolated {
   border: 1px dashed #e89e83;
@@ -1098,6 +1125,28 @@ dialog details ol {
 .use .glyph {
   width: 28px;
   height: 28px;
+}
+.use.upgrade {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  background: #1e2c39;
+  border-color: #476581;
+  color: var(--upgrade-ink);
+}
+.use.upgrade .tiers {
+  color: #b2cee5;
+  font-family: var(--serif);
+  white-space: nowrap;
+}
+.use.upgrade strong {
+  background: #304a62;
+  color: #e3f2ff;
+  border-color: #5b80a0;
+}
+@media (hover: hover) {
+  .use.upgrade:hover {
+    background: var(--upgrade-fill);
+    border-color: var(--upgrade);
+  }
 }
 .skip {
   margin: 18px 0 6px;
@@ -1675,6 +1724,10 @@ summary {
 }
 .rushSwitch[aria-checked='true'] span:before {
   background: #122822;
+}
+.rushSwitch.medProgress {
+  margin: 0 0 10px;
+  font-size: 14px;
 }
 .rushNote {
   background: #1b2925;

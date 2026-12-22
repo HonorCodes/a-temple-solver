@@ -3,6 +3,7 @@ import {
   atlasRules,
   atziriDoor as door,
   royalAtRisk,
+  canExtendFrom,
   connects,
   eligible,
   exposedRewards,
@@ -19,7 +20,7 @@ import { offered } from './rooms.mjs'
 const entrance = 76
 const gapCost = 10000
 
-function distances(board, costs, start, terminals) {
+function distances(board, costs, start, forward = false) {
   const distance = new Float64Array(81).fill(Infinity)
   const parent = new Int16Array(81).fill(-1)
   const queue = [start]
@@ -29,7 +30,8 @@ function distances(board, costs, start, terminals) {
     for (const j of adj[i]) {
       const d = distance[i] + costs[j]
       if (d >= distance[j] || (board[i] && board[j] && !connects(board[i], board[j]))) continue
-      if ((!board[j] && terminals.has(i)) || (!board[i] && terminals.has(j))) continue
+      const from = board[forward ? i : j]
+      if (from && !board[forward ? j : i] && !canExtendFrom(from)) continue
       distance[j] = d
       parent[j] = i
       queue.push(j)
@@ -38,7 +40,7 @@ function distances(board, costs, start, terminals) {
   return { distance, parent }
 }
 
-export function bossRoute(board, active = reachable(board)) {
+export function bossRoute(board) {
   const access = board.findIndex((c) => c?.id === 'access')
   const boss = board.findIndex((c) => c?.id === 'architect')
   const target = access >= 0 ? access : boss
@@ -50,13 +52,12 @@ export function bossRoute(board, active = reachable(board)) {
     if (i === boss && access >= 0) return 3500
     return c.id === 'path' ? 1 : 15
   })
-  const terminals = new Set([...active].filter((i) => board[i].id === 'vault'))
-  const fields = [distances(board, costs, target, terminals)]
+  const fields = [distances(board, costs, target)]
   let junction = entrance
   let cost = fields[0].distance[entrance]
   if (access >= 0) {
-    const fromEntry = distances(board, costs, entrance, terminals)
-    const fromDoor = distances(board, costs, door, terminals)
+    const fromEntry = distances(board, costs, entrance, true)
+    const fromDoor = distances(board, costs, door)
     cost = Infinity
     for (let i = 0; i < 81; i++) {
       const sum = fromEntry.distance[i] + fields[0].distance[i] + fromDoor.distance[i] - 2 * costs[i]
@@ -126,7 +127,7 @@ function extend(state, cards, cap) {
   const next = []
   for (const candidate of placements(state, cards, cap, options(state.board, state.active))) {
     const { i, index } = candidate.moves.at(-1)
-    const path = bossRoute(candidate.board, candidate.active)
+    const path = bossRoute(candidate.board)
     if (!path.tiles.length || path.gaps.length > state.route.gaps.length) continue
     if (candidate.exposed && path.gaps.length > candidate.remaining.length) continue
     const nearby = cards[index].id === 'path' ? path.tiles : path.gaps
@@ -154,7 +155,7 @@ function findFinish(start, cards, cap) {
     .filter((i) => !active.has(i))
     .map((i) => ({
       i,
-      distance: distances(board, costs, i, new Set()).distance,
+      distance: distances(board, costs, i).distance,
     }))
   const seen = new Map()
   let budget = 4000
@@ -162,7 +163,7 @@ function findFinish(start, cards, cap) {
   function visit(state, left) {
     const goals = fields.filter((g) => !state.active.has(g.i))
     if (!goals.length) {
-      const finish = { ...state, route: bossRoute(state.board, state.active) }
+      const finish = { ...state, route: bossRoute(state.board) }
       if (!best || comparePlans(finish, best) < 0) best = finish
       return
     }
@@ -194,7 +195,7 @@ function doorDistances(board, access) {
     if (card) return card.id === 'path' && !isolated.has(i) ? 1 : Infinity
     return adj[i].some((j) => isolated.has(j)) ? Infinity : 1
   })
-  return distances(board, costs, door, new Set()).distance
+  return distances(board, costs, door).distance
 }
 
 function prepareDoor(state, cards, cap) {
@@ -226,7 +227,7 @@ function prepareDoor(state, cards, cap) {
     state.remaining = state.remaining.filter((n) => n !== pick.index)
     state.board = next
     state.active = connected
-    state.route = bossRoute(next, connected)
+    state.route = bossRoute(next)
   }
 }
 
@@ -236,7 +237,7 @@ export function rushPlan(board, hand, inventory, cap = 3) {
   const start = {
     board,
     openedEarly: false,
-    route: bossRoute(board, active),
+    route: bossRoute(board),
     active,
     moves: [],
     stored: 0,

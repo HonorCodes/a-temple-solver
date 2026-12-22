@@ -2,6 +2,7 @@ import { architect, newEncounter, pool, restoreEncounter } from './encounters.mj
 import { rooms, offered, restricted } from './rooms.mjs'
 import {
   afterRun,
+  adjustTiers,
   atlasRules,
   atziriDoor,
   reachable,
@@ -16,7 +17,7 @@ import {
 export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
 export const medallions = {
   lock: ['Juatalotli', 'Protect one room for the next destabilisation.'],
-  upgrade: ['Quipolatl', 'Raise a room by one tier, up to III.'],
+  upgrade: ['Quipolatl', '+1 tier per room'],
   reroll: ['Puhuarte', 'Reroll the remaining unrestricted cards.'],
   add: ['Uromoti', 'Add the room named on this medallion.'],
   extra: ['Estazunti', 'Place an extra restricted card after defeating the Architect.'],
@@ -152,14 +153,14 @@ export function demo() {
   return s
 }
 
-export function editTile(board, i, card) {
+export function editTile(board, i, card, cap = 3) {
   const next = board.slice()
   if (card?.id === 'architect') {
     const old = next.findIndex((c) => c?.id === 'architect')
     if (old !== -1) next[old] = null
   }
   next[i] = card
-  return next
+  return board[i] ? adjustTiers(board, next, cap) : next
 }
 
 function settings(saved) {
@@ -242,9 +243,12 @@ export function runLayout(state) {
   const { run, board } = state
   const entered = board.slice()
   for (const i of run.rewards) entered[i] = null
-  const result = afterRun(entered, { ...atlasRules(state), architectDefeated: run.architectDefeated })
-  for (const i of run.rewards) result.board[i] = board[i]
-  for (const [i, c] of Object.entries(run.edits)) result.board[i] = c
+  const result = afterRun(entered, {
+    ...atlasRules(state),
+    architectDefeated: run.architectDefeated,
+    edits: run.edits,
+  })
+  for (const i of run.rewards) if (!Object.hasOwn(run.edits, i)) result.board[i] = board[i]
   const changes = []
   const original = board.map((c, i) => {
     const next = result.board[i]
@@ -270,6 +274,13 @@ export function amendRun(run, board, i, card) {
   const old = architect(board)
   if (card?.id === 'architect' && old >= 0 && old !== i) edits[old] = null
   return { ...run, edits }
+}
+
+export function restoreRunTile(state, i) {
+  const run = { ...state.run, edits: { ...state.run.edits } }
+  delete run.edits[i]
+  const { original, board } = runLayout({ ...state, run })
+  return board[i]?.id === original[i]?.id ? run : amendRun(run, board, i, original[i])
 }
 
 export function completeRun(state, board) {

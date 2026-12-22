@@ -24,7 +24,7 @@ In the example above, you draw six cards and play four. The Spymaster at **C7** 
 
 1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/) and select **Try example**.
 2. Select **Lock layout**, then **Solve turn**.
-3. Switch between **Current** and **This turn** to compare bonuses below the board.
+3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **B7** marks the Alchemy Lab to upgrade after placing the cards.
 4. Open **Turn details** to see the two unused Paths and the room changes.
 5. Select **After run** and tap **Central vault · G4**. Opening it costs you the Treasure Vault and its rarity bonus. Tap again to leave it closed.
 
@@ -75,7 +75,9 @@ Turn on **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s In
 4. **Keep Royal Access separate until you can also reach E1.** You can reach E1 first or finish both routes in one turn. A vault can connect the two. Entering with only Royal Access connected risks losing the chamber on exit.
 5. When both connect to the entrance, complete the Royal Access ritual. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
-Rush checks Royal Access placements with the Architect gone, so his old chamber cannot serve as the only bridge to E1. It can use spare Path cards to approach E1 before you have Royal Access. The route can change after a new hand or a room loss. Rush runs stay out of the farming estimate.
+The Architect and console rewards can connect rooms already on the board. To build past them, you still need a Path or a compatible room beside the new tile.
+
+Rush checks the route with the Architect gone. It can use spare Path cards to approach E1 before you have Royal Access. The route can change after a new hand or a room loss. Rush runs stay out of the farming estimate.
 
 ## Farm the temple
 
@@ -83,7 +85,7 @@ Rush checks Royal Access placements with the Architect gone, so his old chamber 
 
 Open **Quick guide** and select **Atziri’s Assets** for the route and the full allocation. Earn all 36 Temple points before you invest in a long chain.
 
-If you’re still earning points, open **Still earning points?** in the guide. Mark **Transcendent Progress** to allow natural tier IV upgrades and **Royal Prerogative** for a 15% chance to keep each restricted room. Marking all 36 points enables both.
+If you’re still earning points, open **Still earning points?** in the guide. Mark **Transcendent Progress** to unlock tier IV and **Royal Prerogative** for a 15% chance to keep each restricted room. Marking all 36 points enables both.
 
 1. Clear maps in Lira Vaal, northeast of the Atlas start.
 2. Defeat the Architect to unlock medallions. Use Royal Access to reach Atziri in your own temple.
@@ -106,6 +108,12 @@ The Architect and his rewards can sit off the route. The board only flags discon
 
 If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber, mark the eligible rooms. The solver checks the upgrade against lost bonuses and skips sacrifices that break the chain.
 
+### Use upgrade medallions
+
+Add one **Quipolatl** for each copy you have. If you’ve unlocked **Transcendent Progress**, turn it on in the medallion picker. The solver favors tier III → IV upgrades and keeps spare copies for later.
+
+After placing the cards, use one medallion on each blue tile. The tier shown includes the upgrade. You can upgrade several rooms in one turn, once per room. An early upgrade still counts when a room gains a new neighbor or power.
+
 ### Keep the chain running
 
 Each run costs **six Energised Crystals**. You can keep running the rooms that survive. When the temple closes, destabilisation can remove a room or turn it into a Path.
@@ -116,7 +124,7 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
 - **Leave room for repairs.** Keep expendable branches and save room medallions for breaks in the chain. A long chain alone cannot protect the rooms inside it.
 - **Choose when to fight bosses.** Defeating the Architect or Atziri increases destabilisation. Check which restricted rooms survived before updating your board.
-- **Match the board after each run.** A red × marks a likely loss. Tap it to restore the room. Tap any other lost room to remove it. Select **Path** to match new exits or **Edit** to change a tier.
+- **Match the board after each run.** Tap lost rooms or tap a red × to restore one. The solver updates tiers and bonuses when neighbors or powered Paths change. Select **Path** to match new exits or **Edit** to correct a tier.
 
 Confirm the changes to start your next hand. The layout stays locked between runs. Remove any medallions you spent outside the plan.
 

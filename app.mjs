@@ -8,6 +8,7 @@ import {
   consoleCards,
   runLayout,
   amendRun,
+  restoreRunTile,
   completeRun,
   applyEncounter,
   finishRun,
@@ -50,6 +51,7 @@ function reveal(selector) {
   if (mobile()) $(selector).scrollIntoView({ block: 'start' })
 }
 const roman = ['', 'I', 'II', 'III', 'IV']
+const upgradeTiers = (room) => roman[room.t - 1] + ' → ' + roman[room.t]
 let state = initial(),
   brush = null,
   view = 'plan',
@@ -159,6 +161,13 @@ function preview() {
   if (view === 'after') return projection.board
   return view === 'goal' && goal ? goal.board : plan.board
 }
+function upgradePending(i) {
+  return (
+    state.phase === 'review' &&
+    view === 'plan' &&
+    plan?.spend.some((s) => s.i === i && state.inventory[s.n] === 'upgrade')
+  )
+}
 function rushPreview() {
   return state.phase === 'plan' && state.rush && !state.encounter && !state.run && plan?.moves.length
     ? plan
@@ -240,6 +249,7 @@ function renderBoard() {
       ? previousCells
       : b.map((c, i) => {
           const order = marks.findIndex((m) => m.i === i)
+          const upgrade = upgradePending(i)
           const marked = selection?.tiles.includes(i) && !state.encounter.review
           const onRoute = route?.tiles.includes(i)
           const changed = adjustment?.changes.includes(i)
@@ -253,11 +263,13 @@ function renderBoard() {
             c ? 'filled' : '',
             c?.id === 'path' ? 'road' : '',
             order >= 0 ? 'proposed' : '',
+            upgrade ? 'upgrade' : '',
             gaps.includes(i) ? 'isolated' : '',
             c?.locked ? 'protected' : '',
           ].join(' ')
           const title =
             (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
+            (upgrade ? 'Upgrade ' + upgradeTiers(c) + ' · ' : '') +
             (onRoute ? 'Boss route · ' : '') +
             (changed
               ? lost
@@ -785,11 +797,16 @@ function bossPanel() {
     <div class="cta">${button(atziri ? 'defeated' : 'trigger:console', icon('check') + ' ' + boss + ' defeated', 'primary')}</div>
     ${button('skipBoss', 'Skipped the fight', 'small finish')}`
 }
+function tierChange(i, before, after) {
+  return `<div class="lossRow">${glyph(after.id)}<span>${rooms[after.id].name} · ${coord(i)}</span><strong>${roman[before.t]} → ${roman[after.t]}</strong></div>`
+}
 function changeRow(i) {
   const before = adjustment.original[i]
   const after = adjustment.board[i]
   const c = before ?? after
   if (c.id === 'architect' && state.run.architectDefeated) return ''
+  if (before?.id === after?.id && before.t !== after.t && !Object.hasOwn(state.run.edits, i))
+    return tierChange(i, before, after)
   const status = !after ? 'Removed' : !before ? 'Added' : after.id === 'path' ? 'Path' : name(after)
   return button(
     'restoreTile:' + i,
@@ -961,6 +978,12 @@ function afterView() {
       return `<div class="lossRow">${glyph(c.id)}<span>${rooms[c.id].name} · ${coord(i)}</span><strong>${effect}</strong></div>`
     })
     .join('')
+  const tiers = board
+    .map((c, i) => {
+      const old = plan.board[i]
+      return c && c.id === old?.id && c.t !== old.t ? tierChange(i, old, c) : ''
+    })
+    .join('')
   const warnings = [
     bossRoute(plan.board).ready ? 'Boss kills increase room loss.' : '',
     spies.length
@@ -982,7 +1005,7 @@ function afterView() {
     )
     .join('')
   return `<h2>After run</h2><p>Check the result in game before your next turn.</p>
-    ${rows || (!spies.length ? '<p>No predictable room losses.</p>' : '')}
+    ${rows || (!spies.length ? '<p>No predictable room losses.</p>' : '')}${tiers}
     ${warnings.map((line) => '<p>' + line + '</p>').join('')}
     ${devices ? '<h3 class="order">Preview device use</h3>' + devices : ''}
     <div class="cta">${button('view:plan', icon('back') + ' This turn', 'primary')}</div>`
@@ -1019,10 +1042,19 @@ function review() {
     .filter(({ n }) => !state.inventory[n].startsWith('add:'))
     .map(({ n, i }) => {
       const item = state.inventory[n]
-      const verb = item === 'upgrade' ? 'Upgrade' : 'Protect'
+      if (item === 'upgrade') {
+        const room = plan.board[i]
+        const action = 'Upgrade ' + rooms[room.id].name
+        return button(
+          'inspect:' + i,
+          `${medal(item)}<span>${action}</span> <span class="tiers">${upgradeTiers(room)}</span> <strong>${coord(i)}</strong> <span class="srOnly">with ${titleOf(item)}</span>`,
+          'use upgrade',
+          `title="Use ${titleOf(item)} at ${coord(i)}"`,
+        )
+      }
       return button(
         'inspect:' + i,
-        `${medal(item)}<span>${verb} · ${titleOf(item)}</span><strong>${coord(i)}</strong>`,
+        `${medal(item)}<span>Protect · ${titleOf(item)}</span><strong>${coord(i)}</strong>`,
         'use',
       )
     })
@@ -1137,9 +1169,10 @@ function assign(i, c) {
   modal.close()
   if (adjustment) {
     if (c?.id === 'architect') runTool = null
+    if (c === adjustment.original[i]) return change({ run: restoreRunTile(state, i) })
     return change({ run: amendRun(state.run, current, i, c) })
   }
-  change({ board: editTile(current, i, c) })
+  change({ board: editTile(current, i, c, atlasRules(state).cap) })
 }
 function adjustTile(i) {
   const { board, original, changes } = adjustment
@@ -1199,7 +1232,7 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' destabilises this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' destabilises this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
 }
 function editControls(c) {
@@ -1210,6 +1243,16 @@ function editControls(c) {
     <div class="pair">${button('delete', 'Remove', 'secondary')}${button('replace', 'Replace', 'primary')}</div>`
 }
 function showMedals() {
+  const maxTier = roman[atlasRules(state).cap]
+  const progress =
+    !state.atlasReady && state.inventory.includes('upgrade')
+      ? button(
+          'medProgress',
+          'Transcendent Progress · Tier IV<span></span>',
+          'rushSwitch medProgress',
+          `role="switch" aria-checked="${state.progress}"`,
+        )
+      : ''
   dialog(
     'Medallions · ' + state.inventory.length + ' / 6',
     `<p>Drops aren’t guaranteed. Tap to add a medallion you have. Use minus to remove one.</p>${Object.entries(
@@ -1217,7 +1260,8 @@ function showMedals() {
     )
       .map(([k, [label, help]]) => {
         const n = state.inventory.filter((x) => x.split(':')[0] === k).length
-        return `<div class="medrow">${button('med:' + k, medal(k) + `<span>${label}<small>${help}</small></span>`, 'addmed', state.inventory.length >= 6 ? 'disabled' : '')}${tool('subtract:' + k, 'minus', 'Remove ' + label, !n)}<b>${n}</b>${tool('med:' + k, 'plus', 'Add ' + label, state.inventory.length >= 6)}</div>`
+        const description = k === 'upgrade' ? help + ' · Max ' + maxTier : help
+        return `<div class="medrow">${button('med:' + k, medal(k) + `<span>${label}<small>${description}</small></span>`, 'addmed', state.inventory.length >= 6 ? 'disabled' : '')}${tool('subtract:' + k, 'minus', 'Remove ' + label, !n)}<b>${n}</b>${tool('med:' + k, 'plus', 'Add ' + label, state.inventory.length >= 6)}</div>${k === 'upgrade' ? progress : ''}`
       })
       .join('')}${button('close', 'Done', 'primary')}`,
   )
@@ -1356,10 +1400,10 @@ function showGuide() {
  <p>After killing the Architect, select <strong>Architect defeated</strong>. Pick each reward and mark its highlighted tiles. Use the same tiles for all cards only if the game does. Royal Access appears at level 75+ if you don’t already have it. Enable Secrets of the Ancients for biome cards.</p>
  <p>Estazunti adds a slot. Hayoxi rerolls one reward. Enter the new choices after using either. For a Sacrifice Room card, tap only eligible rooms.</p>
  <p>Leave rewards off the route to save them. Once the entrance reaches a restricted room, visit it that run. Skipping its reward won’t protect it.</p>
- <p>Apply room medallions before entering. Keep one effect per room. If you already upgraded a room, tap it in setup and mark Quipolatl applied.</p>
+ <p>Use one Quipolatl per blue tile before entering. Turn on <strong>Transcendent Progress</strong> if you’ve unlocked tier IV. Mark earlier upgrades in setup.</p>
  <p>Check <strong>After run</strong> for likely losses. Using a listed device can cost you the room. A vulnerable Spymaster can die to upgrade another.</p>
  <p>Leave expendable side branches. Save room medallions for repairs. Boss kills increase losses. A room can become a Path even in the middle of a chain.</p>
- <p>When the temple closes, tap lost rooms. Tap a red × to restore a room. Use <strong>Path</strong> for new exits or <strong>Edit</strong> for tiers. Confirm the changes or tap <strong>No changes</strong>.</p>
+ <p>Tap lost rooms or tap a red × to restore one. Tiers and bonuses update automatically. Use <strong>Path</strong> for new exits or <strong>Edit</strong> to correct a tier.</p>
  <p>Tap the estimate to enter your map speed and crystal yield. After three recorded runs, the solver estimates whether your target is sustainable.</p>
  ${button('close', 'Got it', 'primary')}`,
   )
@@ -1400,6 +1444,14 @@ function act(action) {
       showAtlas(i)
       modal.scrollTop = scroll
       modal.querySelector('[aria-pressed=true]').focus({ preventScroll: true })
+      return
+    }
+    case 'medProgress': {
+      const scroll = modal.scrollTop
+      change({ progress: !state.progress })
+      showMedals()
+      modal.scrollTop = scroll
+      modal.querySelector('[data-act="medProgress"]').focus({ preventScroll: true })
       return
     }
     case 'progress':

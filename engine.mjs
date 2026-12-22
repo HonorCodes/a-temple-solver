@@ -15,6 +15,7 @@ export const adj = Array.from({ length: 81 }, (_, i) =>
 )
 export const direction = (i, j) => ({ '-9': 1, 1: 2, 9: 4, '-1': 8 })[j - i]
 const anyNeighbor = new Set(['path', 'architect', ...restricted])
+export const canExtendFrom = (room) => room.id === 'path' || rooms[room.id].links.length > 0
 export function connects(a, b) {
   if (!a || !b) return false
   return (
@@ -85,13 +86,13 @@ function remains(board, i) {
 
 export function afterRun(
   board,
-  { architectDefeated = false, used = [], cap = 3, retention = 0 } = {},
+  { architectDefeated = false, used = [], cap = 3, retention = 0, edits = {} } = {},
   active = reachable(board),
 ) {
   const spies = vulnerableSpies(board, active, cap)
-  const changes = []
   const avoid = []
   const next = board.map((c, i) => {
+    if (Object.hasOwn(edits, i)) return edits[i]
     if (!c) return null
     const moved = c.id === 'architect' && architectDefeated
     const reward = active.has(i) && restricted.includes(c.id)
@@ -99,12 +100,13 @@ export function afterRun(
     if (trigger) avoid.push(i)
     const spy = spies.length === 1 && spies[0] === i
     if (moved || (!c.locked && (reward || spy || (trigger && used.includes(i))))) {
-      changes.push(i)
       return moved ? null : remains(board, i)
     }
     return c.locked ? { ...c, locked: false } : c
   })
-  return { board: next, changes, avoid, spies, retention }
+  const changes = board.flatMap((c, i) => (c?.id !== next[i]?.id ? [i] : []))
+  const result = changes.length || Object.keys(edits).length ? adjustTiers(board, next, cap, edits) : next
+  return { board: result, changes, avoid, spies, retention }
 }
 
 export const labels = {
@@ -307,6 +309,7 @@ function commanderInChain(b, i) {
 }
 export function eligible(b, i, card, near) {
   const { id, mask } = card
+  if (b[i] || !offered.includes(id)) return false
   if (id === 'path')
     return (i === 76 && mask & 4) || near.some((j) => b[j].id === 'path' && mask & direction(i, j))
   if (id === 'generator') return near.some((j) => b[j].id === 'path' && b[j].mask & direction(j, i))
@@ -331,7 +334,12 @@ export function eligible(b, i, card, near) {
     )
       return false
   }
-  return near.some((j) => connects(card, b[j]))
+  return near.some((j) => {
+    const source = b[j]
+    if (!canExtendFrom(source)) return false
+    if (id === 'spymaster' && source.id === 'legion') return false
+    return connects(card, source)
+  })
 }
 function power(b) {
   const counts = {}
@@ -343,7 +351,7 @@ function power(b) {
       for (const j of linked(b, p)) {
         if (dist.has(j)) continue
         if (b[j].id === 'path') dist.set(j, d + 1)
-        else if (['smithy', 'golem', 'synth'].includes(b[j].id)) {
+        else if (['smithy', 'golem', 'synth', 'transcendent'].includes(b[j].id)) {
           counts[j] = (counts[j] || 0) + 1
           dist.set(j, 99)
         }
@@ -363,16 +371,15 @@ function upgraded(b, i, counts) {
     case 'legion':
       return 2 + Number(has(b, i, 'armoury'))
     case 'transcendent':
-      return 2
+      return 2 + Number(!!counts[i])
     case 'alchemy':
       return 1 + around.filter((c) => c.id === 'thaumaturge').length
     case 'thaumaturge':
-      return Math.max(1, ...around.filter((c) => c.id === 'sacrifice').map((c) => c.t))
+    case 'surgeon':
+      return Math.max(1, ...matches.map((c) => c.t))
     case 'spymaster':
     case 'sacrifice':
       return 1
-    case 'surgeon':
-      return has(b, i, 'synth') ? 2 + Number(adj[i].some((j) => b[j]?.id === 'synth' && counts[j])) : 1
     case 'golem':
       return 1 + (counts[i] || 0)
     case 'smithy':
@@ -382,6 +389,39 @@ function upgraded(b, i, counts) {
       return 1 + different
   }
 }
+function supportedTier(board, i, counts, cap) {
+  const c = board[i]
+  return Math.min(cap, rooms[c.id].max, upgraded(board, i, counts) + Number(!!c.upgraded))
+}
+
+export function adjustTiers(before, layout, cap = 3, edits = {}) {
+  const next = layout.slice()
+  function adjust(i, oldPower, newPower) {
+    const c = next[i]
+    const old = before[i]
+    if (old?.id !== c.id || old.t !== c.t || Object.hasOwn(edits, i)) return
+    const limit = Math.max(cap, old.t)
+    const was = supportedTier(before, i, oldPower, limit)
+    const now = supportedTier(next, i, newPower, limit)
+    if (was === now) return
+    const extra = Math.max(0, old.t - was)
+    const t = now < was ? Math.min(old.t, now + extra) : Math.max(old.t, now)
+    if (t !== old.t) next[i] = { ...c, t }
+  }
+  next.forEach((c, i) => {
+    if (c?.id === 'generator') adjust(i, {}, {})
+  })
+  const previous = power(before)
+  const current = power(next)
+  next.forEach((c, i) => {
+    if (c && rooms[c.id].max > 1 && c.id !== 'generator' && c.id !== 'surgeon') adjust(i, previous, current)
+  })
+  next.forEach((c, i) => {
+    if (c?.id === 'surgeon') adjust(i, previous, current)
+  })
+  return next
+}
+
 export function place(board, i, card, cap = 3) {
   const b = board.slice()
   b[i] = card
@@ -393,8 +433,10 @@ export function place(board, i, card, cap = 3) {
   }
   function raise(j, counts) {
     const c = b[j]
-    const t = Math.min(cap, rooms[c.id].max, upgraded(b, j, counts))
-    if (t > c.t) b[j] = { ...c, t }
+    const t = supportedTier(b, j, counts, cap)
+    if (t <= c.t) return
+    b[j] = { ...c, t }
+    if (c.id === 'synth') for (const k of adj[j]) if (b[k]?.id === 'surgeon') raise(k, counts)
   }
   for (const j of local) raise(j, {})
   if (b.some((c) => c?.id === 'generator')) {
@@ -581,6 +623,58 @@ export function turnCards(hand, inventory) {
   })
   return cards
 }
+function upgradeOrder(room) {
+  if (room.id === 'generator') return 0
+  if (room.id === 'synth' || room.id === 'sacrifice') return 1
+  return 2
+}
+
+function applyUpgrade(board, i, cap) {
+  const next = board.slice()
+  next[i] = { ...board[i], t: board[i].t + 1, upgraded: true }
+  return upgradeOrder(board[i]) < 2 ? adjustTiers(board, next, cap) : next
+}
+
+function upgradeTarget(board, active, cap, spies) {
+  const farmingValue = (layout) => {
+    const mods = totals(layout, active)
+    for (const key of Object.keys(groups)) delete mods[key]
+    return value(mods)
+  }
+  const base = farmingValue(board)
+  let best
+  for (const i of active) {
+    const c = board[i]
+    if (c.upgraded || c.locked || spies.includes(i) || c.t >= Math.min(cap, rooms[c.id].max)) continue
+    const next = applyUpgrade(board, i, cap)
+    const gain = farmingValue(next) - base
+    if (gain <= 0) continue
+    const tierFour = next[i].t === 4
+    if (!best || (tierFour && !best.tierFour) || (tierFour === best.tierFour && gain > best.gain))
+      best = { i, tierFour, gain }
+  }
+  return best?.i
+}
+
+function planUpgrades(board, active, inventory, cap, spies) {
+  const copies = inventory.flatMap((item, n) => (item === 'upgrade' ? [n] : []))
+  let layout = board
+  let targets = []
+  while (targets.length < copies.length) {
+    const pick = upgradeTarget(layout, active, cap, spies)
+    if (pick === undefined) break
+    const order = [...targets, pick].sort((a, b) => upgradeOrder(board[a]) - upgradeOrder(board[b]))
+    layout = board
+    targets = []
+    for (const i of order) {
+      if (layout[i].t >= cap) continue
+      layout = applyUpgrade(layout, i, cap)
+      targets.push(i)
+    }
+  }
+  return { layout, spend: targets.map((i, k) => ({ i, n: copies[k] })) }
+}
+
 export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasRules()) {
   const cards = turnCards(hand, inventory)
   let best = search(board, cards, 14, cards.length, farm, rules)
@@ -592,47 +686,43 @@ export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasR
     noPlacement = !choices.length
     if (!best.policy.maintenance) best = growthMove(best, cards, choices) ?? best
   }
-  const boardAfter = best.b.slice()
+  const placed = best.b.slice()
   const spend = []
   for (const { index, i } of best.moves) {
     const c = cards[index]
     if (c.source) spend.push({ n: c.source - 1, i })
-    boardAfter[i] = tile(boardAfter[i].id, boardAfter[i].t, boardAfter[i].mask)
+    placed[i] = tile(placed[i].id, placed[i].t, placed[i].mask)
   }
-  const spies = vulnerableSpies(boardAfter, best.active, rules.cap)
-  for (const kind of ['upgrade', 'lock']) {
-    inventory.forEach((item, n) => {
-      if (item !== kind) return
-      let gain = (kind === 'upgrade' ? 4 : 10) + 3 / farm.crystals,
-        pick
-      const base = value(totals(boardAfter, best.active))
-      for (const i of best.active) {
-        const c = boardAfter[i]
-        if (utility.has(c.id) || c.locked || c.upgraded) continue
-        if (kind === 'upgrade' && (spies.includes(i) || c.t >= Math.min(rooms[c.id].max, 3))) continue
-        const copy = boardAfter.slice()
-        copy[i] = kind === 'upgrade' ? { ...c, t: c.t + 1 } : null
-        const protection =
-          kind === 'lock' && linked(boardAfter, i).length === 1 && best.policy.buffers ? 1.6 : 1
-        const delta =
-          protection *
-          (value(
-            totals(copy, kind === 'lock' ? new Set([...best.active].filter((p) => p !== i)) : best.active),
-          ) -
-            base) *
-          (kind === 'lock' ? -1 : 1)
-        const saving = delta + (kind === 'lock' && spies.includes(i) ? 6 * c.t : 0)
-        if (saving > gain) {
-          pick = i
-          gain = saving
-        }
+  const spies = vulnerableSpies(placed, best.active, rules.cap)
+  const { layout: boardAfter, spend: upgrades } = planUpgrades(
+    placed,
+    best.active,
+    inventory,
+    rules.cap,
+    spies,
+  )
+  spend.push(...upgrades)
+  for (const [n, item] of inventory.entries()) {
+    if (item !== 'lock') continue
+    let gain = 10 + 3 / farm.crystals
+    let pick
+    const base = value(totals(boardAfter, best.active))
+    for (const i of best.active) {
+      const c = boardAfter[i]
+      if (utility.has(c.id) || c.locked || c.upgraded) continue
+      const protection = linked(boardAfter, i).length === 1 && best.policy.buffers ? 1.6 : 1
+      const remaining = new Set(best.active)
+      remaining.delete(i)
+      const delta = protection * (base - value(totals(boardAfter, remaining)))
+      const saving = delta + (spies.includes(i) ? 6 * c.t : 0)
+      if (saving > gain) {
+        pick = i
+        gain = saving
       }
-      if (pick !== undefined) {
-        const c = boardAfter[pick]
-        boardAfter[pick] = kind === 'lock' ? { ...c, locked: true } : { ...c, t: c.t + 1, upgraded: true }
-        spend.push({ n, i: pick })
-      }
-    })
+    }
+    if (pick === undefined) break
+    boardAfter[pick] = { ...boardAfter[pick], locked: true }
+    spend.push({ n, i: pick })
   }
   return {
     board: boardAfter,
@@ -680,7 +770,7 @@ export function sacrificePlan(board, targets, cap = 3) {
     if (!c || c.locked || utility.has(c.id) || i === altar) continue
     const copy = board.slice()
     copy[i] = null
-    const next = place(copy, altar, { ...board[altar], t: board[altar].t + 1 }, cap)
+    const next = place(adjustTiers(board, copy, cap), altar, { ...board[altar], t: board[altar].t + 1 }, cap)
     const connected = reachable(next)
     if (!connected.has(altar) || [...active].some((j) => j !== i && !connected.has(j))) continue
     const gain = value(totals(next, connected))

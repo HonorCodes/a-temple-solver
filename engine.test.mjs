@@ -36,6 +36,7 @@ import {
   consoleCards,
   runLayout,
   amendRun,
+  restoreRunTile,
   completeRun,
   finishRun,
   applyEncounter,
@@ -173,6 +174,115 @@ test('a chain can pass through an Architect or Royal Access Chamber', () => {
     b[67] = tile('vault')
     assert.equal(reachable(b).has(58), false)
   }
+})
+
+function surgeonTurn() {
+  const board = start()
+  for (const i of [67, 58, 49, 40, 31, 22, 13]) board[i] = tile('path')
+  for (const i of [39, 41, 32]) board[i] = tile('golem', 2)
+  board[68] = tile('commander')
+  board[69] = tile('garrison', 2)
+  board[21] = tile('generator', 2)
+  board[14] = tile('armoury', 2)
+  board[15] = tile('smithy')
+  board[11] = tile('alchemy', 3)
+  board[12] = board[2] = tile('thaumaturge')
+  board[1] = board[19] = tile('reward')
+  board[28] = tile('architect')
+  board[35] = tile('gems')
+  return board
+}
+
+test('Flesh Surgeon matches the ten lit console tiles with a Currency Vault at B1', () => {
+  const board = surgeonTurn()
+  const active = reachable(board)
+  assert.ok(active.has(1))
+  const lit = [...options(board, active)]
+    .filter(([i, near]) => eligible(board, i, tile('surgeon'), near))
+    .map(([i]) => coord(i))
+    .sort()
+  assert.deepEqual(lit, ['D4', 'D6', 'D7', 'D8', 'D9', 'E1', 'F3', 'F6', 'F7', 'F9'])
+  board[10] = tile('path')
+  board[9] = tile('synth')
+  assert.equal(eligible(board, 0, tile('surgeon'), options(board, reachable(board)).get(0)), true)
+})
+
+test('the full hand cannot extend C1 through B1 to A1', () => {
+  const board = surgeonTurn()
+  for (const i of [11, 2, 15]) board[i] = null
+  board[13] = tile('alchemy', 2)
+  const hand = ['alchemy', 'thaumaturge', 'smithy', 'surgeon', 'synth'].map((id) => tile(id))
+  const plan = solve(board, hand, ['upgrade', 'upgrade'])
+  assert.ok(plan.moves.length)
+  assert.equal(plan.board[0], null)
+  assert.equal(plan.board[9], null)
+  let current = afterRun(board).board
+  for (const { i, card } of future(board).steps) {
+    const near = options(current, reachable(current)).get(i)
+    assert.ok(near.some((j) => current[j].id !== 'architect' && !restricted.includes(current[j].id)))
+    current = place(current, i, card)
+  }
+})
+
+test('each special tile needs a separate Path or matching neighbor to place a normal card', () => {
+  for (const id of ['architect', 'vault', ...restricted]) {
+    const b = start()
+    b[67] = tile(id)
+    const near = options(b, reachable(b)).get(58)
+    for (const room of offered) assert.equal(eligible(b, 58, tile(room), near), false, id + ' / ' + room)
+    b[66] = tile('path')
+    b[75] = tile('path')
+    b[57] = tile('path')
+    const withPath = options(b, reachable(b)).get(58)
+    for (const room of offered) assert.equal(eligible(b, 58, tile(room), withPath), true, id + ' / ' + room)
+    b[57] = tile('synth')
+    assert.equal(eligible(b, 58, tile('surgeon'), options(b, reachable(b)).get(58)), true)
+    assert.equal(eligible(b, 58, tile('smithy'), options(b, reachable(b)).get(58)), false)
+  }
+})
+
+test('every console reward stays on a marked tile in both modes', () => {
+  const board = start()
+  for (const i of [67, 58, 49, 40, 31, 22, 13, 4]) board[i] = tile('path')
+  board[75] = tile('architect')
+  board[5] = tile('smithy')
+  board[6] = tile('golem')
+  const event = newEncounter('console', true)
+  for (const id of restricted) {
+    for (const rush of [true, false]) {
+      const card = { id, tiles: [75, 76, -1, 81] }
+      event.cards = id === 'access' ? [card] : [{ id: 'access', tiles: [16] }, card]
+      assert.ok(!encounterPlan(board, event, true, rush).moves.some((m) => m.card.id === id), id)
+      card.tiles.push(7)
+      const plan = encounterPlan(board, event, true, rush)
+      assert.equal(plan.board[7]?.id, id)
+      assert.equal(plan.board[75].id, 'architect')
+      assert.ok(bossRoute(plan.board).ready)
+    }
+  }
+})
+
+test('stored cards and Rush cannot start a new branch from a connected vault', () => {
+  const board = start()
+  board[67] = tile('reward')
+  board[49] = tile('architect')
+  assert.ok(bossRoute(board).gaps.length > 1)
+  for (const rush of [true, false]) {
+    const plan = calculatePlan({ board, hand: [], inventory: ['add:surgeon'], rush })
+    assert.equal(plan.board[58], null)
+    assert.equal(reachable(plan.board).has(49), false)
+  }
+})
+
+test('a Legion Barracks can link a Spymaster but does not enable another one', () => {
+  const b = start()
+  b[67] = tile('legion', 2)
+  assert.equal(eligible(b, 58, tile('spymaster'), [67]), false)
+  b[67] = tile('garrison')
+  assert.equal(eligible(b, 58, tile('spymaster'), [67]), true)
+  const next = place(b, 58, tile('spymaster'))
+  assert.equal(next[67].id, 'legion')
+  assert.ok(reachable(next).has(58))
 })
 
 test('Path masks line up with the four diagonal neighbors of E8', () => {
@@ -793,7 +903,7 @@ test('Royal Access at H2 stays isolated when the last card would leave E1 empty'
   assert.ok(reachable(current).has(16))
 })
 
-test('crossing Royal Access requires a playable finish in the same hand', () => {
+test('Royal Access cannot start a placement at E1 but a second approach can finish the hand', () => {
   const board = start()
   for (const i of [67, 58, 49, 40, 31]) board[i] = tile('path')
   board[13] = tile('access')
@@ -805,9 +915,14 @@ test('crossing Royal Access requires a playable finish in the same hand', () => 
   ]) {
     assert.equal(reachable(plan.board).has(13), false)
   }
-  const farm = calculatePlan({ board, hand, inventory: ['add:garrison'], rush: false })
-  assert.ok(reachable(farm.board).has(13))
-  assert.ok(reachable(farm.board).has(4))
+  assert.equal(bossRoute(board).gaps.length, 5)
+  for (const rush of [false, true]) {
+    const blocked = calculatePlan({ board, hand, inventory: ['add:garrison'], rush })
+    assert.equal(reachable(blocked.board).has(13), false)
+    assert.equal(blocked.board[4], null)
+  }
+  board[12] = board[3] = tile('path')
+  assert.equal(bossRoute(board).gaps.length, 2)
   const complete = rushPlan(board, hand, ['add:garrison'])
   assert.deepEqual(
     complete.moves.map((m) => coord(m.i)),
@@ -1171,7 +1286,7 @@ test('old saves discard obsolete storage medallions and retain the rest', () => 
   assert.equal(Object.hasOwn(medallions, 'crystals'), false)
 })
 
-test('Transcendent Progress unlocks natural fourth tiers while Quipolatl stops at III', () => {
+test('Transcendent Progress unlocks tier IV for natural upgrades and Quipolatl', () => {
   const b = start()
   b[67] = tile('alchemy', 3)
   b[66] = tile('thaumaturge')
@@ -1184,7 +1299,63 @@ test('Transcendent Progress unlocks natural fourth tiers while Quipolatl stops a
   assert.equal(place(b, 58, upgrade, full.cap)[67].t, 4)
   const solo = start()
   solo[67] = tile('alchemy', 3)
-  assert.deepEqual(solve(solo, [], ['upgrade'], defaultFarm, full).spend, [])
+  assert.deepEqual(solve(solo, [], ['upgrade']).spend, [])
+  for (const rules of [full, atlasRules({ progress: true })]) {
+    const plan = solve(solo, [], ['upgrade', 'upgrade'], defaultFarm, rules)
+    assert.deepEqual(plan.spend, [{ n: 0, i: 67 }])
+    assert.deepEqual(plan.board[67], { ...tile('alchemy', 4), upgraded: true })
+    assert.deepEqual(solve(plan.board, [], ['upgrade'], defaultFarm, rules).spend, [])
+  }
+})
+
+test('each Quipolatl gets a distinct target and tier IV takes priority over an earlier bonus', () => {
+  const board = start()
+  board[67] = tile('commander', 3)
+  board[77] = tile('smithy', 3)
+  board[75] = tile('alchemy', 2)
+  const inventory = ['reroll', 'upgrade', 'upgrade', 'waystone', 'upgrade', 'upgrade']
+  const state = { board, hand: [], inventory }
+  assert.deepEqual(calculatePlan(state).spend, [{ n: 1, i: 75 }])
+  const plan = calculatePlan({ ...state, progress: true })
+  assert.deepEqual(plan.spend, [
+    { n: 1, i: 67 },
+    { n: 2, i: 77 },
+    { n: 4, i: 75 },
+  ])
+  assert.deepEqual(
+    [67, 77, 75].map((i) => plan.board[i].t),
+    [4, 4, 3],
+  )
+  assert.ok([67, 77, 75].every((i) => plan.board[i].upgraded))
+  assert.deepEqual(board[75], tile('alchemy', 2))
+  assert.deepEqual(calculatePlan({ ...state, board: afterRun(plan.board).board, progress: true }).spend, [])
+})
+
+test('lower tier upgrades still count when power or a new neighbour raises the room later', () => {
+  const board = start()
+  board[67] = tile('smithy')
+  const rules = atlasRules({ progress: true })
+  const first = solve(board, [], ['upgrade'], defaultFarm, rules)
+  assert.equal(first.board[67].t, 2)
+  const second = place(first.board, 66, tile('golem'), rules.cap)
+  assert.equal(second[67].t, 3)
+  assert.deepEqual(solve(second, [], ['upgrade'], defaultFarm, rules).spend, [])
+  assert.equal(place(second, 75, tile('generator'))[67].t, 3)
+  const powered = place(second, 75, tile('generator'), rules.cap)
+  assert.deepEqual(powered[67], { ...tile('smithy', 4), upgraded: true })
+})
+
+test('spare upgrades stay in inventory for protected, spent, isolated and experience-only rooms', () => {
+  const board = start()
+  board[67] = { ...tile('commander', 3), locked: true }
+  board[75] = { ...tile('alchemy', 2), upgraded: true }
+  board[77] = tile('synth', 3)
+  board[0] = tile('smithy', 3)
+  board[68] = tile('architect')
+  board[69] = tile('reward')
+  const plan = calculatePlan({ board, hand: [], inventory: ['upgrade', 'upgrade'], progress: true })
+  assert.deepEqual(plan.spend, [])
+  assert.deepEqual(plan.board, board)
 })
 
 test('Spymaster risk distinguishes expendable rooms, bridges and protected rooms', () => {
@@ -1276,6 +1447,109 @@ test('the early console leaves the Architect in place and new rewards cannot exp
   assert.equal(draft.board[74].id, 'gems')
   assert.deepEqual(draft.changes, [77])
   assert.equal(draft.needsArchitect, false)
+})
+
+test('post-run losses and restores update the surviving tiers and totals in either mode', () => {
+  for (const rush of [false, true]) {
+    const board = start()
+    board[67] = tile('armoury', 3)
+    board[66] = tile('alchemy')
+    board[68] = tile('smithy')
+    board[75] = tile('spymaster', 3)
+    board[77] = tile('sacrifice', 3)
+    const state = { ...initial(), phase: 'plan', board, rush, run: beginRun(board) }
+    state.run = amendRun(state.run, board, 68, null)
+    const first = runLayout(restore(JSON.stringify(state)))
+    assert.equal(first.board[67].t, 2)
+    assert.equal(totals(first.board).humanoidEffect, 30.5)
+    assert.deepEqual(first.changes, [67, 68])
+    assert.equal(first.board[75].t, 3)
+    assert.equal(first.board[77].t, 3)
+    state.run = amendRun(state.run, first.board, 67, null)
+    state.run = restoreRunTile(state, 67)
+    assert.equal(runLayout(state).board[67].t, 2)
+    state.run = amendRun(state.run, first.board, 66, tile('path', 1, 10))
+    assert.equal(runLayout(state).board[67].t, 1)
+    state.run = restoreRunTile(state, 68)
+    const corrected = runLayout(state)
+    assert.equal(corrected.board[67].t, 2)
+    state.run = restoreRunTile(state, 66)
+    assert.deepEqual(runLayout(state).changes, [])
+    assert.equal(completeRun(state, corrected.board).board[67].t, 2)
+    assert.equal(board[67].t, 3)
+  }
+})
+
+test('removing duplicate support keeps a bonus until the last source is gone', () => {
+  const board = start()
+  board[67] = tile('garrison', 3)
+  board[66] = board[68] = tile('armoury')
+  board[58] = tile('commander')
+  const one = editTile(board, 66, null)
+  assert.equal(one[67].t, 3)
+  assert.equal(editTile(one, 68, null)[67].t, 2)
+  assert.equal(editTile(one, 58, tile('path'))[67].t, 2)
+  assert.equal(editTile(board, 67, null)[58].t, 1)
+})
+
+test('Quipolatl survives loss of support and a capped room can absorb a loss', () => {
+  const board = start()
+  board[67] = { ...tile('alchemy', 3), upgraded: true }
+  board[66] = board[68] = tile('thaumaturge')
+  const one = editTile(board, 68, null)
+  assert.equal(one[67].t, 3)
+  assert.deepEqual(editTile(one, 66, null)[67], { ...tile('alchemy', 2), upgraded: true })
+  board[67].t = 4
+  assert.equal(editTile(board, 66, null, 4)[67].t, 3)
+})
+
+function poweredBranch() {
+  const board = start()
+  board[75] = tile('generator', 2)
+  board[74] = tile('sacrifice')
+  board[67] = board[58] = tile('path')
+  board[49] = tile('synth', 3)
+  board[48] = tile('surgeon', 3)
+  board[59] = tile('transcendent', 3)
+  board[57] = tile('golem', 2)
+  return board
+}
+
+test('a lower Generator tier or a missing Path cuts power and the Flesh Surgeon follows the lab', () => {
+  const board = poweredBranch()
+  const tiers = (b) => [75, 49, 48, 59, 57].map((i) => b[i]?.t ?? null)
+  assert.deepEqual(tiers(editTile(board, 74, null)), [1, 2, 2, 2, 1])
+  assert.deepEqual(tiers(editTile(board, 67, null)), [2, 2, 2, 2, 1])
+  assert.deepEqual(tiers(editTile(board, 75, null)), [null, 2, 2, 2, 1])
+})
+
+test('upgrading a Generator saves medallions on rooms that reach the cap through power', () => {
+  const board = editTile(poweredBranch(), 74, null)
+  const plan = solve(board, [], Array(4).fill('upgrade'))
+  assert.deepEqual(plan.spend, [
+    { i: 75, n: 0 },
+    { i: 57, n: 1 },
+  ])
+  for (const i of [48, 49, 59]) {
+    assert.equal(plan.board[i].t, 3)
+    assert.ok(!plan.board[i].upgraded)
+  }
+  const lost = editTile(plan.board, 75, null)
+  assert.equal(lost[48].t, 2)
+  assert.equal(lost[57].t, 2)
+  assert.ok(lost[57].upgraded)
+})
+
+test('a spent device downgrades its neighbors even when a Path replaces it', () => {
+  const board = start()
+  board[67] = tile('sacrifice', 3)
+  board[66] = tile('thaumaturge', 3)
+  board[68] = tile('corruption', 2)
+  const result = afterRun(board, { used: [67] })
+  assert.equal(result.board[67].id, 'path')
+  assert.equal(result.board[66].t, 1)
+  assert.equal(result.board[68].t, 1)
+  assert.equal(board[66].t, 3)
 })
 
 test('only confirmed corrections count toward farming history and protected rooms lose only the lock', () => {
