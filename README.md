@@ -39,9 +39,10 @@ Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25
 2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room for one destabilisation.
 3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
 4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
-5. **Apply the highlighted actions.** Blue marks upgrades. Orange shows the cards Puhuarte will reroll. Select **Record reroll**, enter the replacement cards and solve again. Your placed rooms stay on the board.
-6. **Confirm turn** once the board matches the game. If a boss is within reach, record the fight or skip it.
-7. **Check the board after the run.** Tap lost rooms or restore any that survived. Select **Confirm changes** or **No changes** to enter your next hand.
+5. **Check the orange cards.** To reroll them, use Puhuarte in game and select **Record reroll**. Enter only the replacement cards. The solver updates after the last one. To save Puhuarte, select **Skip reroll**.
+6. **Finish the hand.** Follow the final plan for blue upgrades, room protection and Waystone modifiers before opening the temple.
+7. **Confirm turn** once the board matches the game. If a boss is within reach, record the fight or skip it.
+8. **Check the board after the run.** Tap lost rooms or restore any that survived. Select **Confirm changes** or **No changes** to enter your next hand.
 
 If you skip the entire hand, hold **Ctrl** and click **Run Temple** or accept the controller prompt. Unused cards expire.
 
@@ -100,9 +101,12 @@ Match the Architect’s Chamber during setup. When you connect it, the solver as
 
 1. Check the level range. Use **Before Doryani** for the early console without a fight. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
 2. Tap each offered card, once per copy. Mark the highlighted tiles **once for the whole hand**. You can edit the cards without losing your tile selection.
-3. Select **Solve rewards**. Check any medallion suggestion before placing the numbered cards. Skip the rest. When the temple closes, tap the Architect’s new tile.
+3. Select **Solve rewards**. Place the numbered cards and skip the rest. When the temple closes, tap the Architect’s new tile.
 
-**Estazunti** adds a placement slot. Mark the new tile after using it. **Hayoxi** rerolls one restricted reward. Enter the new card and solve again. Choose **Keep cards** to skip a medallion suggestion.
+Use these medallions **before opening the temple**.
+
+- **Estazunti** · Apply it to the Architect’s Chamber for an extra placement slot after the fight. Mark only the tiles the console highlights. The extra slot is already in that set.
+- **Hayoxi** · Reroll one restricted reward already on the board. Enter the result you see in game. Keep Royal Access intact.
 
 The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths. Once the entrance reaches a restricted room, skipping its reward won’t save it. Check **Visit this run** before leaving. The **Treasure Vault** in a normal hand has a different trigger. Opening its central vault destabilises the room.
 
@@ -110,19 +114,21 @@ If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber
 
 ### Choose which medallions to keep
 
-Open **Turn details** to see why the solver saved a copy. With six slots, keep the ones that help your current goal.
+Open **Turn details** to see why the solver saved a copy. If all six slots stay full, the solver can suggest a spare by name. To make room for a better drop, discard that copy in game first. Then record the removal in the solver. The solver never discards a medallion for you.
 
 - **Rush** · Keep **Puhuarte** for stalled hands and **Uromoti** for a missing link. Check the room named on each Uromoti.
-- **Building** · Keep room cards for repairs. Use **Quipolatl** for upgrades and **Juatalotli** to protect a valuable room for one run. Save **Estazunti** and **Hayoxi** for the Architect’s console if you have space.
+- **Building** · Keep room cards for repairs. Use **Quipolatl** for upgrades and **Juatalotli** to protect a valuable room for one run.
 - **Farming** · Keep repairs and protection. Add **Zantipi** when you can handle harder runs.
 
 #### Set a Waystone limit
 
-Open **Add Medallion… → Waystone mods**. Match the active modifiers in game. Set **Farm up to** to one for a first try, or leave it off to save every copy. Once your temple reaches the Farming stage, the solver recommends enough copies to reach your limit. Rush saves them.
+Select **Try one** to spend a single Zantipi without setting a recurring limit. For automatic recommendations, open **Add Medallion… → Waystone mods**. Match the active modifiers in game. Leave **Limit** at **Off** to save your copies or set it to a number you can handle.
 
-Each Zantipi adds one random Waystone modifier, up to eight. The modifiers reroll on each opening. The temple loses one modifier every ten openings. Lowering the limit stops further use until the count falls below it. It won’t remove active modifiers.
+Once you have bonus rooms, the solver can recommend **Zantipi** up to your limit, even while you build. It saves your copies for later on Rush and boss runs.
 
-The counter starts at ten when you add your first modifier. Adjust it if you started tracking partway through. Card rerolls don’t advance it. The bonus panel lists room effects only.
+Each Zantipi adds one random Waystone modifier, up to eight. The modifiers reroll on each opening. The temple loses one modifier every ten openings. Lowering the limit stops further use until the count falls below it. Active modifiers stay in place.
+
+The counter starts at ten when you add your first modifier. Adjust it if you started tracking partway through. Card rerolls leave it unchanged. The bonus panel lists room effects only.
 
 #### Upgrade a room
 
@@ -177,7 +183,9 @@ You can earn currency while you build. Include mapping and repairs when comparin
 
 The solver tests placement orders and keeps a shortlist of promising boards after each move. It discounts repeated bonuses after the third copy. It weighs the time to replace lost rooms against bonuses, open branches and the cost of using stored cards.
 
-Puhuarte rerolls the ordinary cards left in your hand. While building, the solver looks for a draw that could grow the temple. It favors rerolling three or more cards, a stalled hand or a chance to repair or finish the layout. Once you reach your room target, it saves Puhuarte. Rush checks whether a new card could shorten the route to the Architect or Atziri. Recording a reroll spends one copy and keeps you on the same turn.
+**Puhuarte** replaces every unplaced ordinary card, including Paths. For example, if you place four of six cards, you draw two replacements. Placed rooms, restricted cards and unused Uromoti stay intact. Recording a reroll spends one Puhuarte and keeps you on the same turn.
+
+The solver can recommend rerolling even one spare Path if a different card could help the farm. Rush checks whether a new card could shorten the route to the Architect or Atziri. You can still draw another Path.
 
 The solver assumes no future medallion drops. When a restricted room expires, it predicts a Path if the remaining rooms need that connection. Removing or restoring nearby rooms updates the prediction. Check the result in game, especially after a boss fight or several losses at once.
 
@@ -201,5 +209,5 @@ python3 -m http.server 8000 --bind 127.0.0.1
 Open [localhost:8000](http://localhost:8000/). Run the tests with a recent version of Node.js.
 
 ```sh
-node --test engine.test.mjs
+node --test
 ```
