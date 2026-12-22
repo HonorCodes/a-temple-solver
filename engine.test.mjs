@@ -1588,6 +1588,16 @@ test('post-run losses and restores update the surviving tiers and totals in eith
   }
 })
 
+test('putting an Armoury back into an empty tile restores the Garrison tier', () => {
+  const board = start()
+  board[67] = tile('garrison', 3)
+  board[66] = tile('armoury')
+  board[68] = tile('commander')
+  const missing = editTile(board, 66, null)
+  assert.equal(missing[67].t, 2)
+  assert.deepEqual(editTile(missing, 66, board[66]), board)
+})
+
 test('removing duplicate support keeps a bonus until the last source is gone', () => {
   const board = start()
   board[67] = tile('garrison', 3)

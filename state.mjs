@@ -160,7 +160,7 @@ export function editTile(board, i, card, cap = 3) {
     if (old !== -1) next[old] = null
   }
   next[i] = card
-  return board[i] ? adjustTiers(board, next, cap) : next
+  return adjustTiers(board, next, cap)
 }
 
 function settings(saved) {
