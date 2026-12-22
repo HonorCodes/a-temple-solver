@@ -18,8 +18,8 @@ export const newEncounter = (kind, atlasReady) => ({
   kind,
   area: '75+',
   secrets: atlasReady,
-  cards: kind === 'altar' ? [{ id: 'sacrificial', tiles: [] }] : [],
-  selected: 0,
+  cards: kind === 'altar' ? [{ id: 'sacrificial' }] : [],
+  tiles: [],
   review: false,
 })
 
@@ -59,18 +59,17 @@ export function restoreEncounter(board, event) {
     event.cards.filter((c) => c.id === 'access').length > 1
   )
     return null
+  const groups = event.tiles === undefined ? event.cards.map((c) => c.tiles) : [event.tiles]
   if (
-    event.cards.some(
-      (c) =>
-        !Array.isArray(c.tiles) ||
-        c.tiles.length > 81 ||
-        !c.tiles.every((i) => canMark(board, event.kind, i)),
+    groups.some(
+      (tiles) =>
+        !Array.isArray(tiles) || tiles.length > 81 || !tiles.every((i) => canMark(board, event.kind, i)),
     )
   )
     return null
-  next.cards = event.cards.map((c) => ({ id: c.id, tiles: [...new Set(c.tiles)] }))
-  if (Number.isInteger(event.selected) && next.cards[event.selected]) next.selected = event.selected
-  next.review = event.review === true && next.cards.some((c) => c.tiles.length)
+  next.cards = event.cards.map(({ id }) => ({ id }))
+  next.tiles = [...new Set(groups.flat())]
+  next.review = event.review === true && !!next.cards.length && !!next.tiles.length && groups.length === 1
   return next
 }
 
@@ -121,43 +120,47 @@ function rushRewards(board, projected, cards) {
   return best ? { board: best.board, moves: best.moves } : { board, moves: [], noSafeSlot: true }
 }
 
+export function consoleAdvice(event, plan, inventory, rush) {
+  if (event.kind !== 'console' || event.area === 'Present') return null
+  const priority = rush ? ['access'] : ['access', 'reward', 'gems', 'extraction']
+  const skipped = event.cards.findIndex(
+    (c, index) => priority.includes(c.id) && !plan.moves.some((m) => m.index === index),
+  )
+  if (skipped >= 0) return inventory.includes('extra') ? { key: 'extra', index: skipped } : null
+  if (rush || !inventory.includes('reward')) return null
+  const index = event.cards.findIndex(
+    (c, i) => ['augments', 'tablets', 'uniques'].includes(c.id) && plan.moves.some((m) => m.index === i),
+  )
+  return index < 0 ? null : { key: 'reward', index }
+}
+
 export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
-  if (event.kind === 'altar') return sacrificePlan(board, event.cards[0].tiles, rules.cap)
+  if (event.kind === 'altar') return sacrificePlan(board, event.tiles, rules.cap)
   const allowed = pool(board, event)
+  const slots = [...new Set(event.tiles)].filter((i) => canMark(board, 'console', i))
   const projected = afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board
   const active = reachable(projected)
   const priority = ['access', 'reward', 'gems', 'extraction']
   if (atlasReady) priority.push(priority.shift())
   const rank = (id) => (priority.includes(id) ? priority.indexOf(id) : priority.length)
   const cards = event.cards
-    .flatMap(({ id, tiles }, index) => {
+    .flatMap(({ id }, index) => {
       if (!allowed.includes(id) || (id === 'access' && event.cards.findIndex((c) => c.id === id) !== index))
         return []
       const card = tile(id)
       const score = (i) => {
-        const near = adj[i].filter((j) => active.has(j) && connects(card, projected[j]))
+        const near = adj[i].filter((j) => active.has(j) && connects(card, projected[j], i, j))
         return (
           (id === 'access' && i === atziriDoor ? 120 : 0) +
           (near.length ? 100 - near.length : 0) +
           (id === 'access' ? 12 - Math.floor(i / 9) - Math.abs((i % 9) - 4) : 0)
         )
       }
-      const choices = tiles.filter((i) => canMark(board, 'console', i)).sort((a, b) => score(b) - score(a))
+      const choices = slots.slice().sort((a, b) => score(b) - score(a))
       return [{ index, card, choices }]
     })
     .sort((a, b) => rank(a.card.id) - rank(b.card.id))
   if (rush && allowed.includes('access')) return rushRewards(board, projected, cards)
-  function assign(taken, entry, seen, slots = entry.choices) {
-    for (const i of [...slots].sort((a, b) => Number(taken.has(a)) - Number(taken.has(b)))) {
-      if (seen.has(i)) continue
-      seen.add(i)
-      if (!taken.has(i) || assign(taken, taken.get(i), seen)) {
-        taken.set(i, entry)
-        return true
-      }
-    }
-    return false
-  }
   function placement(taken) {
     const next = board.slice()
     const moves = Array.from(taken, ([i, { index, card }]) => {
@@ -173,19 +176,39 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
     return !royalAtRisk(next)
   }
   const taken = new Map()
-  for (const entry of cards) assign(taken, entry, new Set())
+  for (const entry of cards) {
+    const slot = entry.choices.find((i) => !taken.has(i))
+    if (slot === undefined) break
+    taken.set(slot, entry)
+  }
   const all = placement(taken)
   if (safePlacement(all)) return all
 
-  let safe = new Map()
-  for (const entry of cards) {
-    for (const slot of entry.choices) {
-      const trial = new Map(safe)
-      if (!assign(trial, entry, new Set(), [slot])) continue
-      if (!safePlacement(placement(trial))) continue
-      safe = trial
-      break
+  const key = cards.find((entry) => entry.card.id === 'access')
+  let best = { board, moves: [] }
+  let bestScore = 0
+  for (const reserved of [undefined, ...(key?.choices ?? [])]) {
+    const safe = new Map()
+    if (reserved !== undefined) safe.set(reserved, key)
+    for (const entry of cards) {
+      if (entry === key) continue
+      for (const slot of entry.choices) {
+        if (safe.has(slot)) continue
+        safe.set(slot, entry)
+        if (safePlacement(placement(safe))) break
+        safe.delete(slot)
+      }
+    }
+    const result = placement(safe)
+    if (!safePlacement(result)) continue
+    const score = cards.reduce(
+      (n, entry) => n * 2 + Number(result.moves.some((m) => m.index === entry.index)),
+      0,
+    )
+    if (score > bestScore) {
+      best = result
+      bestScore = score
     }
   }
-  return placement(safe)
+  return best
 }

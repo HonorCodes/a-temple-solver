@@ -16,8 +16,11 @@ export const adj = Array.from({ length: 81 }, (_, i) =>
 export const direction = (i, j) => ({ '-9': 1, 1: 2, 9: 4, '-1': 8 })[j - i]
 const anyNeighbor = new Set(['path', 'architect', ...restricted])
 export const canExtendFrom = (room) => room.id === 'path' || rooms[room.id].links.length > 0
-export function connects(a, b) {
+const pathAnchor = (c) => c.id === 'path' && !c.converted
+export function connects(a, b, i, j) {
   if (!a || !b) return false
+  if (a.id === 'generator' && b.id === 'path') return !!(b.mask & direction(j, i))
+  if (b.id === 'generator' && a.id === 'path') return !!(a.mask & direction(i, j))
   return (
     anyNeighbor.has(a.id) ||
     anyNeighbor.has(b.id) ||
@@ -25,7 +28,7 @@ export function connects(a, b) {
     rooms[b.id].links.includes(a.id)
   )
 }
-export const linked = (b, i) => adj[i].filter((j) => connects(b[i], b[j]))
+export const linked = (b, i) => adj[i].filter((j) => connects(b[i], b[j], i, j))
 export function reachable(b, from = 76) {
   const seen = new Set(b[from] ? [from] : [])
   for (const i of seen) for (const j of linked(b, i)) seen.add(j)
@@ -84,7 +87,7 @@ function resolveLosses(board, losses) {
   for (const i of losses) {
     if (!board[i]) continue
     const mask = linked(board, i).reduce((mask, j) => mask | direction(i, j), 0)
-    board[i] = tile('path', 1, mask)
+    board[i] = { ...tile('path', 1, mask), converted: true }
   }
 }
 
@@ -195,6 +198,35 @@ export function forecast(board, farm = defaultFarm, active = reachable(board)) {
     count >= farm.target || restoring ? 'Farming' : count >= farm.target * 0.4 ? 'Developing' : 'Building'
   return { count, rebuild, runs, maps, stage }
 }
+function pathBudget(board, farm, count) {
+  const paths = board.filter((c, i) => i !== 76 && c?.id === 'path').length
+  const spare = board.length - 1 - Number(board.some((c) => c?.id === 'architect')) - farm.target
+  const recent = farm.history.slice(-3)
+  const stalled = recent.length === 3 && recent.every((r) => r.kept <= r.before)
+  const crowded =
+    paths >= 8 &&
+    (paths >= spare * 0.75 || (paths > count && (stalled || (paths >= spare / 2 && paths >= count * 2))))
+  return { paths, spare, crowded }
+}
+
+export function recoveryPlan(board, farm = defaultFarm) {
+  const active = reachable(board)
+  const { count, rebuild } = forecast(board, farm, active)
+  if (count >= farm.target || royalAtRisk(board, active)) return null
+  const { paths, spare, crowded } = pathBudget(board, farm, count)
+  if (spare < 0) return { action: 'goal' }
+  const roomToGrow = [...options(board, active)].some(([i, near]) =>
+    possibleDraws.some((card) => eligible(board, i, card, near)),
+  )
+  const blocked = !roomToGrow && !exposedRewards(board, active).length
+  const pathHeavy = crowded && paths > count && count < farm.target * 0.4
+  const short = Math.max(0, rebuild - exposedRewards(board, active).length)
+  if (!blocked && !pathHeavy && !short) return null
+  const worthKeeping = count >= farm.target * 0.7 || disconnected(board, active).length > 0
+  const clear = !worthKeeping && (pathHeavy || (crowded && (blocked || short >= 4)))
+  return { action: clear ? 'rush' : 'repair', paths, short, blocked }
+}
+
 function priorities(board, active, farm) {
   const { stage, count } = forecast(board, farm, active)
   const { lost, n, minutes, gain, lossRate } = pace(farm)
@@ -203,7 +235,9 @@ function priorities(board, active, farm) {
   const buffers = stage === 'Building' && n < 3 ? 0 : Math.max(1, need)
   const net = n >= 3 ? gain * (1 - lossRate) - count * lossRate : 1
   const time = Math.min(5, minutes / 5 / Math.max(0.5, net))
-  return { buffers, time, maintenance, pathLimit: count + Math.max(3, Math.ceil(count / 3)) }
+  const { paths, crowded } = pathBudget(board, farm, count)
+  const expandPaths = !crowded && paths < Math.max(3, count + 1)
+  return { buffers, time, maintenance, expandPaths, pathLimit: count + Math.max(3, Math.ceil(count / 3)) }
 }
 function exposure(board, active, policy) {
   if (!policy.buffers) return 0
@@ -315,8 +349,8 @@ export function eligible(b, i, card, near) {
   const { id, mask } = card
   if (b[i] || !offered.includes(id)) return false
   if (id === 'path')
-    return (i === 76 && mask & 4) || near.some((j) => b[j].id === 'path' && mask & direction(i, j))
-  if (id === 'generator') return near.some((j) => b[j].id === 'path' && b[j].mask & direction(j, i))
+    return (i === 76 && !!(mask & 4)) || near.some((j) => pathAnchor(b[j]) && mask & direction(i, j))
+  if (id === 'generator') return near.some((j) => pathAnchor(b[j]) && connects(card, b[j], i, j))
   if (
     id === 'spymaster' &&
     adj[i].some((j) => b[j]?.id === 'garrison' && (has(b, j, 'commander') || commanderInChain(b, j)))
@@ -324,7 +358,7 @@ export function eligible(b, i, card, near) {
     return false
   if (id === 'garrison' && has(b, i, 'spymaster') && (has(b, i, 'synth') || has(b, i, 'commander')))
     return false
-  if (id === 'synth' && has(b, i, 'legion')) return false
+  if (id === 'synth' && adj[i].some((j) => b[j]?.id === 'legion' && has(b, j, 'spymaster'))) return false
   if (['alchemy', 'thaumaturge', 'corruption', 'armoury'].includes(id)) {
     const blocked = {
       alchemy: 'armoury',
@@ -342,7 +376,7 @@ export function eligible(b, i, card, near) {
     const source = b[j]
     if (!canExtendFrom(source)) return false
     if (id === 'spymaster' && source.id === 'legion') return false
-    return connects(card, source)
+    return connects(card, source, i, j)
   })
 }
 function power(b) {
@@ -399,7 +433,11 @@ function supportedTier(board, i, counts, cap) {
 }
 
 export function adjustTiers(before, layout, cap = 3, edits = {}) {
-  const next = layout.slice()
+  const next = layout.map((c, i) => {
+    const old = before[i]
+    if (c?.id !== 'path' || !old || i === 76 || c.converted !== undefined) return c
+    return old.id !== 'path' || old.converted ? { ...c, converted: true } : c
+  })
   function adjust(i, oldPower, newPower) {
     const c = next[i]
     const old = before[i]
@@ -431,6 +469,10 @@ export function place(board, i, card, cap = 3) {
   b[i] = card
   const local = [i, ...adj[i]].filter((j) => b[j])
   for (const j of local) {
+    if (card.id === 'synth' && b[j].id === 'legion') {
+      b[j] = { ...b[j], id: 'transcendent', t: 2 }
+      continue
+    }
     if (b[j].id !== 'garrison') continue
     if (has(b, j, 'spymaster')) b[j] = { ...b[j], id: 'legion', t: 2 }
     else if (has(b, j, 'synth')) b[j] = { ...b[j], id: 'transcendent', t: 2 }
@@ -479,17 +521,17 @@ function moves(state, cards, limit, farm) {
     const choices = []
     for (const [i, near] of frontier) {
       if (!eligible(b, i, card, near)) continue
-      const degree = near.filter((j) => connects(card, b[j])).length
+      const degree = near.filter((j) => connects(card, b[j], i, j)).length
       const onward = adj[i].filter((j) => !b[j]).length
-      const end = near.some((j) => connects(card, b[j]) && linked(b, j).length + Number(j === 76) <= 1)
-      const join = adj[i].some((j) => !active.has(j) && needsConnection(b[j]) && connects(card, b[j]))
+      const end = near.some((j) => connects(card, b[j], i, j) && linked(b, j).length + Number(j === 76) <= 1)
+      const join = adj[i].some((j) => !active.has(j) && needsConnection(b[j]) && connects(card, b[j], i, j))
       const bridge = join || (!active.has(royal) && adj[i].includes(royal))
       const upgrades = near.filter(
         (j) => rooms[b[j].id].upgrades.includes(card.id) || rooms[card.id].upgrades.includes(b[j].id),
       ).length
       const rank = upgrades * 4 + Number(end) * 3 + Number(bridge) * 10 + onward - (degree - 1) * 2
       const tail = state.moves.at(-1)?.i
-      const continues = tail !== undefined && near.includes(tail) && connects(card, b[tail])
+      const continues = tail !== undefined && near.includes(tail) && connects(card, b[tail], i, tail)
       const bends = route ? (continues ? 22 : 0) + (end ? 12 : 0) - Math.max(0, degree - 1) * 48 : 0
       choices.push({ i, rank: rank + bends, degree, end, onward, join, bridge, bends, upgrades })
     }
@@ -502,13 +544,19 @@ function moves(state, cards, limit, farm) {
       const score = lastingValue(next, access, rules)
       const path = card.id === 'path'
       const sidePath =
-        path && degree === 1 && !end && policy?.buffers && !bridge && active.size + 1 <= policy.pathLimit
+        path &&
+        degree === 1 &&
+        !end &&
+        policy?.buffers &&
+        policy.expandPaths &&
+        !bridge &&
+        active.size + 1 <= policy.pathLimit
       const growth = sidePath
         ? 0
         : (end ? (policy?.maintenance ? 1 : 6) : -5) + (onward ? 1 : -3) - Math.max(0, degree - 1) * 15
       const penalty = sidePath
         ? 6
-        : path && policy && active.size >= policy.pathLimit && !bridge
+        : path && policy && (!policy.expandPaths || active.size >= policy.pathLimit) && !bridge
           ? 18
           : path
             ? end && onward && degree <= 1
@@ -577,7 +625,11 @@ function growthMove(state, cards, candidates) {
     )
       return { ...next, extension: 'reconnect' }
     if (next.modifiers > state.modifiers) return { ...next, extension: 'bonus' }
-    if (card.id === 'path' && adj[i].some((j) => !next.b[j] && adj[j].every((k) => !state.b[k])))
+    if (
+      card.id === 'path' &&
+      state.policy.expandPaths &&
+      adj[i].some((j) => !next.b[j] && adj[j].every((k) => !state.b[k]))
+    )
       return { ...next, extension: 'space' }
   }
 }

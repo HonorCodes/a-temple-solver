@@ -35,7 +35,7 @@ Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25
 
 ## Plan your own turn
 
-1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. Use a brush for repeated rooms.
+1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. If a room turned into a Path, tap that Path and turn on **Former room**.
 2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room for one destabilisation.
 3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
 4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
@@ -71,7 +71,7 @@ Turn on **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s In
 
 1. In a level 75+ temple, mark the Architect where he appears in game. Add Royal Access only if it’s already on your board. Lock the layout and enter your cards.
 2. Watch the teal route as you add cards. Dashed tiles show gaps. When the hand can finish the route, the board shows the number of placements. Select **Solve rush** and follow the numbers.
-3. Select **Architect defeated** after the fight. Mark the tiles offered for Royal Access. Use **Add another card** if a reward could bridge a gap. Select **Find best tile** for one card or **Solve rewards** for several. Skip this step if you already have Royal Access.
+3. Select **Architect defeated** after the fight. Enter all the cards you see, including Royal Access if offered. Mark the highlighted tiles once and select **Solve rewards**. Rush can use another reward to close a gap.
 4. **Keep Royal Access separate until you can also reach E1.** You can reach E1 first or finish both routes in one turn. A vault can connect the two. Entering with only Royal Access connected risks losing the chamber on exit.
 5. When both connect to the entrance, complete the Royal Access ritual. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
@@ -99,16 +99,32 @@ Use three **Temple Tablets** when you have the slots. Look for a **5–10% chanc
 Match the Architect’s Chamber during setup. When you connect it, the solver asks about the fight. Select **Architect defeated** to enter the rewards. If you’re already at the console, you can also open it from the map in **Plan**. Selecting **Finish turn** clears unused cards.
 
 1. Check the level range. Use **Before Doryani** for the early console without a fight. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
-2. Select each card the console offers. Mark only the tiles the game highlights for that card. If every card shares the same options, select **Use these tiles for all cards**.
-3. Select **Solve rewards**. Check the numbered tiles and confirm. When the temple closes, tap the Architect’s new tile. The solver keeps your new rewards for the next run.
+2. Tap each offered card, once per copy. Mark the highlighted tiles **once for the whole hand**. You can edit the cards without losing your tile selection.
+3. Select **Solve rewards**. Check any medallion suggestion before placing the numbered cards. Skip the rest. When the temple closes, tap the Architect’s new tile.
 
-Estazunti adds a placement slot. Mark it when it appears. Hayoxi rerolls one reward. Replace that card with the new one. Puhuarte only rerolls ordinary cards.
+**Estazunti** adds a placement slot. Mark the new tile after using it. **Hayoxi** rerolls one restricted reward. Enter the new card and solve again. Choose **Keep cards** to skip a medallion suggestion.
 
 The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths. Once the entrance reaches a restricted room, skipping its reward won’t save it. Check **Visit this run** before leaving. The **Treasure Vault** in a normal hand has a different trigger. Opening its central vault destabilises the room.
 
 If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber, mark the eligible rooms. The solver checks the upgrade against lost bonuses and skips sacrifices that break the chain.
 
-### Use upgrade medallions
+### Choose which medallions to keep
+
+Open **Turn details** to see why the solver saved a copy. With six slots, keep the ones that help your current goal.
+
+- **Rush** · Keep **Puhuarte** for stalled hands and **Uromoti** for a missing link. Check the room named on each Uromoti.
+- **Building** · Keep room cards for repairs. Use **Quipolatl** for upgrades and **Juatalotli** to protect a valuable room for one run. Save **Estazunti** and **Hayoxi** for the Architect’s console if you have space.
+- **Farming** · Keep repairs and protection. Add **Zantipi** when you can handle harder runs.
+
+#### Set a Waystone limit
+
+Open **Add Medallion… → Waystone mods**. Match the active modifiers in game. Set **Farm up to** to one for a first try, or leave it off to save every copy. Once your temple reaches the Farming stage, the solver recommends enough copies to reach your limit. Rush saves them.
+
+Each Zantipi adds one random Waystone modifier, up to eight. The modifiers reroll on each opening. The temple loses one modifier every ten openings. Lowering the limit stops further use until the count falls below it. It won’t remove active modifiers.
+
+The counter starts at ten when you add your first modifier. Adjust it if you started tracking partway through. Card rerolls don’t advance it. The bonus panel lists room effects only.
+
+#### Upgrade a room
 
 Add one **Quipolatl** for each copy you have. If you’ve unlocked **Transcendent Progress**, turn it on in the medallion picker. The solver favors tier III → IV upgrades and keeps spare copies for later.
 
@@ -127,6 +143,18 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Match the board after each run.** Tap lost rooms or tap a red × to restore one. The solver updates tiers and bonuses when neighbors or powered Paths change. Select **Path** to match new exits or **Edit** to correct a tier.
 
 Confirm the changes to start your next hand. The layout stays locked between runs. Remove any medallions you spent outside the plan.
+
+### Recover a crowded temple
+
+Paths can bridge gaps, power rooms and help medallion drops. Each one also takes a tile that could hold a bonus room. The solver checks your room target, existing Paths, open space and recent progress.
+
+**Can’t place a Path?** A room that became a Path can carry the route without supporting new Path cards. Tap it and turn on **Former room**. You can also tap the suggested placement to correct its source. The solver tracks new conversions automatically when you record them. Older layouts need this correction once.
+
+One exit on the new card must point at an existing Path card. The exits don’t have to match. A Generator needs a Path exit facing it.
+
+Keep a productive farm and let normal runs open space. If Paths crowd out your goal, **Rush to clear space** starts a temporary boss rush. The Architect can clear some Paths. Atziri usually clears more. Both fights can cost valuable rooms.
+
+Match the surviving layout after each run. The solver resumes farming when the crowding clears or after you defeat Atziri. Your target and farming history stay intact. **New temple** only resets the planner.
 
 ### Estimate time and maps
 

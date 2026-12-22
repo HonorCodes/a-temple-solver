@@ -30,7 +30,7 @@ function distances(board, costs, start, forward = false) {
     const i = queue[h]
     for (const j of adj[i]) {
       const d = distance[i] + costs[j]
-      if (d >= distance[j] || (board[i] && board[j] && !connects(board[i], board[j]))) continue
+      if (d >= distance[j] || (board[i] && board[j] && !connects(board[i], board[j], i, j))) continue
       const from = board[forward ? i : j]
       if (from && !board[forward ? j : i] && !canExtendFrom(from)) continue
       distance[j] = d
@@ -39,6 +39,21 @@ function distances(board, costs, start, forward = false) {
     }
   }
   return { distance, parent }
+}
+
+function canFinishAt(board, i, target, needsDoor) {
+  const active = reachable(board)
+  const near = adj[i].filter((j) => active.has(j))
+  return possibleDraws.some((card) => {
+    if (!eligible(board, i, card, near)) return false
+    if (card.id === 'sacrifice' && board.some((c) => c?.id === 'sacrifice')) return false
+    const connected = reachable(place(board, i, card))
+    return (
+      connected.has(target) &&
+      (!needsDoor || connected.has(door)) &&
+      [...active].every((j) => connected.has(j))
+    )
+  })
 }
 
 export function bossRoute(board) {
@@ -76,12 +91,14 @@ export function bossRoute(board) {
   }
   const tiles = [...route]
   const gaps = tiles.filter((i) => !board[i])
-  return { stage, target, tiles, gaps, ready: !gaps.length, cost }
+  const detour = gaps.length === 1 && !canFinishAt(board, gaps[0], target, access >= 0)
+  return { stage, target, tiles, gaps, ready: !gaps.length, cost, detour }
 }
 
 function comparePlans(a, b) {
   return (
     a.route.gaps.length - b.route.gaps.length ||
+    Number(a.route.detour) - Number(b.route.detour) ||
     a.moves.length - b.moves.length ||
     Number(a.openedEarly) - Number(b.openedEarly) ||
     Number(b.active.has(door)) - Number(a.active.has(door)) ||
@@ -238,7 +255,11 @@ function rushReroll(state, count, cap) {
   const redraw = { ...state, remaining: possibleDraws.map((_, i) => i) }
   for (const next of placements(redraw, possibleDraws, cap, options(board, active))) {
     const path = bossRoute(next.board)
-    if (!path.tiles.length || path.gaps.length >= route.gaps.length) continue
+    if (
+      !path.tiles.length ||
+      path.gaps.length + Number(path.detour) >= route.gaps.length + Number(route.detour)
+    )
+      continue
     if (!next.exposed || path.gaps.length < count) return true
   }
   return false

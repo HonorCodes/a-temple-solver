@@ -1,4 +1,4 @@
-import { architect, newEncounter, pool, restoreEncounter } from './encounters.mjs'
+import { architect, restoreEncounter } from './encounters.mjs'
 import { rooms, offered, restricted } from './rooms.mjs'
 import {
   afterRun,
@@ -12,6 +12,7 @@ import {
   defaultFarm,
   validFarm,
   forecast,
+  recoveryPlan,
   roomCount,
 } from './engine.mjs'
 export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
@@ -20,20 +21,34 @@ export const medallions = {
   upgrade: ['Quipolatl', '+1 tier per room'],
   reroll: ['Puhuarte', 'Reroll the remaining unrestricted cards.'],
   add: ['Uromoti', 'Add the room named on this medallion.'],
-  extra: ['Estazunti', 'Place an extra restricted card after defeating the Architect.'],
+  extra: ['Estazunti', 'Add a placement slot at the Architect’s console.'],
   reward: ['Hayoxi', 'Reroll the reward on a restricted card.'],
-  waystone: ['Zantipi', 'Add a random Waystone modifier.'],
+  waystone: ['Zantipi', 'Add a random Waystone modifier. Max 8.'],
 }
+export function waystoneSettings(saved) {
+  const validCount = (n) => Number.isInteger(n) && n >= 0 && n <= 8
+  const active = validCount(saved?.active) ? saved.active : 0
+  const target = validCount(saved?.target) ? saved.target : 0
+  const remaining = saved?.remaining
+  return {
+    active,
+    target,
+    remaining: active && Number.isInteger(remaining) && remaining > 0 && remaining <= 10 ? remaining : 10,
+  }
+}
+
 export const initial = () => ({
   board: start(),
   hand: [],
   inventory: [],
+  waystones: waystoneSettings(),
   turn: 1,
   phase: 'setup',
   atlasReady: false,
   progress: false,
   prerogative: false,
   rush: false,
+  recovering: false,
   consoleUsed: false,
   encounter: null,
   run: null,
@@ -54,6 +69,7 @@ function cleanTile(c) {
     throw Error()
   return {
     ...tile(c.id, c.t, c.mask),
+    ...(c.id === 'path' && typeof c.converted === 'boolean' ? { converted: c.converted } : {}),
     locked: c.locked === true,
     ...(c.upgraded === true ? { upgraded: true } : {}),
   }
@@ -63,12 +79,14 @@ export function restore(raw) {
     board,
     hand,
     inventory,
+    waystones,
     turn,
     phase,
     atlasReady,
     progress,
     prerogative,
     rush,
+    recovering,
     pending,
     turnStart,
     farm,
@@ -102,11 +120,13 @@ export function restore(raw) {
   )
     throw Error()
   const layout = board.map((c) => (c === null ? null : cleanTile(c)))
+  if (layout[76]) delete layout[76].converted
   const migrated = cards.length !== hand.length || items.length !== inventory.length
   const state = {
     board: layout,
     hand: cards.map(cleanTile),
     inventory: items,
+    waystones: waystoneSettings(waystones),
     turn,
     consoleUsed: consoleUsed === true,
     encounter:
@@ -119,6 +139,7 @@ export function restore(raw) {
     progress: progress === true,
     prerogative: prerogative === true,
     rush: rush === true,
+    recovering: rush === true && recovering === true,
     pending:
       roomCount(pending?.before) && roomCount(pending.sent)
         ? { before: pending.before, sent: pending.sent, ...(pending.rush === true ? { rush: true } : {}) }
@@ -199,9 +220,30 @@ export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
   return { step, rewards: [], edits: {}, atziri: false, architectDefeated: false, sacrificed: false }
 }
 
-export function submitHand(state, board, reroll = false) {
+export function waystonePlan(state, plan) {
+  const { active, target } = waystoneSettings(state.waystones)
+  const held = state.inventory.filter((k) => k === 'waystone').length
+  if (active === 8) return { use: 0, reason: 'Eight modifiers active' }
+  if (state.rush || plan.route || beginRun(plan.board).step === 'atziri')
+    return { use: 0, reason: 'Save for farming' }
+  if (plan.reroll) return { use: 0, reason: 'Finish the hand first' }
+  if (forecast(plan.board, state.farm).stage !== 'Farming')
+    return { use: 0, reason: 'Build the temple first' }
+  if (!target) return { use: 0, reason: 'Set a farming limit', suggest: held > 0 }
+  return { use: Math.min(held, Math.max(0, target - active)), reason: 'Farming limit reached' }
+}
+
+function openTemple(settings, added) {
+  const { active, target, remaining } = waystoneSettings(settings)
+  const count = active + added
+  if (!count || remaining === 1) return { active: Math.max(0, count - 1), target, remaining: 10 }
+  return { active: count, target, remaining: remaining - 1 }
+}
+
+export function submitHand(state, board, reroll = false, added = 0) {
   return {
     ...trackTurn(state, board, reroll),
+    waystones: reroll ? state.waystones : openTemple(state.waystones, added),
     board,
     hand: [],
     run: reroll ? null : beginRun(board, state),
@@ -210,11 +252,24 @@ export function submitHand(state, board, reroll = false) {
   }
 }
 
-export function recordPlan(state, plan, reroll = false) {
+export function medallionUse(state, plan, reroll = plan.reroll) {
   const copy = reroll ? state.inventory.indexOf('reroll') : -1
-  if (reroll && (copy < 0 || !plan.reroll || !plan.skipped.length)) return null
-  const inventory = state.inventory.filter((_, i) => i !== copy && !plan.spend.some((s) => s.n === i))
-  return { ...submitHand(state, plan.board, reroll), inventory }
+  const waystone = waystonePlan(state, plan)
+  const spent = new Set(plan.spend.map((s) => s.n))
+  let left = waystone.use
+  const inventory = state.inventory.filter((item, i) => {
+    if (i === copy || spent.has(i)) return false
+    if (item !== 'waystone' || !left) return true
+    left--
+    return false
+  })
+  return { inventory, waystone }
+}
+
+export function recordPlan(state, plan, reroll = false) {
+  if (reroll && (!state.inventory.includes('reroll') || !plan.reroll || !plan.skipped.length)) return null
+  const { inventory, waystone } = medallionUse(state, plan, reroll)
+  return { ...submitHand(state, plan.board, reroll, waystone.use), inventory }
 }
 
 function restoreRun(state, saved) {
@@ -239,13 +294,6 @@ function restoreRun(state, saved) {
   return run
 }
 
-export function consoleCards(state) {
-  const event = newEncounter('console', state.atlasReady)
-  if (state.run && state.rush && pool(state.board, event).includes('access'))
-    event.cards.push({ id: 'access', tiles: [] })
-  return event
-}
-
 export function runLayout(state) {
   const { run, board } = state
   const entered = board.slice()
@@ -262,6 +310,7 @@ export function runLayout(state) {
     if (
       c?.id !== next?.id ||
       c?.mask !== next?.mask ||
+      !!c?.converted !== !!next?.converted ||
       c?.t !== next?.t ||
       !!c?.upgraded !== !!next?.upgraded
     )
@@ -291,7 +340,16 @@ export function restoreRunTile(state, i) {
 }
 
 export function completeRun(state, board) {
-  return { ...finishRun({ ...state, board }), board, run: null, consoleUsed: false, encounter: null }
+  const finished =
+    state.recovering && (state.run.atziri || recoveryPlan(board, state.farm)?.action !== 'rush')
+  return {
+    ...finishRun({ ...state, board }),
+    ...(finished ? { recovering: false, rush: false } : {}),
+    board,
+    run: null,
+    consoleUsed: false,
+    encounter: null,
+  }
 }
 
 export function applyEncounter(state, board) {
