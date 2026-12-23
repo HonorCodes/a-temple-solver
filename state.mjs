@@ -513,7 +513,13 @@ export function applyEncounter(state, board) {
   } else if (pending) pending = { ...pending, sent: forecast(board).count }
   if (run) {
     const edits = { ...run.edits }
-    for (const i of Object.keys(edits)) if (state.board[i]?.id !== board[i]?.id) delete edits[i]
+    for (const [i, edit] of Object.entries(edits)) {
+      const before = state.board[i]
+      const next = board[i]
+      if (before?.id !== next?.id) delete edits[i]
+      else if (edit && edit.id === before?.id && edit.t === before.t && next.t !== before.t)
+        edits[i] = { ...edit, t: next.t }
+    }
     run = { ...run, edits, sacrificed: run.sacrificed || !consoleUsed }
   }
   return {

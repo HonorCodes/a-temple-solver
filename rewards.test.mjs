@@ -121,6 +121,27 @@ test('a late sacrifice preserves recorded losses on rooms that gained tiers', ()
   assert.equal(result[75], null)
 })
 
+test('reselecting the current tier does not undo a later sacrifice upgrade', () => {
+  const board = start()
+  board[67] = tile('sacrifice')
+  board[75] = tile('path')
+  const encounter = { ...newEncounter('altar'), tiles: [75], review: true }
+  const plan = encounterPlan(board, encounter, false)
+  assert.equal(plan.board[67].t, 2)
+  for (const [edit, expected] of [
+    [{ ...board[67] }, 2],
+    [tile('sacrifice', 3), 3],
+    [tile('path', 1, 5), 1],
+  ]) {
+    const run = amendRun(beginRun(board), board, 67, edit)
+    const state = { ...initial(), phase: 'plan', board, run, encounter }
+    const saved = restore(JSON.stringify({ ...state, ...applyEncounter(state, plan.board) }))
+    const result = runLayout(saved).board[67]
+    assert.equal(result.t, expected)
+    assert.equal(result.id, edit.id)
+  }
+})
+
 test('a new console reward replaces an earlier edit on that tile', () => {
   const board = temple()
   const run = { ...beginRun(board), edits: { 0: null, 75: tile('architect') } }
