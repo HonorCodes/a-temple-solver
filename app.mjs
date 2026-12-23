@@ -96,6 +96,7 @@ function calculate(kind) {
       : {
           ...state,
           board: plan.board,
+          inventory: medallionUse(state, plan).inventory,
           hand: null,
           used: projection.used,
           architectDefeated: projection.architectDefeated,
@@ -465,7 +466,7 @@ function modeSwitch() {
       'farm',
       'Full Temple',
       'vault',
-      'Build a long chain to the Architect. Keep him alive and clear the rooms each run for currency, gold and gear.',
+      'Build a long chain for monster drops, chests and Infusers. The route adapts to your rooms. Leave the Architect alive once connected.',
     ],
     [
       'smithies',
@@ -1957,12 +1958,11 @@ function showGuide() {
  <p><strong>Architect.</strong> Defeat him for new offers or to move his room. Once you finish the chain, leave him alive to limit losses.</p>
  </details>
  <details class="medGuide"><summary>Build a Full Temple chain</summary>
- <p>Earn all 36 Temple points. Aim for 50 rooms. Keep a productive layout if you already have one.</p>
- <p><strong>Build Paths to B2.</strong> Place an Armoury at B1. Extend around the edge with Garrisons and Commanders. Alternate Smithies and Golem Works along the A column.</p>
- <p><strong>Move the Architect.</strong> Once you reach G8, aim for F4. Keep F4 and its eight neighbors clear until he moves there. Check his new tile after each fight.</p>
- <p><strong>Save six Uromoti.</strong> Keep two Alchemy Labs, two Thaumaturges, one Corruption Chamber and one Armoury. Wait for a Sacrificial Chamber card to connect G8 to H2.</p>
- <p><strong>Keep the route open.</strong> Leave the Labs at H8 and H3 at tier II or lower. A tier III Lab can force a boss fight that costs you the room.</p>
- <p><strong>Reach the Architect from E4.</strong> Leave him alive and skip Atziri. Add spare branches in the middle to absorb losses. Repair gaps first.</p>
+ <p>Earn all 36 Temple points and aim for 50 rooms. Follow the underlined step for your board. Either route can start on the left or right.</p>
+ <p><strong>Armoury start.</strong> Use temporary Paths to reach the edge. Build out from the Armoury in both directions. Save two Alchemy Labs, two Thaumaturges, a Corruption Chamber and an Armoury on Uromoti. A Sacrificial Chamber completes the link.</p>
+ <p><strong>Generator start.</strong> Keep the Path at E8. Build Smithies and Golem Works around the edge. Take Infusers from tier III and IV Smithies.</p>
+ <p><strong>Temporary Paths.</strong> Only mark losses you see in game. The solver fills gaps as they open. Keep Alchemy Labs on the chain below tier III when possible.</p>
+ <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Add spare branches to absorb losses. Repair gaps first.</p>
  </details>
  ${medallionGuide()}
  <details class="medGuide"><summary>Too many Paths?</summary>

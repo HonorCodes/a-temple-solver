@@ -135,13 +135,18 @@ The estimate counts the three highest tiers of each room type at full value. Ext
 
 ### Build a Full Temple chain
 
-Earn all 36 Temple points and aim for **50 rooms**. At 40 or more target rooms, the planner looks for a long chain. If another layout blocks that route, it builds from your existing rooms. Hover over the underlined step or tap it for details.
+Earn all 36 Temple points and aim for **50 rooms**. Set a target of at least 40 to use the long chain. Hover over the underlined step or tap it to see what to do next.
 
-1. **Reach B2 with Paths.** Place an Armoury at B1 and build in both directions. Alternate Smithies and Golem Works along the A column. On the other side, use a Spymaster between two Garrisons to create Legion Barracks.
-2. **Follow the edge to G8.** Extend with Garrisons and Commanders. Use spare rooms to protect the end while you wait for cards.
-3. **Make space for the Architect.** Aim for F4 after the outer chain reaches G8. Keep the nine tiles from E3 to G5 clear until he arrives. Defeating him can move his room. Confirm where he lands after each attempt.
-4. **Save six Uromoti for the next section.** Keep two Alchemy Labs, two Thaumaturges, one Corruption Chamber and one Armoury. When a Sacrificial Chamber card appears, build from H8 to H2.
-5. **Connect to the Architect from E4.** Keep the Alchemy Labs at H8 and H3 at tier II or lower. A tier III Lab can force a fight that costs you the room.
+Full Temple compares two routes in both directions. It weighs the rooms you can keep, monster and chest bonuses, Infusers, spare branches, and the time and medallions needed to finish. It uses your recent runs to estimate the cost of rebuilding. These estimates can guide a placement, but they cannot predict currency per hour.
+
+| Opening | How to build |
+| --- | --- |
+| **Armoury** | Use temporary Paths to reach B2 or H2. Place the Armoury on the edge. Build Smithies and Golem Works on one side, Garrisons and Commanders on the other. |
+| **Generator** | Keep the Path at E8 with an exit toward the Generator. Extend temporary Paths up the middle. Alternate Smithies and Golem Works around the edge. Collect Infusers from tier III and IV Smithies. |
+
+For the Armoury route, save two Alchemy Labs, two Thaumaturges, one Corruption Chamber and one Armoury on Uromoti. When you draw a Sacrificial Chamber, use the seven cards to connect the next section. Keep the two Labs at tier II or lower if possible. A tier III Lab can force a fight that costs you the room.
+
+Follow the coordinates on your board. If the solver asks you to move the Architect, keep the indicated tile and its neighbors clear. Check where he lands after each fight. Mark temporary Paths as lost only when they disappear in game.
 
 Once the chain connects, **leave the Architect alive and skip Atziri**. Take Armoury and Smithy rewards. Add spare branches in the center to absorb losses. Opened Treasure Vaults and sacrificed Spymasters can disappear in addition to normal losses.
 
