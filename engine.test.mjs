@@ -20,6 +20,7 @@ import {
   adj,
   linked,
   totals,
+  displayedTotals,
   reachable,
   disconnected,
   exposedRewards,
@@ -91,6 +92,8 @@ test('Spymaster and Armoury convert a Garrison to Legion III', () => {
   assert.equal(next[67].id, 'legion')
   assert.equal(next[67].t, 3)
   assert.equal(b[67].id, 'garrison')
+  assert.equal(totals(next).rare, 35)
+  next[75] = tile('golem')
   assert.ok(Math.abs(totals(next).rare - 37.8) < 1e-8)
 })
 test('a fourth equal bonus contributes 90 percent and isolated rooms do not contribute', () => {
@@ -196,6 +199,23 @@ function surgeonTurn() {
   board[35] = tile('gems')
   return board
 }
+
+test('the eight visible bonuses match the full Atlas console with three Workshops', () => {
+  const board = surgeonTurn()
+  const result = displayedTotals(board, reachable(board), atlasRules({ atlasReady: true }))
+  assert.deepEqual(result, {
+    packs: 19,
+    gold: 59,
+    rareEffect: 16,
+    humanoidEffect: 41,
+    rarity: 41,
+    constructEffect: 29,
+    chestRarity: 24,
+    normalEffect: 16,
+    golemEffect: 45,
+    thaumEffect: 16,
+  })
+})
 
 test('Flesh Surgeon matches the ten lit console tiles with a Currency Vault at B1', () => {
   const board = surgeonTurn()
@@ -335,16 +355,17 @@ test('an all-Path hand opens space with a single card on a new board', () => {
 test('a small bonus can break a sequence of skipped hands without spending a stored room', () => {
   const board = start()
   board[67] = tile('vault')
-  for (const id of ['smithy', 'surgeon', 'golem']) {
+  for (const id of ['smithy', 'surgeon']) {
     const hand = [tile(id)]
     const result = solve(board, hand, [])
-    assert.equal(result.extension, 'bonus')
+    if (id === 'surgeon') assert.equal(result.extension, 'bonus')
     assert.deepEqual(
       result.moves.map((m) => m.index),
       [0],
     )
     assert.ok([75, 77].includes(result.moves[0].i))
   }
+  assert.deepEqual(solve(board, [tile('golem')], []).moves, [])
   const saved = solve(board, [tile('reward')], ['add:smithy'])
   assert.deepEqual(saved.moves, [])
   assert.deepEqual(saved.spend, [])
@@ -545,8 +566,7 @@ test('the same hand opens a path early and leaves the farming layout alone at th
 
 test('slow maps can justify an extra room instead of waiting for the next hand', () => {
   const { board } = demo()
-  const run = (mapMinutes) =>
-    solve(board, [tile('generator'), tile('generator')], [], { ...defaultFarm, mapMinutes })
+  const run = (mapMinutes) => solve(board, [tile('golem'), tile('golem')], [], { ...defaultFarm, mapMinutes })
   assert.equal(run(1).moves.length, 1)
   assert.equal(run(10).moves.length, 2)
 })
@@ -641,7 +661,10 @@ test('Royal Access prefers E1 and priority switches to currency after Atlas comp
   assert.equal(encounterPlan(board, event, true).board[4].id, 'reward')
   event.cards = [{ id: 'access' }]
   event.tiles = [77, 4]
-  assert.equal(encounterPlan(board, event, true).board[4].id, 'access')
+  const farm = encounterPlan(board, event, true)
+  assert.deepEqual(farm.moves, [])
+  assert.equal(farm.optional[0].i, 4)
+  assert.equal(encounterPlan(board, { ...event, picks: [0] }, true).board[4].id, 'access')
 })
 
 test('a saved console keeps duplicate draws and drops invalid tile selections', () => {
@@ -946,7 +969,7 @@ test('an occupied but isolated E1 does not make a Royal Access slot safe', () =>
     event.tiles = [58]
     assert.deepEqual(encounterPlan(board, event, true, rush).moves, [])
     event.tiles.push(72)
-    assert.equal(encounterPlan(board, event, true, rush).board[72].id, 'access')
+    assert.equal(encounterPlan(board, { ...event, picks: [0] }, true, rush).board[72].id, 'access')
   }
   for (const i of [58, 49, 40, 31, 22, 13]) board[i] = tile('path')
   event.tiles = [77]
@@ -1018,14 +1041,15 @@ test('a console bridge cannot expose the key without a reachable door in either 
   encounter.tiles.push(4)
   for (const rush of [true, false]) {
     const result = encounterPlan(board, encounter, false, rush)
-    assert.equal(result.moves.length, rush ? 1 : 3)
+    assert.equal(result.moves.length, rush ? 2 : 3)
+    if (rush) assert.equal(result.board[14].id, 'reward')
     assert.equal(beginRun(result.board, { rush }).step, 'atziri')
   }
   encounter.tiles.push(0, 18, 36, 54, 8, 26, 44, 62, 80)
   const crowded = encounterPlan(board, encounter, false, true)
   assert.deepEqual(
     crowded.moves.map((m) => m.i),
-    [4],
+    [4, 14],
   )
   assert.equal(beginRun(crowded.board, { rush: true }).step, 'atziri')
 })
@@ -1335,10 +1359,10 @@ test('a reroll keeps placed rooms, consumes one copy, and starts no run until co
   assert.deepEqual(completeRun(next, next.board).farm.history, [{ before: 1, sent: 3, kept: 3 }])
 })
 
-test('Puhuarte waits at the farming target or on a full board, and never rerolls stored rooms', () => {
+test('Puhuarte can improve a farm at its room target but waits on a full board or stored cards', () => {
   const state = { ...demo(), hand: Array(4).fill(tile('path')), inventory: ['reroll'] }
   const farm = { ...defaultFarm, target: 8 }
-  assert.equal(calculatePlan({ ...state, farm }).reroll, false)
+  assert.equal(calculatePlan({ ...state, farm }).reroll, true)
   assert.equal(calculatePlan(state).reroll, true)
   state.board = Array.from({ length: 81 }, () => tile('path'))
   assert.equal(calculatePlan(state).reroll, false)
@@ -1407,7 +1431,7 @@ test('Transcendent Progress unlocks tier IV for natural upgrades and Quipolatl',
   assert.equal(place(b, 58, upgrade)[67].t, 3)
   assert.equal(place(b, 58, upgrade, atlasRules({ progress: true }).cap)[67].t, 4)
   const full = atlasRules({ atlasReady: true })
-  assert.deepEqual(full, { cap: 4, retention: 0.15 })
+  assert.deepEqual(full, { cap: 4, retention: 0.15, fullAtlas: true })
   assert.equal(place(b, 58, upgrade, full.cap)[67].t, 4)
   const solo = start()
   solo[67] = tile('alchemy', 3)
@@ -1430,8 +1454,8 @@ test('each Quipolatl gets a distinct target and tier IV takes priority over an e
   assert.deepEqual(calculatePlan(state).spend, [{ n: 1, i: 75 }])
   const plan = calculatePlan({ ...state, progress: true })
   assert.deepEqual(plan.spend, [
-    { n: 1, i: 67 },
-    { n: 2, i: 77 },
+    { n: 1, i: 77 },
+    { n: 2, i: 67 },
     { n: 4, i: 75 },
   ])
   assert.deepEqual(
@@ -1451,7 +1475,7 @@ test('lower tier upgrades still count when power or a new neighbour raises the r
   assert.equal(first.board[67].t, 2)
   const second = place(first.board, 66, tile('golem'), rules.cap)
   assert.equal(second[67].t, 3)
-  assert.deepEqual(solve(second, [], ['upgrade'], defaultFarm, rules).spend, [])
+  assert.deepEqual(solve(second, [], ['upgrade'], defaultFarm, rules).spend, [{ i: 66, n: 0 }])
   assert.equal(place(second, 75, tile('generator'))[67].t, 3)
   const powered = place(second, 75, tile('generator'), rules.cap)
   assert.deepEqual(powered[67], { ...tile('smithy', 4), upgraded: true })
@@ -1575,7 +1599,8 @@ test('post-run losses and restores update the surviving tiers and totals in eith
     state.run = amendRun(state.run, board, 68, null)
     const first = runLayout(restore(JSON.stringify(state)))
     assert.equal(first.board[67].t, 2)
-    assert.equal(totals(first.board).humanoidEffect, 30.5)
+    assert.equal(totals(first.board).humanoidEffect, 25)
+    assert.equal(totals(first.board).rarity, 12.2)
     assert.deepEqual(first.changes, [67, 68])
     assert.equal(first.board[75].t, 3)
     assert.equal(first.board[77].t, 3)
@@ -1649,6 +1674,7 @@ test('a lower Generator tier or a missing Path cuts power and the Flesh Surgeon 
 
 test('upgrading a Generator saves medallions on rooms that reach the cap through power', () => {
   const board = editTile(poweredBranch(), 74, null)
+  board[77] = tile('garrison', 3)
   const plan = solve(board, [], Array(4).fill('upgrade'))
   assert.deepEqual(plan.spend, [
     { i: 75, n: 0 },
@@ -2072,7 +2098,7 @@ test('the console changes the currency slot to keep Royal Access safe without sp
     cards: [{ id: 'access' }, { id: 'reward' }],
     tiles: [23, 21, 14],
   }
-  const plan = encounterPlan(board, event, true)
+  const plan = encounterPlan(board, { ...event, picks: [0] }, true)
   assert.equal(plan.board[21].id, 'reward')
   assert.equal(plan.board[14].id, 'access')
   assert.equal(royalAtRisk(plan.board), false)

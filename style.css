@@ -1792,6 +1792,45 @@ summary {
   width: 22px;
   height: 22px;
 }
+.content .strategy {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1.1fr) minmax(min-content, 0.9fr) minmax(min-content, 1.1fr);
+  container-type: inline-size;
+  margin-bottom: 16px;
+}
+.strategy button {
+  min-height: 44px;
+  white-space: nowrap;
+  gap: 5px;
+}
+.strategy button span {
+  text-decoration: underline dotted var(--gold) 1.5px;
+  text-underline-offset: 0.25em;
+}
+.strategy .glyph {
+  width: 23px;
+  height: 23px;
+}
+.strategy [data-act='rush'].active {
+  background: #182c27;
+  color: #b9f6e6;
+  border-color: #497e70;
+}
+@container (max-width: 370px) {
+  .strategy button {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .strategy .glyph {
+    width: 19px;
+    height: 19px;
+  }
+}
+@container (max-width: 335px) {
+  .strategy .glyph {
+    display: none;
+  }
+}
 .rushSwitch {
   width: 100%;
   justify-content: flex-start;
@@ -2027,20 +2066,8 @@ summary {
   .reviewing .steps {
     display: none;
   }
-  .reviewing .content:has(.actions) > .rushSwitch {
-    float: right;
-    width: auto;
-    max-width: 70%;
-    font-size: 13px;
-    margin-bottom: 8px;
-    padding-inline: 9px;
-  }
   .reviewing .content:has(.actions) > h2 {
-    line-height: 44px;
-    margin: 0;
-  }
-  .actions {
-    clear: both;
+    margin: 0 0 8px;
   }
   .actions .order {
     margin-top: 0;
@@ -2086,6 +2113,12 @@ button.instructionHint {
   text-align: inherit;
   text-decoration: underline dotted var(--gold) 1.5px;
   text-underline-offset: 0.23em;
+}
+@container (max-width: 283px) {
+  .content .strategy button {
+    font-size: 12px;
+    padding-inline: 1px;
+  }
 }
 #instructionDetail {
   position: fixed;

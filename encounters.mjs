@@ -8,9 +8,8 @@ import {
   reachable,
   tile,
   adj,
-  eligible,
-  options,
-  possibleDraws,
+  growthTiles,
+  blocksGrowth,
   sacrificePlan,
 } from './engine.mjs'
 
@@ -79,20 +78,6 @@ export function restoreEncounter(board, event) {
   return next
 }
 
-function growthTiles(board, active) {
-  const open = new Set()
-  for (const [i, near] of options(board, active)) {
-    if (possibleDraws.some((c) => eligible(board, i, c, near))) open.add(i)
-  }
-  return open
-}
-
-function blocksGrowth(board, open) {
-  if (!open.size) return false
-  for (const i of open) if (!board[i]) return false
-  return !growthTiles(board, reachable(board)).size
-}
-
 function rushRewards(board, projected, cards, open) {
   const royal = cards.find((c) => c.card.id === 'access')
   if (!royal && !projected.some((c) => c?.id === 'access')) return { moves: [] }
@@ -139,7 +124,23 @@ function rushRewards(board, projected, cards, open) {
     plans = safe.concat(provisional)
   }
   const best = plans.find((p) => !p.unsafe && p.route.tiles.length)
-  return best ? { moves: best.moves } : { moves: [], noSafeSlot: !!royal }
+  if (!best) return { moves: [], noSafeSlot: !!royal }
+  const moves = best.moves.slice()
+  for (const { index, card, choices } of cards) {
+    if (!['reward', 'gems'].includes(card.id) || moves.some((m) => m.index === index)) continue
+    for (const i of choices) {
+      if (moves.some((m) => m.i === i) || !adj[i].some((j) => best.route.tiles.includes(j))) continue
+      const candidate = [...moves, { index, card, i }]
+      const after = withRewards(projected, candidate)
+      if (!reachable(after).has(i) || blocksGrowth(after, open)) continue
+      if (royalAtRisk(withRewards(board, candidate)) || royalAtRisk(after)) continue
+      const route = bossRoute(after)
+      if (route.cost > best.route.cost || routeGaps(route) > routeGaps(best.route)) continue
+      moves.push({ index, card, i })
+      break
+    }
+  }
+  return { moves }
 }
 
 function withRewards(layout, moves) {
@@ -215,20 +216,21 @@ function optionalSlot(board, projected, moves, open, entry) {
   return best
 }
 
-function optionalRewards(board, projected, base, cards, picks, open) {
+function optionalRewards(board, projected, base, cards, picks, open, optionalKey) {
   let moves = base.moves
   function suggestions() {
-    const remaining = cards.filter((c) => c.card.id !== 'access' && !moves.some((m) => m.index === c.index))
-    if (!remaining.length) return []
-    const slot = optionalSlot(board, projected, moves, open, remaining[0])
-    if (!slot) return []
-    return remaining.map(({ card, index }) => ({
-      index,
-      i: slot.i,
-      card: { ...card, wanted: true },
-      optional: true,
-      replaces: slot.replaces,
-    }))
+    const remaining = cards.filter((c) => !moves.some((m) => m.index === c.index))
+    const normal = remaining.find((c) => c.card.id !== 'access')
+    const slot = normal && optionalSlot(board, projected, moves, open, normal)
+    return remaining.flatMap((entry) => {
+      const { card, index } = entry
+      const choice =
+        card.id === 'access' ? optionalKey && optionalSlot(board, projected, moves, open, entry) : slot
+      if (!choice) return []
+      return [
+        { index, i: choice.i, card: { ...card, wanted: true }, optional: true, replaces: choice.replaces },
+      ]
+    })
   }
   let optional = suggestions()
   for (const index of picks) {
@@ -241,7 +243,7 @@ function optionalRewards(board, projected, base, cards, picks, open) {
 }
 
 export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
-  if (event.kind === 'altar') return sacrificePlan(board, event.tiles, rules.cap)
+  if (event.kind === 'altar') return sacrificePlan(board, event.tiles, rules.cap, rules)
   const allowed = pool(board, event)
   const slots = [...new Set(event.tiles)].filter((i) => canMark(board, 'console', i))
   const projected = afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board
@@ -278,5 +280,7 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
         cards.filter((c) => priority.includes(c.card.id)),
         open,
       )
-  return optionalRewards(board, projected, base, cards, event.picks ?? [], open)
+  const optionalKey = atlasReady && !rush
+  if (optionalKey) base.moves = base.moves.filter((m) => m.card.id !== 'access')
+  return optionalRewards(board, projected, base, cards, event.picks ?? [], open, optionalKey)
 }
