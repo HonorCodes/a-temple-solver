@@ -1,5 +1,8 @@
 import { biomes } from './rooms.mjs'
 const drawings = {
+  camera: 'M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  clipboard: 'M8 5H5v16h14V5h-3M8 3h8v5H8zM9 12h6M9 16h4',
+  upload: 'M12 16V3M6 9l6-6 6 6M3 15v6h18v-6',
   undo: 'M8 4 3 9l5 5M3 9h10a7 7 0 0 1 0 14h-3',
   redo: 'm16 4 5 5-5 5m5-5H11a7 7 0 0 0 0 14h3',
   reset: 'M3 4v6h6M4 9a9 9 0 1 1 0 7',
@@ -26,7 +29,7 @@ export function icon(k) {
   return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${drawings[k]}"/></svg>`
 }
 
-const artwork = {
+export const artwork = {
   ...Object.fromEntries(biomes.map((biome) => [biome, 'IconBiome' + biome])),
   gems: 'IconRewardGem',
   augments: 'IconRewardSocketable',
@@ -55,7 +58,7 @@ const artwork = {
   sacrificial: 'SacrificeRoom',
   atziri: 'IconAtziri',
 }
-const medallionArt = {
+export const medallionArt = {
   lock: 'MedallionPreventDeletionOfRoom',
   upgrade: 'MedallionLevelUpRoom',
   reroll: 'MedallionRerollRemainingRewardRoom',

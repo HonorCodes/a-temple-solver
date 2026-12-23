@@ -56,6 +56,14 @@ Monster item rarity rises from **25% to 52%**. Monster packs fall from **33% to 
 
 If you skip the entire hand, hold **Ctrl** and click **Run Temple** or accept the controller prompt. Unused cards expire.
 
+### Paste a screenshot
+
+Open the Temple Console with your cards and medallions visible. Paste a screenshot anywhere in the planner with **Ctrl+V** or **⌘V**, or select **Paste screenshot** to choose a file. Keep Atziri or the entrance in the frame and move the cursor off the board to hide tooltips.
+
+Check the preview, tap any highlighted slots, then choose **Apply & solve**. **Apply only** lets you edit first. Cropped lists stay unchecked and hidden panels keep their saved contents. Use **Undo** to revert the import.
+
+Screenshots stay on your device. A fresh screenshot can’t show which Paths used to be rooms. Mark those in **Edit** if needed.
+
 ### One plan for each stage
 
 The room target sets the pace. The solver weighs loot, upgrades and the cost of losing rooms. A smaller temple can be worth keeping.

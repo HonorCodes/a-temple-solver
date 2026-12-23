@@ -1485,6 +1485,12 @@ function review() {
     ${reroll && !unsafe ? button('skipReroll', 'Skip reroll', 'small finish') : ''}`
 }
 $('#nav').innerHTML =
+  button(
+    'capture',
+    icon('camera') + '<span>Paste screenshot</span>',
+    'navbtn',
+    'aria-label="Paste screenshot" title="Paste screenshot"',
+  ) +
   button('guide', icon('guide') + '<span>Quick guide</span>', 'navbtn', 'aria-label="Quick guide"') +
   tool('menu', 'menu', 'Temple menu')
 app.innerHTML = `<div class="board-column"><section class="map panel" aria-label="Temple board">
@@ -1500,6 +1506,7 @@ app.innerHTML = `<div class="board-column"><section class="map panel" aria-label
     <div class="mapfoot"></div>
   </section><section class="panel summary" aria-label="Temple progress"></section></div><section class="panel controls"></section>`
 function render() {
+  $('[data-act="capture"]').hidden = !!state.encounter || !!(state.run && state.run.step !== 'update')
   clearTimeout(previewTimer)
   if (running && running.snapshot !== state) cancelCalculation()
   const focus = document.activeElement
@@ -1567,6 +1574,40 @@ function dialog(title, html) {
   modal.scrollTop = next ? scroll : 0
   target.focus({ preventScroll: true })
 }
+let captureRequest = 0
+async function capture(file) {
+  if ($('[data-act="capture"]').hidden || (modal.open && !modal.querySelector('.capture'))) return
+  const request = ++captureRequest
+  const snapshot = state
+  try {
+    const { openCapture } = await import('./capture.mjs')
+    if (request !== captureRequest || state !== snapshot) return
+    if (modal.open && !modal.querySelector('.capture')) return
+    openCapture({
+      state,
+      file,
+      modal,
+      dialog,
+      name,
+      titleOf,
+      roman,
+      apply(next) {
+        if (state !== snapshot) return
+        brush = null
+        enlarged = false
+        change(next)
+        reveal(next.phase === 'plan' && !next.run ? '.controls' : '.map')
+      },
+    })
+  } catch {
+    notify('Couldn’t open the screenshot tool. Reload and try again.')
+  }
+}
+document.addEventListener('paste', (event) => {
+  if (event.target.closest('input, textarea, [contenteditable]')) return
+  const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'))
+  if (file) capture(file)
+})
 function assign(i, c) {
   const current = preview()
   if (c?.id === 'access' || c?.id === 'sacrifice') {
@@ -1992,6 +2033,8 @@ function act(action) {
       return historyStep(undo, redo)
     case 'redo':
       return historyStep(redo, undo)
+    case 'capture':
+      return capture()
     case 'menu':
       return dialog(
         'Temple menu',
