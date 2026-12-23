@@ -49,6 +49,7 @@ export const initial = () => ({
   progress: false,
   prerogative: false,
   rush: false,
+  smithies: false,
   recovering: false,
   consoleUsed: false,
   encounter: null,
@@ -93,6 +94,7 @@ export function restore(raw) {
     progress,
     prerogative,
     rush,
+    smithies,
     recovering,
     pending,
     turnStart,
@@ -150,6 +152,7 @@ export function restore(raw) {
     progress: progress === true,
     prerogative: prerogative === true,
     rush: rush === true,
+    smithies: smithies === true,
     recovering: rush === true && recovering === true,
     pending:
       roomCount(pending?.before) && roomCount(pending.sent)
@@ -238,7 +241,7 @@ export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
 export function skipFight(board, state, step) {
   if (state.rush || step === 'update') return false
   const key = board.find((c) => c?.id === 'access')
-  if (step === 'architect' && key) return true
+  if (step === 'architect' && (key || (state.smithies && state.atlasReady))) return true
   if (step === 'atziri' && (!state.atlasReady || key?.wanted)) return false
   return valuableFarm(board, state.farm, atlasRules(state))
 }
@@ -361,12 +364,17 @@ export function spareMedallion(state, plan) {
     if (copies('waystone') > Math.max(1, waystones.target - waystones.active))
       return spare('waystone', 'Spare copy')
   }
+  if (state.smithies && !rush && state.atlasReady && copies('extra'))
+    return spare('extra', 'Keep space for Smithies')
   if (copies('reward') && (rush || copies('reward') > 1 || !board.some(canRerollReward)))
     return spare('reward', rush ? 'No help reaching the boss' : 'Save a slot for room cards')
   if (copies('extra') > 1 || (copies('extra') && board.some((c) => c?.id === 'architect' && c.extra)))
     return spare('extra', 'One per Architect')
   const duplicate = ['add:garrison', 'add:armoury', ...inventory].find(
-    (k) => k.startsWith('add:') && copies(k) > 1,
+    (k) =>
+      k.startsWith('add:') &&
+      copies(k) > 1 &&
+      !(state.smithies && !rush && ['add:smithy', 'add:golem', 'add:generator'].includes(k)),
   )
   if (duplicate) return spare(duplicate, 'Duplicate room')
   if (copies('reroll') > 2) return spare('reroll', 'Keep two rerolls')

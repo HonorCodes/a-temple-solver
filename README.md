@@ -18,11 +18,21 @@
 
 [![A solved turn with four numbered placements, a B7 upgrade, C8 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
 
+## Pick a strategy
+
+| Strategy | What the solver aims for |
+| --- | --- |
+| **Full Temple** · Default | Clear the whole temple for currency, gold and valuable gear. Stack monster and chest bonuses. Loot Smithies, Armouries and nearby vaults. |
+| **Smithies** | Run short routes through tier III and IV Smithies. Sell Vaal Infusers on the Currency Exchange. No gear required. |
+| **Atziri Rush** | Reach Atziri’s Vault quickly. Collect nearby loot when it fits the boss route. |
+
+Hover, focus or tap a strategy for a short explanation. Switch strategies to compare plans for the same hand. Your layout stays in place.
+
 ## Try a turn
 
 In the example above, you draw six cards and play four. The Spymaster at **C7** converts the Garrison you place at **C8** into Legion Barracks.
 
-1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/) and select **Try example**.
+1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/) and select **Full Temple**, then **Try example**.
 2. Select **Lock layout**, then **Solve turn**.
 3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **B7** marks the Alchemy Lab to upgrade after placing the cards.
 4. Open **Turn details** to see the two unused Paths and the room changes.
@@ -68,7 +78,7 @@ You can try a device in **After run** to see the cost before you use it. Only co
 
 ## Atziri Rush
 
-Turn on **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s Infamy can drop there. Boss kills increase destabilisation, so leave Rush off when you want to keep a long chain.
+Select **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s Infamy can drop there. Boss kills increase destabilisation, so leave Rush off when you want to keep a long chain.
 
 1. In a level 75+ temple, mark the Architect where he appears in game. Add Royal Access only if it’s already on your board. Lock the layout and enter your cards.
 2. Watch the teal route as you add cards. Dashed tiles show gaps. When the hand can finish the route, the board shows the number of placements. Select **Solve rush** and follow the numbers.
@@ -104,12 +114,24 @@ Use three **Temple Tablets** when you have the slots. Look for a **5–10% chanc
 | Monster drops | Garrisons add packs. Legion Barracks add rares. Commanders make rares tougher and improve their drops. |
 | Monster item rarity | Alchemy Labs and ordinary Treasure Vaults raise rarity. |
 | Chest loot | Sacrificial Chambers add rare chests. Smithies improve chest rarity. |
-| Crafting items | Tier IV Smithy bosses drop extra Infusers. Tier IV Alchemy Lab bosses drop extra Soul Cores. |
+| Crafting items | Tier IV Smithy bosses drop extra Infusers. Tier IV Alchemy Lab bosses drop extra Soul Cores, but the encounter can cost the Lab. |
 | Currency and gems | Loot Kishara’s Vault for currency and the Vault of Reverence for a random Lineage Support Gem. |
 
 Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Corruption Chambers, Treasure Vaults and Sacrificial Chambers.
 
 The first three copies of a bonus give full value. Later copies give less. With all 36 points, the totals include estimates for room variety and rooms with four neighbors.
+
+### Build a Smithy farm
+
+Place **Smithies** near Paths. Add **Golem Works** beside them and a **Generator** beside a connected Path. One Generator can power several Smithies. An Armoury can extend the chain and gain a tier from a Smithy.
+
+**For trade**, take the Vaal Infuser from each tier III or IV Masterwork Forge. Sell the Infusers on the Currency Exchange. Tier IV Smithy bosses drop extras.
+
+**For crafting**, bring matching equipment with 20% quality. Use the forge on that item instead of taking the Infuser. You can raise its quality further, but the forge can corrupt it.
+
+With Transcendent Progress, spend Quipolatl to reach tier IV. Leave a Path exit for the next Generator. Check the power supply after each run. Losing one Generator can lower several rooms.
+
+After all 36 Atlas points, skip the Architect to reduce losses. Leave room for repairs. The counter tracks active Smithies and how many have reached tier IV. **Room estimate** still measures progress toward your total room target.
 
 ### Place the Architect’s rewards
 
@@ -131,7 +153,7 @@ Use these medallions **before opening the temple**.
 The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths.
 
 - **Kishara’s Vault and other restricted rooms** usually expire once accessible, even if you skip them. Check **Loot this run** before a boss fight.
-- **Treasure Vault** comes from a normal hand. Clear the room and loot the side chests. Leave the central vault closed for a chance to keep the rarity bonus. Opening it triggers loss. A normal run can still remove a closed vault.
+- **Treasure Vault** comes from a normal hand. Clear the room and loot the side chests. Leave the central vault closed for a chance to keep the rarity bonus. Opening it triggers loss. A normal run can still remove a closed vault. Both vault types have one tier.
 
 If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber, mark the eligible rooms. The solver checks the upgrade against lost bonuses and skips sacrifices that break the chain.
 
@@ -141,7 +163,8 @@ Open **Turn details** to see why the solver saved a copy. If all six slots stay 
 
 - **Rush** · Keep **Puhuarte** for stalled hands and **Uromoti** for a missing link. Check the room named on each Uromoti.
 - **Building** · Keep room cards for repairs. Use **Quipolatl** for upgrades and **Juatalotli** to protect a valuable room for one run.
-- **Farming** · Keep repairs and protection. Add **Zantipi** when you can handle harder runs.
+- **Smithies** · Keep Uromoti copies for Smithies, Golem Works and Generators. Save Quipolatl for tier IV.
+- **Full Temple** · Keep repairs and protection. Add **Zantipi** when you can handle harder runs.
 
 #### Set a Waystone limit
 
@@ -171,7 +194,7 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Choose when to fight bosses.** Kill the Architect for fresh offers while building. Defeating either boss increases losses. Connecting the Architect alone lets you keep the option to skip him.
 - **Match the board after each run.** Tap lost rooms or tap a red × to restore one. The solver updates tiers and bonuses when neighbors or powered Paths change. Select **Path** to match new exits or **Edit** to correct a tier.
 
-The solver weighs exposed bonuses and recent losses against a new set of rewards. It estimates the tradeoff. The game has no known safe room count for boss kills.
+The solver weighs exposed bonuses and recent losses against a new set of rewards. It estimates the tradeoff. There is no confirmed safe room count for boss kills. Collecting an accessible restricted vault has no confirmed extra penalty for other rooms.
 
 Confirm the changes to start your next hand. The layout stays locked between runs. Remove any medallions you spent outside the plan.
 

@@ -33,7 +33,7 @@ export const rooms = {
   ),
   smithy: room(
     'Smithy',
-    'Improves item rarity in chests. Tier III unlocks the Masterwork Forge. The tier IV boss drops extra Infusers.',
+    'Raises chest rarity. Take a Vaal Infuser from a tier III or IV forge to sell. Tier IV bosses drop extras. Crafting with 20% quality gear is optional and risks corruption.',
     [{ chestRarity: 15 }, { chestRarity: 30 }, { chestRarity: 45 }, { chestRarity: 50 }],
     ['armoury', 'golem'],
     ['golem'],

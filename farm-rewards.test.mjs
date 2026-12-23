@@ -5,6 +5,9 @@ import {
   atlasRules,
   defaultFarm,
   growthTiles,
+  eligible,
+  options,
+  place,
   lootValue,
   reachable,
   recoveryPlan,
@@ -12,7 +15,16 @@ import {
   start,
   tile,
 } from './engine.mjs'
-import { beginRun, initial, roomMedallions, skipFight, waystonePlan } from './state.mjs'
+import { calculatePlan } from './rush.mjs'
+import {
+  beginRun,
+  initial,
+  restore,
+  roomMedallions,
+  skipFight,
+  spareMedallion,
+  waystonePlan,
+} from './state.mjs'
 import { encounterPlan, newEncounter } from './encounters.mjs'
 
 function established() {
@@ -131,4 +143,144 @@ test('a crowded temple with productive rooms gets a repair recommendation instea
   assert.equal(recoveryPlan(board, defaultFarm, rules).action, 'rush')
   for (let i = 67; i >= 22; i -= 9) board[i + 1] = tile('legion', 3)
   assert.equal(recoveryPlan(board, defaultFarm, rules).action, 'repair')
+})
+
+function forgePlan(ids, inventory = []) {
+  return { ...initial(), smithies: true, atlasReady: true, hand: ids.map((id) => tile(id)), inventory }
+}
+
+test('the same hand builds a tier IV forge or stacks monster bonuses', () => {
+  const state = forgePlan(['smithy', 'golem', 'generator', 'garrison'], ['upgrade'])
+  const farm = calculatePlan({ ...state, smithies: false })
+  const plan = calculatePlan(state)
+  assert.ok(farm.board.some((c) => c?.id === 'garrison'))
+  assert.ok(!plan.board.some((c) => c?.id === 'garrison'))
+  const forge = plan.board.findIndex((c) => c?.id === 'smithy')
+  assert.ok(reachable(plan.board).has(forge))
+  assert.equal(plan.board[forge].t, 4)
+  assert.deepEqual(plan.spend, [{ i: forge, n: 0 }])
+  for (const id of ['generator', 'golem']) {
+    const support = plan.board.findIndex((c) => c?.id === id)
+    assert.ok(support >= 0)
+    assert.equal(afterRun(plan.board, { cap: 4, edits: { [support]: null } }).board[forge].t, 3)
+  }
+  assert.deepEqual(state.board, start())
+})
+
+test('forge upgrades wait for tier III, spare cards reroll and room medallions can complete a forge', () => {
+  const lone = calculatePlan(forgePlan(['smithy'], ['upgrade']))
+  assert.deepEqual(lone.spend, [])
+  const redraw = calculatePlan(forgePlan(['smithy', 'golem', 'generator', 'garrison'], ['reroll', 'upgrade']))
+  assert.equal(redraw.reroll, true)
+  assert.deepEqual(redraw.skipped, [3])
+  assert.deepEqual(redraw.spend, [])
+  const plan = calculatePlan(forgePlan(['smithy'], ['add:golem', 'add:generator', 'upgrade']))
+  assert.equal(plan.board.find((c) => c?.id === 'smithy').t, 4)
+  assert.deepEqual(plan.spend.map((s) => s.n).sort(), [0, 1, 2])
+})
+
+test('protect the Generator that powers two upgraded Smithies', () => {
+  const s = forgePlan([], ['lock'])
+  s.board[67] = tile('path')
+  s.board[58] = tile('generator')
+  for (const i of [66, 68]) s.board[i] = { ...tile('smithy', 4), upgraded: true }
+  for (const i of [65, 69]) s.board[i] = tile('golem')
+  const losses = afterRun(s.board, { cap: 4, edits: { 58: null } })
+  assert.deepEqual([losses.board[66].t, losses.board[68].t], [3, 3])
+  const plan = calculatePlan(s)
+  assert.deepEqual(plan.spend, [{ i: 58, n: 0 }])
+})
+
+test('Smithies saves core medallions and avoids a fight for unwanted offers', () => {
+  const state = forgePlan([], ['extra', 'add:smithy', 'add:smithy', 'add:golem', 'add:generator', 'upgrade'])
+  state.board[67] = tile('architect')
+  assert.equal(skipFight(state.board, state, 'architect'), true)
+  assert.deepEqual(roomMedallions(state, { board: state.board }), [])
+  assert.equal(spareMedallion(state).item, 'extra')
+  state.inventory[0] = 'add:golem'
+  assert.equal(spareMedallion(state), null)
+  assert.equal(skipFight(state.board, { ...state, smithies: false }, 'architect'), false)
+})
+
+test('reloading a forge plan keeps the strategy and older saves default to Loot', () => {
+  const s = forgePlan(['smithy', 'golem'])
+  assert.equal(restore(JSON.stringify(s)).smithies, true)
+  delete s.smithies
+  assert.equal(restore(JSON.stringify(s)).smithies, false)
+  assert.equal(restore(JSON.stringify({ ...s, smithies: 'false' })).smithies, false)
+})
+
+function replayForges(state) {
+  const plan = calculatePlan(state)
+  let board = state.board
+  const played = new Set()
+  for (const { index, i } of plan.moves) {
+    assert.ok(!played.has(index))
+    played.add(index)
+    const card = state.hand[index]
+    const near = options(board, reachable(board)).get(i)
+    assert.ok(near && eligible(board, i, card, near))
+    board = place(board, i, card, 4)
+  }
+  for (const { i, n } of plan.spend) {
+    assert.equal(state.inventory[n], 'upgrade')
+    assert.equal(board[i].id, 'smithy')
+    assert.equal(board[i].t, 3)
+    assert.equal(plan.board[i].t, 4)
+  }
+  const exits = [...options(board, reachable(board))].filter(([i, near]) =>
+    eligible(board, i, tile('path'), near),
+  )
+  return { plan, exits }
+}
+
+test('a shared Golem and Generator support two tier IV Smithies regardless of draw order', () => {
+  for (const generator of [0, 1, 2, 3]) {
+    for (const golem of [0, 1, 2, 3]) {
+      if (generator === golem) continue
+      const ids = Array(4).fill('smithy')
+      ids[generator] = 'generator'
+      ids[golem] = 'golem'
+      const state = forgePlan(ids, ['upgrade', 'upgrade'])
+      const { plan } = replayForges(state)
+      assert.equal(plan.board.filter((c) => c?.id === 'smithy' && c.t === 4).length, 2)
+      assert.equal(new Set(plan.spend.map(({ i }) => i)).size, 2)
+      assert.deepEqual(
+        plan.spend.map(({ n }) => n),
+        [0, 1],
+      )
+    }
+  }
+})
+
+test('a spare Path leaves power connections open after both upgrades', () => {
+  for (let index = 0; index < 5; index++) {
+    const ids = ['smithy', 'smithy', 'golem', 'generator']
+    ids.splice(index, 0, 'path')
+    const { plan, exits } = replayForges(forgePlan(ids, ['upgrade', 'upgrade']))
+    assert.equal(plan.spend.length, 2)
+    assert.ok(exits.length >= 2)
+    assert.deepEqual(plan.skipped, [])
+  }
+})
+
+test('Smithies can keep extending the same power network across four hands', () => {
+  const state = forgePlan(['smithy', 'golem', 'generator', 'path'], ['upgrade'])
+  for (let n = 1; n <= 4; n++) {
+    const { plan, exits } = replayForges(state)
+    assert.equal(plan.board.filter((c) => c?.id === 'smithy' && c.t === 4).length, n)
+    assert.ok(exits.length)
+    state.board = plan.board
+  }
+})
+
+test('a fourth alternating forge room needs another placement connection', () => {
+  const board = start()
+  board[67] = tile('golem')
+  board[58] = tile('smithy')
+  board[49] = tile('golem')
+  const smithy = tile('smithy')
+  assert.equal(eligible(board, 40, smithy, [49]), false)
+  for (const i of [77, 68, 59, 50, 41]) board[i] = tile('path')
+  assert.equal(eligible(board, 40, smithy, options(board, reachable(board)).get(40)), true)
 })
