@@ -259,7 +259,10 @@ test('every console reward stays on a marked tile in both modes', () => {
       event.tiles = [75, 76, -1, 81]
       assert.deepEqual(encounterPlan(board, event, true, rush).moves, [], id)
       event.tiles.push(7)
-      const plan = encounterPlan(board, event, true, rush)
+      const suggested = encounterPlan(board, event, true, rush)
+      const plan = suggested.moves.length
+        ? suggested
+        : encounterPlan(board, { ...event, picks: [0] }, true, rush)
       assert.equal(plan.board[7]?.id, id)
       assert.equal(plan.board[75].id, 'architect')
       assert.ok(bossRoute(plan.board).ready)
@@ -647,7 +650,13 @@ test('a saved console keeps duplicate draws and drops invalid tile selections', 
   state.encounter.tiles = [0, 1]
   const load = () => restore(JSON.stringify(state))
   assert.deepEqual(load().encounter, state.encounter)
-  assert.equal(encounterPlan(state.board, load().encounter, true).moves.length, 2)
+  assert.equal(encounterPlan(state.board, load().encounter, true).moves.length, 0)
+  state.encounter.review = true
+  state.encounter.picks = [0, 1]
+  assert.deepEqual(
+    encounterPlan(state.board, load().encounter, true).moves.map((m) => m.i),
+    [0, 1],
+  )
   state.encounter.tiles = [76]
   assert.equal(load().encounter, null)
   assert.deepEqual(
@@ -954,7 +963,9 @@ test('a reward cannot bridge an isolated chamber before E1', () => {
   event.cards = [{ id: 'reward' }]
   event.tiles = [58, 0]
   const plan = encounterPlan(board, event, true)
-  assert.equal(plan.board[0].id, 'reward')
+  assert.deepEqual(plan.moves, [])
+  assert.equal(plan.optional[0].i, 0)
+  assert.equal(encounterPlan(board, { ...event, picks: [0] }, true).board[0].id, 'reward')
   assert.equal(plan.board[58], null)
 })
 
@@ -1832,7 +1843,11 @@ test('the console uses only the marked slots and never spends medallions during 
   event.tiles.push(1)
   event.tiles.push(2)
   assert.deepEqual(advice(), [])
-  assert.equal(encounterPlan(board, event, false).moves.length, 3)
+  assert.deepEqual(
+    encounterPlan(board, event, false).moves.map((m) => m.card.id),
+    ['access'],
+  )
+  assert.equal(encounterPlan(board, { ...event, picks: [1, 2] }, false).moves.length, 3)
   event.cards.pop()
   assert.deepEqual(advice(), [])
   event.area = 'Present'

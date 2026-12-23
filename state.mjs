@@ -76,6 +76,7 @@ function cleanTile(c) {
     ...(c.id === 'path' && typeof c.converted === 'boolean' ? { converted: c.converted } : {}),
     locked: c.locked === true,
     ...(c.upgraded === true ? { upgraded: true } : {}),
+    ...(restricted.includes(c.id) && c.wanted === true ? { wanted: true } : {}),
     ...(c.id === 'architect' && c.extra === true ? { extra: true } : {}),
   }
 }
@@ -292,7 +293,7 @@ export function recordPlan(state, plan, reroll = false) {
   }
 }
 
-const lesserRewards = ['augments', 'tablets', 'uniques']
+const canRerollReward = (c) => ['augments', 'tablets', 'uniques'].includes(c?.id) && !c.locked && !c.wanted
 
 export function roomMedallions(state, plan) {
   if (state.run || state.encounter || plan.reroll) return []
@@ -305,7 +306,7 @@ export function roomMedallions(state, plan) {
   }
   if (!plan.route && !state.rush && state.inventory.includes('reward')) {
     const active = reachable(board)
-    const i = [...active].find((j) => lesserRewards.includes(board[j].id) && !board[j].locked)
+    const i = [...active].find((j) => canRerollReward(board[j]))
     if (i !== undefined) actions.push({ item: 'reward', i })
   }
   return actions
@@ -350,7 +351,7 @@ export function spareMedallion(state, plan) {
     if (copies('waystone') > Math.max(1, waystones.target - waystones.active))
       return spare('waystone', 'Spare copy')
   }
-  if (copies('reward') && (rush || copies('reward') > 1 || !board.some((c) => lesserRewards.includes(c?.id))))
+  if (copies('reward') && (rush || copies('reward') > 1 || !board.some(canRerollReward)))
     return spare('reward', rush ? 'No help reaching the boss' : 'Save a slot for room cards')
   if (copies('extra') > 1 || (copies('extra') && board.some((c) => c?.id === 'architect' && c.extra)))
     return spare('extra', 'One per Architect')
