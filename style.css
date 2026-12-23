@@ -48,14 +48,26 @@ button {
   transition:
     background 0.14s,
     border-color 0.14s,
-    color 0.14s;
+    color 0.14s,
+    filter 0.14s;
   touch-action: manipulation;
   line-height: 1.35;
   font-weight: 550;
 }
 button:disabled {
-  opacity: 0.38;
   cursor: default;
+}
+.tool:disabled {
+  opacity: 0.5;
+}
+.primary:disabled {
+  background: #383432;
+  color: #c5bdb2;
+  border-color: #59514a;
+  box-shadow: none;
+}
+.addmed:disabled {
+  color: #d2c9ba;
 }
 button:focus-visible {
   outline: 3px solid #ffda85;
@@ -66,14 +78,18 @@ button:active:not(:disabled) {
   filter: brightness(1.2);
 }
 @media (hover: hover) {
-  button:hover:not(:disabled) {
-    background: #ffffff0c;
-    color: #fff;
+  button:where(:enabled:hover) {
+    background-color: #ffffff0c;
     border-color: #756043;
+    filter: brightness(1.16);
+  }
+  nav button:enabled:hover {
+    background-color: #322a23;
+    border-color: #a68860;
+    filter: none;
   }
   .primary:hover:not(:disabled) {
-    color: #281805;
-    background: #f6d399;
+    filter: brightness(1.08);
     border-color: #ffe5af;
   }
   .tools [data-act='reset']:hover {
@@ -81,24 +97,17 @@ button:active:not(:disabled) {
     border-color: #f88078;
     color: #fff0e9;
   }
-  .grid .cell:hover {
-    background: #59402b;
-    color: var(--gold);
-  }
-  .grid .cell.upgrade:hover {
-    background: #496581;
-    border-color: var(--upgrade-ink);
-  }
-  .grid .cell:not(.filled):hover:after {
+  .grid .cell:enabled:hover:not(.filled, .lost, .marked, .bossRoute, .check, .unseen):after {
     content: '+';
+    color: var(--gold);
     transform: var(--upright);
     border: 0;
     font: 24px/1 var(--serif);
     width: auto;
     height: auto;
   }
-  .picker button:hover:not(:disabled) {
-    background: #332e28;
+  .picker button:enabled:hover:not(.active),
+  .pathlist button:enabled:hover:not(.active) {
     border-color: #836d4e;
   }
 }
@@ -203,8 +212,8 @@ nav {
 }
 .navbtn,
 nav .tool {
-  background: #100e0dde;
-  border-color: #8c74555e;
+  background: #1e1916;
+  border-color: #745d44;
   box-shadow: 0 3px 10px #0002;
   font-size: 14px;
   min-height: 44px;
