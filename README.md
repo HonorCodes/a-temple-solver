@@ -35,7 +35,7 @@ Item rarity rises from **25% to 52%**, but monster packs fall from **31.2% to 25
 
 ## Plan your own turn
 
-1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. If a room turned into a Path, tap that Path and turn on **Former room**.
+1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. Right-click a tile to remove it during setup or after a run. If a room turned into a Path, tap that Path and turn on **Former room**.
 2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room for one destabilisation.
 3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
 4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
@@ -101,14 +101,16 @@ Match the Architect’s Chamber during setup. When you connect it, the solver as
 
 1. Check the level range. Use **Before Doryani** for the early console without a fight. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
 2. Tap each offered card, once per copy. Mark the highlighted tiles **once for the whole hand**. You can edit the cards without losing your tile selection.
-3. Select **Solve rewards**. Place the numbered cards and skip the rest. When the temple closes, tap the Architect’s new tile.
+3. Select **Solve rewards**. Check **Optional** before placing the numbered cards. Tap a reward to add it at the suggested tile. Tap it again to remove it. When the temple closes, mark the Architect’s new tile.
+
+Leave spare slots empty. Farming favors nearby currency and Lineage gems. Rush uses extra rooms only when they shorten the boss route. Check the unique on the **Ancient Reliquary Vault** card yourself. If you want it, add the vault before confirming.
 
 Use these medallions **before opening the temple**.
 
 - **Estazunti** · Apply it to the Architect’s Chamber for an extra placement slot after the fight. Mark only the tiles the console highlights. The extra slot is already in that set.
 - **Hayoxi** · Reroll one restricted reward already on the board. Enter the result you see in game. Keep Royal Access intact.
 
-The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths. Once the entrance reaches a restricted room, skipping its reward won’t save it. Check **Visit this run** before leaving. The **Treasure Vault** in a normal hand has a different trigger. Opening its central vault destabilises the room.
+The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths. Once the entrance reaches a restricted room, skipping its reward won’t save it. Check **Visit this run** before leaving. You can clear a **Treasure Vault** from a normal hand. Leave its central vault closed to avoid destabilising the room.
 
 If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber, mark the eligible rooms. The solver checks the upgrade against lost bonuses and skips sacrifices that break the chain.
 

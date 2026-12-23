@@ -1088,6 +1088,27 @@ dialog details ol {
   padding: 12px 0;
   border-top-color: var(--line);
 }
+.move.chosen {
+  grid-template-columns: auto auto 1fr auto auto;
+  gap: 8px;
+}
+.move.chosen svg,
+.move.optionalReward svg {
+  color: var(--gold);
+}
+.move.optionalReward {
+  padding: 10px 0;
+  gap: 9px;
+}
+.move.optionalReward strong {
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--line);
+}
+.move.optionalReward small {
+  font-weight: 400;
+  color: var(--muted);
+}
 .move small,
 .medrow small {
   display: block;
@@ -1938,6 +1959,7 @@ summary {
   line-height: 1.4;
 }
 .preserve h3 {
+  margin: 0;
   font-weight: 600;
   font-family: inherit;
   font-size: 14px;
@@ -2051,4 +2073,34 @@ summary {
     min-height: 44px;
     font-size: 12px;
   }
+}
+button.instructionHint {
+  display: inline;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  cursor: help;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  text-decoration: underline dotted var(--gold) 1.5px;
+  text-underline-offset: 0.23em;
+}
+#instructionDetail {
+  position: fixed;
+  z-index: 100;
+  width: max-content;
+  max-width: min(340px, 100% - 24px);
+  padding: 9px 12px;
+  border: 1px solid #886d47;
+  border-radius: 7px;
+  background: #251f19;
+  color: var(--ink);
+  box-shadow: 0 4px 15px #0009;
+  font:
+    400 14px/1.45 system-ui,
+    sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
 }

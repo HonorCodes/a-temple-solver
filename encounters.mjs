@@ -8,7 +8,9 @@ import {
   reachable,
   tile,
   adj,
-  connects,
+  eligible,
+  options,
+  possibleDraws,
   sacrificePlan,
 } from './engine.mjs'
 
@@ -70,19 +72,38 @@ export function restoreEncounter(board, event) {
   next.cards = event.cards.map(({ id }) => ({ id }))
   next.tiles = [...new Set(groups.flat())]
   next.review = event.review === true && !!next.cards.length && !!next.tiles.length && groups.length === 1
+  if (next.review && next.kind === 'console' && Array.isArray(event.picks)) {
+    const picks = [...new Set(event.picks.filter((i) => Number.isInteger(i) && next.cards[i]))]
+    if (picks.length) next.picks = picks
+  }
   return next
 }
 
-function rushRewards(board, projected, cards) {
+function growthTiles(board, active) {
+  const open = new Set()
+  for (const [i, near] of options(board, active)) {
+    if (possibleDraws.some((c) => eligible(board, i, c, near))) open.add(i)
+  }
+  return open
+}
+
+function blocksGrowth(board, open) {
+  if (!open.size) return false
+  for (const i of open) if (!board[i]) return false
+  return !growthTiles(board, reachable(board)).size
+}
+
+function rushRewards(board, projected, cards, open) {
   const royal = cards.find((c) => c.card.id === 'access')
-  if (!royal) return { board, moves: [] }
-  let plans = [{ board, projected, moves: [] }]
-  for (const entry of [royal, ...cards.filter((c) => c !== royal)]) {
+  if (!royal && !projected.some((c) => c?.id === 'access')) return { moves: [] }
+  let plans = [{ board, projected, moves: [], route: bossRoute(projected), unsafe: royalAtRisk(projected) }]
+  const ordered = royal ? [royal, ...cards.filter((c) => c !== royal)] : cards
+  for (const entry of ordered) {
     const choices = entry === royal ? [] : plans.slice()
     const seen = new Set()
     const { card, index } = entry
     for (const plan of plans) {
-      if (plan.route?.ready && !plan.unsafe) continue
+      if (entry !== royal && plan.route.ready && !plan.unsafe) continue
       for (const i of entry.choices) {
         if (plan.board[i]) continue
         const moves = [...plan.moves, { index, card, i }]
@@ -100,7 +121,7 @@ function rushRewards(board, projected, cards) {
         const after = plan.projected.slice()
         current[i] = after[i] = card
         const route = bossRoute(after)
-        if (!route.tiles.length) continue
+        if (!route.tiles.length || (!route.ready && blocksGrowth(after, open))) continue
         const unsafe = royalAtRisk(current) || royalAtRisk(after)
         choices.push({ board: current, projected: after, moves, route, unsafe })
       }
@@ -108,6 +129,7 @@ function rushRewards(board, projected, cards) {
     choices.sort(
       (a, b) =>
         a.route.gaps.length - b.route.gaps.length ||
+        Number(a.route.detour) - Number(b.route.detour) ||
         a.moves.length - b.moves.length ||
         a.route.cost - b.route.cost ||
         Number(b.route.target === atziriDoor) - Number(a.route.target === atziriDoor),
@@ -116,8 +138,106 @@ function rushRewards(board, projected, cards) {
     const provisional = choices.filter((p) => p.unsafe).slice(0, 24)
     plans = safe.concat(provisional)
   }
-  const best = plans.find((p) => !p.unsafe)
-  return best ? { board: best.board, moves: best.moves } : { board, moves: [], noSafeSlot: true }
+  const best = plans.find((p) => !p.unsafe && p.route.tiles.length)
+  return best ? { moves: best.moves } : { moves: [], noSafeSlot: !!royal }
+}
+
+function withRewards(layout, moves) {
+  const next = layout.slice()
+  for (const { i, card } of moves) next[i] = card
+  return next
+}
+
+function farmRewards(board, projected, cards, open) {
+  const key = cards.find((entry) => entry.card.id === 'access')
+  const safe = (moves) => {
+    const next = withRewards(projected, moves)
+    return !royalAtRisk(withRewards(board, moves)) && !royalAtRisk(next) && !blocksGrowth(next, open)
+  }
+  let best = []
+  let bestScore = 0
+  for (const reserved of [...(key?.choices ?? []), undefined]) {
+    const moves = []
+    if (reserved !== undefined) moves.push({ i: reserved, index: key.index, card: key.card })
+    for (const { index, card, choices } of cards) {
+      if (card.id === 'access') continue
+      const next = withRewards(projected, moves)
+      const active = reachable(next)
+      for (const i of choices) {
+        if (next[i] || !adj[i].some((j) => active.has(j) || (!next[j] && open.has(j)))) continue
+        const move = { index, card, i }
+        if (safe([...moves, move])) {
+          moves.push(move)
+          break
+        }
+      }
+    }
+    if (!safe(moves)) continue
+    const score = cards.reduce((n, entry) => n * 2 + Number(moves.some((m) => m.index === entry.index)), 0)
+    if (score > bestScore) {
+      best = moves
+      bestScore = score
+    }
+    if (best.length === cards.length) break
+  }
+  return { moves: cards.flatMap((entry) => best.filter((m) => m.index === entry.index)) }
+}
+
+function routeGaps(route) {
+  return route.tiles.length ? route.gaps.length + Number(route.detour) : Infinity
+}
+
+function slotRank(i, replaced, active, open, next) {
+  if (replaced) return replaced.card.id === 'reward' ? 4 : 3
+  if (adj[i].some((j) => active.has(j))) return 0
+  return adj[i].some((j) => open.has(j) && !next[j]) ? 1 : 2
+}
+
+function optionalSlot(board, projected, moves, open, entry) {
+  const next = withRewards(projected, moves)
+  const active = reachable(next)
+  const route = next.some((c) => c?.id === 'access') ? bossRoute(next) : null
+  let best
+  for (const i of entry.choices) {
+    const replaced = moves.find((m) => m.i === i)
+    if (replaced && (replaced.card.id === 'access' || replaced.optional)) continue
+    const after = next.slice()
+    after[i] = entry.card
+    const current = withRewards(board, moves)
+    current[i] = entry.card
+    if (royalAtRisk(current) || royalAtRisk(after) || blocksGrowth(after, open)) continue
+    const gaps = route ? routeGaps(bossRoute(after)) : 0
+    if (route && (!Number.isFinite(gaps) || gaps > routeGaps(route))) continue
+    const rank = slotRank(i, replaced, active, open, next)
+    if (!best || gaps < best.gaps || (gaps === best.gaps && rank < best.rank))
+      best = { i, gaps, rank, replaces: replaced?.card.id }
+  }
+  return best
+}
+
+function optionalRewards(board, projected, base, cards, picks, open) {
+  let moves = base.moves
+  function suggestions() {
+    const remaining = cards.filter((c) => c.card.id !== 'access' && !moves.some((m) => m.index === c.index))
+    if (!remaining.length) return []
+    const slot = optionalSlot(board, projected, moves, open, remaining[0])
+    if (!slot) return []
+    return remaining.map(({ card, index }) => ({
+      index,
+      i: slot.i,
+      card: { ...card, wanted: true },
+      optional: true,
+      replaces: slot.replaces,
+    }))
+  }
+  let optional = suggestions()
+  for (const index of picks) {
+    const choice = optional.find((m) => m.index === index)
+    if (!choice) continue
+    moves = moves.filter((m) => m.i !== choice.i).concat(choice)
+    optional = suggestions()
+  }
+  return { ...base, board: withRewards(board, moves), moves, optional }
 }
 
 export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
@@ -126,16 +246,15 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
   const slots = [...new Set(event.tiles)].filter((i) => canMark(board, 'console', i))
   const projected = afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board
   const active = reachable(projected)
-  const priority = ['access', 'reward', 'gems', 'extraction']
-  if (atlasReady) priority.push(priority.shift())
+  const open = growthTiles(projected, active)
+  const priority = atlasReady ? ['reward', 'gems', 'access'] : ['access', 'reward', 'gems']
   const rank = (id) => (priority.includes(id) ? priority.indexOf(id) : priority.length)
   const cards = event.cards
     .flatMap(({ id }, index) => {
       if (!allowed.includes(id) || (id === 'access' && event.cards.findIndex((c) => c.id === id) !== index))
         return []
-      const card = tile(id)
       const score = (i) => {
-        const near = adj[i].filter((j) => active.has(j) && connects(card, projected[j], i, j))
+        const near = adj[i].filter((j) => active.has(j))
         return (
           (id === 'access' && i === atziriDoor ? 120 : 0) +
           (near.length ? 100 - near.length : 0) +
@@ -143,58 +262,21 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
         )
       }
       const choices = slots.slice().sort((a, b) => score(b) - score(a))
-      return [{ index, card, choices }]
+      return [{ index, card: tile(id), choices }]
     })
     .sort((a, b) => rank(a.card.id) - rank(b.card.id))
-  if (rush && allowed.includes('access')) return rushRewards(board, projected, cards)
-  function placement(taken) {
-    const next = board.slice()
-    const moves = Array.from(taken, ([i, { index, card }]) => {
-      next[i] = card
-      return { i, index, card }
-    }).sort((a, b) => rank(a.card.id) - rank(b.card.id))
-    return { board: next, moves }
-  }
-  function safePlacement(plan) {
-    if (royalAtRisk(plan.board)) return false
-    const next = projected.slice()
-    for (const { i, card } of plan.moves) next[i] = card
-    return !royalAtRisk(next)
-  }
-  const taken = new Map()
-  for (const entry of cards) {
-    const slot = entry.choices.find((i) => !taken.has(i))
-    if (slot === undefined) break
-    taken.set(slot, entry)
-  }
-  const all = placement(taken)
-  if (safePlacement(all)) return all
-
-  const key = cards.find((entry) => entry.card.id === 'access')
-  let best = { board, moves: [] }
-  let bestScore = 0
-  for (const reserved of [undefined, ...(key?.choices ?? [])]) {
-    const safe = new Map()
-    if (reserved !== undefined) safe.set(reserved, key)
-    for (const entry of cards) {
-      if (entry === key) continue
-      for (const slot of entry.choices) {
-        if (safe.has(slot)) continue
-        safe.set(slot, entry)
-        if (safePlacement(placement(safe))) break
-        safe.delete(slot)
-      }
-    }
-    const result = placement(safe)
-    if (!safePlacement(result)) continue
-    const score = cards.reduce(
-      (n, entry) => n * 2 + Number(result.moves.some((m) => m.index === entry.index)),
-      0,
-    )
-    if (score > bestScore) {
-      best = result
-      bestScore = score
-    }
-  }
-  return best
+  const base = rush
+    ? rushRewards(
+        board,
+        projected,
+        cards.filter((c) => c.card.id !== 'uniques'),
+        open,
+      )
+    : farmRewards(
+        board,
+        projected,
+        cards.filter((c) => priority.includes(c.card.id)),
+        open,
+      )
+  return optionalRewards(board, projected, base, cards, event.picks ?? [], open)
 }

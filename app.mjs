@@ -1,6 +1,7 @@
 import { bossRoute, calculatePlan } from './rush.mjs'
 import { architect, chamber, canMark, newEncounter, pool, encounterPlan } from './encounters.mjs'
 import { rooms, restricted, offered, biomes } from './rooms.mjs'
+import { hint } from './hints.mjs'
 import { icon, glyph, medal } from './icons.mjs'
 import {
   initial,
@@ -462,6 +463,12 @@ function routeStatus(route) {
     (route.ready ? 'Route open' : route.gaps.length + (route.gaps.length === 1 ? ' gap' : ' gaps'))
   )
 }
+function keepAccess(label) {
+  return hint(
+    label,
+    'Royal Access can disappear after a run. Connect it only when you can also reach Atziri’s door at E1.',
+  )
+}
 function rushAction(route, board) {
   if (route.stage === 'missing') return 'Mark the Architect from your Temple Console.'
   if (!route.tiles.length) return 'Check the blocked route in Edit.'
@@ -475,7 +482,7 @@ function rushAction(route, board) {
     const active = reachable(board)
     if (active.has(atziriDoor)) return 'E1 connected. Royal Access at ' + at + ' is next.'
     if (route.target === atziriDoor) return 'Connect Royal Access at E1.'
-    return 'Keep Royal Access at ' + at + ' disconnected until you can reach E1.'
+    return keepAccess('Keep Royal Access at ' + at + ' separate until E1 connects.')
   }
   return (
     'Complete the ritual at ' +
@@ -688,13 +695,58 @@ function encounterButtons() {
 }
 
 function currentRewards() {
-  return encounterPlan(
-    state.board,
-    state.encounter,
-    state.atlasReady,
-    state.rush && !state.board.some((c) => c?.id === 'access'),
-    atlasRules(state),
+  return encounterPlan(state.board, state.encounter, state.atlasReady, state.rush, atlasRules(state))
+}
+
+function rewardLabel(card, index) {
+  const { cards } = state.encounter
+  const matches = cards.filter((c) => c.id === card.id)
+  const copy = matches.length > 1 ? ' #' + (matches.indexOf(cards[index]) + 1) : ''
+  return rooms[card.id].name + copy
+}
+
+function rewardRow(m, n) {
+  if (!m.optional) return placement(m, n, m.card)
+  return button(
+    'toggleReward:' + m.index,
+    `<span class="srOnly">Remove </span><b>${n + 1}</b>${glyph(m.card.id)}<span>${rewardLabel(m.card, m.index)}</span><strong>${coord(m.i)}</strong>${icon('close')}`,
+    'move chosen',
   )
+}
+
+function optionalReward({ card, index, i, replaces }) {
+  const label = rewardLabel(card, index)
+  const detail = [
+    card.id === 'uniques' && 'Only for a valuable unique',
+    replaces && 'Replaces ' + rooms[replaces].name,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return button(
+    'toggleReward:' + index,
+    `<span class="srOnly">Add </span>${icon('plus')}${glyph(card.id)}<span>${label}${detail ? '<small>' + detail + '</small>' : ''}</span><strong>${coord(i)}</strong>`,
+    'move optionalReward',
+  )
+}
+
+function rewardInstructions() {
+  const { moves, board, optional } = plan
+  const access = moves.some((m) => m.card.id === 'access')
+  const remaining = state.encounter.tiles.length - moves.length
+  const slots = remaining ? remaining + (remaining === 1 ? ' open slot' : ' open slots') : 'Swap'
+  const placed = moves.length
+    ? '<h3 class="order">Place in order</h3>' + moves.map(rewardRow).join('')
+    : '<p>Leave ' + (remaining === 1 ? 'this slot' : 'these slots') + ' empty.</p>'
+  const warning = plan.noSafeSlot
+    ? '<p class="warning">Skip Royal Access. No safe route.</p>'
+    : access && !reachable(board).has(atziriDoor)
+      ? '<p>' + keepAccess('Keep Royal Access separate until E1 connects.') + '</p>'
+      : ''
+  const choices = optional.length
+    ? `<h3 class="order">${hint('Optional', 'Add a reward only if you want it. The tile suggestions update after each choice.')} · ${slots}</h3>` +
+      optional.map(optionalReward).join('')
+    : ''
+  return placed + warning + choices
 }
 
 function specialPanel() {
@@ -705,23 +757,19 @@ function specialPanel() {
   const header = `<div class="row"><h2>${title}</h2>${exit}</div>`
   if (e.review) {
     const { moves, board } = plan
-    const active = reachable(board)
-    const remaining = e.cards.filter((_, i) => !moves.some((m) => m.index === i))
-    const instructions = plan.noSafeSlot
-      ? '<p class="warning"><strong>Skip Royal Access.</strong> No safe route from the marked tiles.</p>'
-      : altar
-        ? moves.length
-          ? `<div class="use">${glyph('sacrificial')}<span>Sacrifice ${name(state.board[moves[0].i])} · ${coord(moves[0].i)}<br>Upgrade ${coord(chamber(state.board))} to ${roman[board[chamber(state.board)].t]}</span></div>`
-          : '<p>Skip this card. Keep your rooms.</p>'
-        : moves.map((m, n) => placement(m, n, m.card)).join('') +
-          (remaining.length
-            ? '<p>Skip · ' + remaining.map((c) => rooms[c.id].name).join(' · ') + '</p>'
-            : '') +
-          (moves.some((m) => m.card.id === 'access') && !active.has(atziriDoor)
-            ? '<p>Keep Royal Access separate until E1 connects.</p>'
-            : '')
+    const instructions = !altar
+      ? rewardInstructions()
+      : moves.length
+        ? `<div class="use">${glyph('sacrificial')}<span>Sacrifice ${name(state.board[moves[0].i])} · ${coord(moves[0].i)}<br>Upgrade ${coord(chamber(state.board))} to ${roman[board[chamber(state.board)].t]}</span></div>`
+        : '<p>Skip this card. Keep your rooms.</p>'
     const confirm =
-      !altar && !state.run && !state.pending ? 'Finish turn' : moves.length ? 'Confirm changes' : 'Done'
+      !altar && !state.run && !state.pending
+        ? 'Finish turn'
+        : moves.length
+          ? 'Confirm changes'
+          : altar
+            ? 'Done'
+            : 'Skip rewards'
     return (
       header +
       instructions +
@@ -759,7 +807,7 @@ function specialPanel() {
     <div class="chips">${cards || 'Tap each reward the console offers.'}</div>`
   const marked = altar
     ? '<p>Tap eligible rooms in the temple.</p>'
-    : `<div class="row"><strong>Shared tiles <small>${e.tiles.length}</small></strong>${button('markSlots', icon('edit') + ' Mark tiles', 'small')}</div>`
+    : `<div class="row"><strong>${hint('Shared tiles', 'Mark every highlighted tile once. All the offered cards share those spots.')} <small>${e.tiles.length}</small></strong>${button('markSlots', icon('edit') + ' Mark tiles', 'small')}</div>`
   return (
     header +
     choices +
@@ -800,10 +848,16 @@ function eventAction(a, x, i) {
       return updateEncounter({ cards: cards.filter((_, n) => n !== i) })
     case 'markSlots':
       return $('.map').scrollIntoView({ block: 'start' })
+    case 'toggleReward': {
+      const chosen = plan.moves.filter((m) => m.optional).map((m) => m.index)
+      if (chosen.includes(i)) return updateEncounter({ picks: chosen.filter((n) => n !== i) })
+      if (plan.optional.some((m) => m.index === i)) return updateEncounter({ picks: [...chosen, i] })
+      return
+    }
     case 'solveEvent':
     case 'reviseEvent':
       modal.close()
-      updateEncounter({ review: a === 'solveEvent' })
+      updateEncounter({ review: a === 'solveEvent', picks: [] })
       return reveal(a === 'solveEvent' ? '.map' : '.controls')
     case 'applyEvent':
     case 'skipRewards':
@@ -1071,7 +1125,7 @@ function visitRooms(board) {
       button('inspect:' + i, glyph(board[i].id) + rooms[board[i].id].name + ' · ' + coord(i), 'chip'),
     )
     .join('')
-  return `<h3 class="order">Visit this run</h3><div class="chips">${chips}</div>`
+  return `<h3 class="order">${hint('Visit this run', 'Connected restricted rooms usually disappear after this run, even if you leave the reward behind.')}</h3><div class="chips">${chips}</div>`
 }
 
 function preserve(board) {
@@ -1085,9 +1139,21 @@ function preserve(board) {
   }
   if (!groups.size) return ''
   const rows = [...groups]
-    .map(([name, coords]) => `<div><span>Skip the ${name}</span><strong>${coords.join(' · ')}</strong></div>`)
+    .map(([name, coords]) => {
+      const action =
+        name === 'central vault'
+          ? hint(
+              'Leave the central vault closed',
+              'Clear the room as usual. Opening the vault in the middle destabilises the room.',
+            )
+          : hint(
+              'Don’t use the ' + name,
+              'You can enter and clear the room. Activating this device destabilises it.',
+            )
+      return `<div>${action}<strong>${coords.join(' · ')}</strong></div>`
+    })
     .join('')
-  return `<section class="preserve"><h3>Keep these rooms</h3>${rows}</section>`
+  return `<section class="preserve"><h3>Clear these rooms as usual</h3>${rows}</section>`
 }
 
 function afterView() {
@@ -1148,7 +1214,7 @@ function rerollRow() {
     })
     .join('')
   const count = plan.skipped.length
-  return `<div class="use reroll">${medal('reroll')}<span>Reroll ${count} ${count === 1 ? 'card' : 'cards'} · Puhuarte</span><div class="rerollCards">${icons}</div></div>`
+  return `<div class="use reroll">${medal('reroll')}<span>${hint('Reroll ' + count + (count === 1 ? ' card' : ' cards'), 'Place the numbered rooms first. Puhuarte replaces all remaining cards, including Paths.')} · Puhuarte</span><div class="rerollCards">${icons}</div></div>`
 }
 
 function review() {
@@ -1641,6 +1707,7 @@ function showGuide() {
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Follow the numbers in game, then confirm. Unused cards expire.</p>
  <h3>4. Keep the valuable rooms</h3>
  <p>After the Architect fight, enter all offered rewards. Mark the shared tiles once. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
+ <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>
  <p>For a Sacrifice Room card, tap only eligible rooms.</p>
  <p>Leave rewards off the route to save them. Once the entrance reaches a restricted room, visit it that run. Skipping its reward won’t protect it.</p>
  <p>Use one Quipolatl per blue tile before entering. Turn on <strong>Transcendent Progress</strong> if you’ve unlocked tier IV. Mark earlier upgrades in setup.</p>
@@ -1976,6 +2043,20 @@ function act(action) {
       if (state.encounter) return eventAction(a, x, i)
   }
 }
+$('.grid').addEventListener('contextmenu', (e) => {
+  const cell = e.target.closest('.cell')
+  if (!cell || e.pointerType === 'touch' || locked() || modal.open) return
+  const i = Number(cell.dataset.act.split(':')[1])
+  const room = preview()[i]
+  if (!room || i === 76) return
+  e.preventDefault()
+  editing = i
+  dialog(
+    'Remove this tile?',
+    `<div class="room-info">${glyph(room.id, room.mask)}<p>${rooms[room.id].name} · ${coord(i)}</p></div>
+    <div class="pair">${button('close', 'Cancel', 'secondary')}${button('delete', 'Remove', 'primary')}</div>`,
+  )
+})
 $('.controls').addEventListener('contextmenu', (e) => {
   if (state.phase !== 'plan' || e.pointerType === 'touch') return
   if (state.encounter) {

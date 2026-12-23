@@ -123,7 +123,7 @@ export const rooms = {
   gems: room('Lineage Gems Vault', 'Vault of Reverence contains a Lineage Support Gem.'),
   augments: room('Augments Vault', 'Jiquani’s Vault contains a Rune Cache.'),
   tablets: room('Tablets Vault', 'Tablet Research Vault lets you corrupt a tablet.'),
-  uniques: room('Uniques Vault', 'Ancient Reliquary Vault contains a unique item.'),
+  uniques: room('Ancient Reliquary Vault', 'Contains the unique item shown on the card.'),
   extraction: room('Extraction Chamber', 'Recover socketed augments by destroying an item.'),
   ...Object.fromEntries(
     biomes.map((biome) => [
