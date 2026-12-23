@@ -22,12 +22,12 @@ import {
 } from './engine.mjs'
 export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
 export const medallions = {
-  lock: ['Juatalotli', 'Protect one room for the next destabilisation.'],
-  upgrade: ['Quipolatl', '+1 tier per room'],
-  reroll: ['Puhuarte', 'Reroll the remaining unrestricted cards.'],
+  lock: ['Juatalotli', 'Protects one room for one run.'],
+  upgrade: ['Quipolatl', 'Raises a room by one tier. Once per room'],
+  reroll: ['Puhuarte', 'Rerolls all unplaced normal cards, including Paths.'],
   add: ['Uromoti', 'Add the room named on this medallion.'],
   extra: ['Estazunti', 'Apply to the Architect before entering for an extra reward slot.'],
-  reward: ['Hayoxi', 'Reroll one restricted room on the board.'],
+  reward: ['Hayoxi', 'Rerolls one Architect reward on your board before you open the temple.'],
   waystone: ['Zantipi', 'Add a random Waystone modifier. Max 8.'],
 }
 export function waystoneSettings(saved) {
@@ -485,9 +485,13 @@ export function completeRun(state, board) {
   }
 }
 
+export function endsTurnAtConsole(state) {
+  return state.encounter?.kind === 'console' && !state.run && !state.pending
+}
+
 export function applyEncounter(state, board) {
   const consoleUsed = state.encounter.kind === 'console'
-  const entry = consoleUsed && !state.run && !state.pending ? submitHand(state, state.board) : {}
+  const entry = endsTurnAtConsole(state) ? submitHand(state, state.board) : {}
   let run = entry.run ?? state.run
   let pending = entry.pending ?? state.pending
   if (consoleUsed) {

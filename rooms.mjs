@@ -7,7 +7,7 @@ export const rooms = {
   path: room('Path', 'Connects nearby rooms. Check the exits before placing it.'),
   garrison: room(
     'Garrison',
-    'Adds monster packs. A Spymaster or Synthflesh Lab converts it into barracks.',
+    'Adds monster packs. Place beside a Spymaster for Legion Barracks or a Synthflesh Lab for Transcendent Barracks.',
     [
       { packs: 8 },
       { packs: 12, normalEffect: 10 },
@@ -19,7 +19,7 @@ export const rooms = {
   ),
   commander: room(
     'Commander',
-    'Boosts rare monsters. Two or three adjacent Garrisons or Transcendent Barracks raise its tier.',
+    'Makes rares tougher and improves their drops. Place two or three Garrisons or Transcendent Barracks next to it to raise its tier.',
     [{ rareEffect: 10 }, { rareEffect: 25 }, { rareEffect: 35 }, { rareEffect: 40 }],
     ['garrison', 'transcendent'],
     ['garrison', 'transcendent'],
@@ -33,7 +33,7 @@ export const rooms = {
   ),
   smithy: room(
     'Smithy',
-    'Raises chest rarity. Take a Vaal Infuser from a tier III or IV forge to sell. Tier IV bosses drop extras. Crafting with 20% quality gear is optional and risks corruption.',
+    'Raises chest rarity. At tier III or IV, take a Vaal Infuser to sell. Tier IV bosses drop extras. Crafting here risks corruption.',
     [{ chestRarity: 15 }, { chestRarity: 30 }, { chestRarity: 45 }, { chestRarity: 50 }],
     ['armoury', 'golem'],
     ['golem'],
@@ -46,7 +46,7 @@ export const rooms = {
   ),
   legion: room(
     'Legion Barracks',
-    'Adds rare monsters. Forms at tier 2 and cannot connect to a Commander.',
+    'Adds rare monsters. A Garrison next to a Spymaster becomes Legion Barracks at tier II. It can’t connect to a Commander.',
     [{}, { rare: 25 }, { rare: 35 }, { rare: 40 }],
     ['armoury', 'spymaster', 'synth'],
     ['armoury'],
@@ -60,7 +60,7 @@ export const rooms = {
   ),
   transcendent: room(
     'Transcendent Barracks',
-    'Adds magic monsters. Forms at tier 2 and counts toward Commander upgrades.',
+    'Adds magic monsters. A Garrison next to a Synthflesh Lab becomes Transcendent Barracks at tier II. It helps upgrade Commanders.',
     [{}, { magic: 25 }, { magic: 35 }, { magic: 40 }],
     ['synth', 'commander'],
   ),
@@ -79,7 +79,7 @@ export const rooms = {
   ),
   alchemy: room(
     'Alchemy Lab',
-    'Improves item rarity from monsters. Tier III adds gold. The tier IV boss drops extra Soul Cores.',
+    'Monsters drop rarer items. Tier III adds gold. The tier IV boss drops extra Soul Cores, but the fight can cost you the Lab.',
     [{ rarity: 10 }, { rarity: 25 }, { rarity: 35, gold: 50 }, { rarity: 40, gold: 60 }],
     ['armoury', 'thaumaturge'],
     ['thaumaturge'],
@@ -106,7 +106,7 @@ export const rooms = {
   ),
   generator: room(
     'Generator',
-    'Boosts constructs and supplies power through connected paths.',
+    'Boosts constructs. Connected Paths carry power to nearby Smithies, Golem Works, Synthflesh Labs and Transcendent Barracks.',
     [{ constructEffect: 10 }, { constructEffect: 25 }, { constructEffect: 35 }, { constructEffect: 40 }],
     ['thaumaturge', 'sacrifice'],
     ['thaumaturge', 'sacrifice'],
@@ -118,7 +118,10 @@ export const rooms = {
   ),
   sacrificial: room('Sacrifice Room', 'Removes an eligible room to upgrade the Sacrificial Chamber.'),
   architect: room("Architect's Chamber", 'Defeat the Architect to unlock the console for restricted rooms.'),
-  access: room('Royal Access Chamber', 'Complete the ritual to unlock the door to Atziri.'),
+  access: room(
+    'Royal Access Chamber',
+    'Complete the ritual to open Atziri’s door at E1. Only connect this room when you can also reach E1.',
+  ),
   reward: room(
     'Currency Vault',
     'Kishara’s Vault contains currency chests. Loot them as soon as you can reach them.',

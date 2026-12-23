@@ -3,7 +3,16 @@ import assert from 'node:assert/strict'
 import { afterRun, start, tile, royalAtRisk } from './engine.mjs'
 import { encounterPlan, newEncounter } from './encounters.mjs'
 import { bossRoute } from './rush.mjs'
-import { initial, applyEncounter, restore, runLayout, roomMedallions, completeRun } from './state.mjs'
+import {
+  initial,
+  applyEncounter,
+  endsTurnAtConsole,
+  restore,
+  runLayout,
+  roomMedallions,
+  completeRun,
+  beginRun,
+} from './state.mjs'
 
 function temple(paths = []) {
   const board = start()
@@ -21,6 +30,35 @@ function projected(board, plan) {
   for (const m of plan.moves) next[m.i] = m.card
   return next
 }
+
+test('finishing at the console clears a hand even when the player skips every reward', () => {
+  const state = { ...initial(), board: temple(), phase: 'plan', hand: [tile('path')], redraw: 2 }
+  for (const area of ['Present', 'Below 75', '75+']) {
+    const open = { ...state, encounter: { ...offer(['uniques'], [0]), area } }
+    assert.equal(endsTurnAtConsole(open), true)
+    const next = applyEncounter(open, open.board)
+    assert.equal(next.turn, 2)
+    assert.deepEqual(next.hand, [])
+    assert.equal(next.redraw, 0)
+    assert.equal(next.run.step, 'update')
+  }
+})
+
+test('a sacrifice or an Architect reward during a run does not end another turn', () => {
+  const state = { ...initial(), board: temple(), phase: 'plan', hand: [tile('garrison')] }
+  const encounter = offer(['reward'], [0])
+  for (const step of [
+    { encounter: newEncounter('altar') },
+    { encounter, run: beginRun(state.board) },
+    { encounter, pending: { before: 1, sent: 1 } },
+  ]) {
+    const current = { ...state, ...step }
+    assert.equal(endsTurnAtConsole(current), false)
+    const next = { ...current, ...applyEncounter(current, state.board) }
+    assert.equal(next.turn, 1)
+    assert.deepEqual(next.hand, state.hand)
+  }
+})
 
 test('a unique is opt-in even when it could complete a Rush', () => {
   const board = temple([67, 58, 49, 40, 31, 22])
