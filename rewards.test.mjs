@@ -78,6 +78,56 @@ test('farm takes nearby loot and leaves distant and situational rewards to the p
   assert.equal(result.board[3], null)
 })
 
+test('an unchecked Royal Access offer leaves the connected slot for Kishara', () => {
+  const board = temple([67, 58, 49, 40, 31, 22, 13])
+  const event = offer(['reward', 'access'], [4, 20])
+  const control = encounterPlan(board, offer(['reward'], event.tiles), true)
+  assert.equal(control.board[4].id, 'reward')
+  for (const smithies of [false, true]) {
+    const plan = (picks) => encounterPlan(board, { ...event, picks }, true, false, { smithies, cap: 4 })
+    const initial = plan()
+    assert.deepEqual(initial.moves, control.moves)
+    assert.equal(initial.board[20], null)
+    assert.equal(initial.optional[0].i, 4)
+    assert.equal(initial.optional[0].replaces, undefined)
+    const selected = plan([1])
+    assert.equal(selected.board[4].id, 'access')
+    assert.equal(selected.board[4].wanted, true)
+    assert.equal(selected.board[20].id, 'reward')
+    assert.equal(bossRoute(projected(board, selected)).ready, true)
+    assert.deepEqual(plan([]), initial)
+  }
+  for (const [atlas, rush] of [
+    [true, true],
+    [false, false],
+  ]) {
+    const result = encounterPlan(board, event, atlas, rush)
+    assert.equal(result.board[4].id, 'access')
+    assert.equal(result.moves.find((m) => m.i === 4).optional, undefined)
+  }
+})
+
+test('choosing Royal Access protects other picks and warns before displacing a vault', () => {
+  const board = temple([67, 58, 49, 40, 31, 22, 13])
+  const event = offer(['reward', 'access', 'uniques'], [4, 20])
+  const vault = encounterPlan(board, { ...event, picks: [2] }, true)
+  assert.equal(vault.board[20].id, 'uniques')
+  assert.equal(vault.optional.find((m) => m.index === 1).replaces, 'reward')
+  const both = encounterPlan(board, { ...event, picks: [2, 1] }, true)
+  assert.equal(both.board[20].id, 'uniques')
+  assert.equal(both.board[4].id, 'access')
+  assert.deepEqual(
+    both.moves.filter((m) => m.optional).map((m) => m.index),
+    [2, 1],
+  )
+  const blocked = encounterPlan(board, { ...event, tiles: [77], picks: [1] }, true)
+  assert.equal(blocked.board[77].id, 'reward')
+  assert.equal(
+    blocked.optional.some((m) => m.index === 1),
+    false,
+  )
+})
+
 test('a high-value unique can replace a reward but never Royal Access', () => {
   const board = temple()
   const e = offer(['uniques', 'reward'], [67])

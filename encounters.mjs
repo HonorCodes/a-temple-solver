@@ -216,6 +216,25 @@ function optionalSlot(board, projected, moves, open, entry) {
   return best
 }
 
+function royalChoice(board, projected, moves, cards, open, key) {
+  const chosen = moves.filter((m) => m.optional)
+  const layout = withRewards(projected, chosen)
+  const automatic = cards.filter((c) => moves.some((m) => !m.optional && m.index === c.index))
+  const candidates = [key, ...automatic].map((c) => ({
+    ...c,
+    choices: c.choices.filter((i) => !layout[i]),
+  }))
+  const planned = farmRewards(withRewards(board, chosen), layout, candidates, open).moves
+  const placement = planned.find((m) => m.index === key.index)
+  if (!placement) return
+  const replaced = automatic.find((c) => !planned.some((m) => m.index === c.index))
+  return {
+    i: placement.i,
+    replaces: replaced?.card.id,
+    keep: [...planned.filter((m) => m !== placement), ...chosen],
+  }
+}
+
 function optionalRewards(board, projected, base, cards, picks, open, optionalKey) {
   let moves = base.moves
   function suggestions() {
@@ -225,21 +244,26 @@ function optionalRewards(board, projected, base, cards, picks, open, optionalKey
     return remaining.flatMap((entry) => {
       const { card, index } = entry
       const choice =
-        card.id === 'access' ? optionalKey && optionalSlot(board, projected, moves, open, entry) : slot
+        card.id === 'access' ? optionalKey && royalChoice(board, projected, moves, cards, open, entry) : slot
       if (!choice) return []
-      return [
-        { index, i: choice.i, card: { ...card, wanted: true }, optional: true, replaces: choice.replaces },
-      ]
+      const move = {
+        index,
+        i: choice.i,
+        card: { ...card, wanted: true },
+        optional: true,
+        replaces: choice.replaces,
+      }
+      return [{ move, keep: choice.keep ?? moves.filter((m) => m.i !== choice.i) }]
     })
   }
   let optional = suggestions()
   for (const index of picks) {
-    const choice = optional.find((m) => m.index === index)
+    const choice = optional.find((c) => c.move.index === index)
     if (!choice) continue
-    moves = moves.filter((m) => m.i !== choice.i).concat(choice)
+    moves = choice.keep.concat(choice.move)
     optional = suggestions()
   }
-  return { ...base, board: withRewards(board, moves), moves, optional }
+  return { ...base, board: withRewards(board, moves), moves, optional: optional.map((c) => c.move) }
 }
 
 export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
@@ -267,6 +291,7 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
       return [{ index, card: tile(id), choices }]
     })
     .sort((a, b) => rank(a.card.id) - rank(b.card.id))
+  const optionalKey = atlasReady && !rush
   const base = rush
     ? rushRewards(
         board,
@@ -277,10 +302,8 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
     : farmRewards(
         board,
         projected,
-        cards.filter((c) => priority.includes(c.card.id)),
+        cards.filter((c) => priority.includes(c.card.id) && !(optionalKey && c.card.id === 'access')),
         open,
       )
-  const optionalKey = atlasReady && !rush
-  if (optionalKey) base.moves = base.moves.filter((m) => m.card.id !== 'access')
   return optionalRewards(board, projected, base, cards, event.picks ?? [], open, optionalKey)
 }

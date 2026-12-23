@@ -75,10 +75,16 @@ let state = initial(),
   temp = null
 let enlarged = false
 let running = null
+let worker = null
 let previewTimer
+function cancelCalculation() {
+  if (!running) return
+  worker?.terminate()
+  worker = running = null
+}
 function calculate(kind) {
   if (running?.snapshot === state && running.kind === kind) return
-  running?.worker?.terminate()
+  cancelCalculation()
   const job = { snapshot: state, kind }
   running = job
   const data =
@@ -92,8 +98,8 @@ function calculate(kind) {
           architectDefeated: projection.architectDefeated,
         }
   function finish(result) {
-    job.worker?.terminate()
     if (running !== job) return
+    if (worker) worker.onmessage = worker.onerror = null
     running = null
     if (state !== job.snapshot) return
     if (kind === 'plan') {
@@ -101,15 +107,19 @@ function calculate(kind) {
       projection = predict()
     } else goal = result
     render()
+    if (modal.open && modal.querySelector('#modifierList')) updateModifiers()
   }
   function local() {
-    if (running === job && state === job.snapshot) finish(calculatePlan(data))
+    if (running !== job || state !== job.snapshot) return
+    worker?.terminate()
+    worker = null
+    finish(calculatePlan(data))
   }
   try {
-    job.worker = new Worker(new URL('./route.mjs', import.meta.url), { type: 'module' })
-    job.worker.onmessage = ({ data }) => finish(data)
-    job.worker.onerror = local
-    job.worker.postMessage(data)
+    worker ??= new Worker(new URL('./route.mjs', import.meta.url), { type: 'module' })
+    worker.onmessage = ({ data }) => finish(data)
+    worker.onerror = local
+    worker.postMessage(data)
   } catch {
     setTimeout(local, 0)
   }
@@ -134,12 +144,13 @@ function save() {
     storageError = true
   }
 }
-function change(patch, nextPlan = null) {
+function change(patch, nextPlan = null, pendingPlan = null) {
   if (!patch.run || patch.run.step !== state.run?.step) runTool = null
   undo.push(state)
   if (undo.length > 80) undo.shift()
   redo.length = 0
   state = { ...state, ...patch }
+  if (pendingPlan) pendingPlan.snapshot = state
   if (state.phase !== 'review') {
     state.skipReroll = false
     state.tryOne = false
@@ -393,7 +404,7 @@ const steps = () =>
 function picker(ids, action, current) {
   return `<div class="picker">${ids
     .map((id) => {
-      const choices = action === 'offer' ? state.hand : action === 'special' ? state.encounter.cards : []
+      const choices = action === 'special' ? state.encounter.cards : []
       const qty = choices.filter((c) => c.id === id).length
       return button(
         action + ':' + id,
@@ -467,16 +478,17 @@ function modeSwitch() {
         : 'Rush Atziri’s Vault for a chance at Zerphi’s Infamy. Grab nearby loot without delaying the fight.',
     ],
   ]
-  return `<div class="switch strategy" role="group" aria-label="Farming strategy">${modes
-    .map(([id, label, room, detail]) =>
-      button(
-        id,
-        glyph(room) + '<span>' + label + '</span>',
-        id === selected ? 'active' : '',
-        `aria-pressed="${id === selected}" aria-description="${detail}"`,
-      ),
-    )
-    .join('')}</div>`
+  return `<div id="strategyLabel">Select Strategy:</div>
+    <div class="switch strategy" role="group" aria-labelledby="strategyLabel">${modes
+      .map(([id, label, room, detail]) =>
+        button(
+          id,
+          glyph(room) + '<span>' + label + '</span>',
+          id === selected ? 'active' : '',
+          `aria-pressed="${id === selected}" aria-description="${detail}"`,
+        ),
+      )
+      .join('')}</div>`
 }
 
 function recoveryHint() {
@@ -541,11 +553,11 @@ function rushNote(board) {
     return '<div class="rushNote danger" role="alert"><strong>Do not run the temple.</strong> Connect E1 this turn or lose Royal Access.</div>'
   const route = bossRoute(board)
   if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
+  const text = rushAction(route, board)
   if (rushPreview()?.route.ready && !route.ready) {
     const target = route.stage === 'atziri' ? 'Atziri' : 'the Architect'
-    return `<div class="rushNote"><strong>Reach ${target} this turn.</strong></div>`
+    return `<div class="rushNote ready"><strong>${text}</strong><strong>Reach ${target} this turn.</strong></div>`
   }
-  const text = rushAction(route, board)
   const vault = route.stage === 'atziri' && route.ready
   return `<div class="rushNote"><strong>${text}</strong>${vault ? '<span>Use Atziri’s Medallion to open her vault.</span>' : ''}</div>`
 }
@@ -715,7 +727,12 @@ function chips(items, action, keyOf, picture, label, description = label) {
       const title = description(item)
       return button(
         action + ':' + i,
-        picture(item) + label(item) + qty + icon('close'),
+        picture(item) +
+          '<span class="chipName">' +
+          label(item) +
+          '</span>' +
+          (qty ? `<b>${qty}</b>` : '') +
+          icon('close'),
         'chip',
         `aria-label="Remove ${title}${count > 1 ? ', one of ' + count : ''}" title="${title}${qty}"`,
       )
@@ -1006,25 +1023,7 @@ function updatePanel() {
     <div class="cta">${needsArchitect && activeTool() !== 'move' ? button('runTool:move', glyph('architect') + ' Place Architect', 'primary') : button(changes.length ? 'saveRun' : 'unchanged', icon('check') + (changes.length ? ' Confirm changes' : ' No changes'), 'primary', needsArchitect ? 'disabled' : '')}</div>
     ${!state.run.architectDefeated && changes.length && !edited ? button('unchanged', 'No changes', 'small finish') : ''}`
 }
-function planning() {
-  if (state.encounter || state.run) {
-    const panel = state.encounter ? specialPanel() : adjustment ? updatePanel() : bossPanel()
-    return (
-      panel +
-      button('medals', icon('medal') + ' Medallions · ' + state.inventory.length + '/6', 'small tracker')
-    )
-  }
-  const route = state.rush ? bossRoute(state.board) : null
-  const ready = route?.ready
-  const solveButton =
-    state.rush && !route.tiles.length
-      ? button('edit', icon('edit') + ' Edit layout', 'primary')
-      : button(
-          'solve',
-          icon('spark') + (state.rush ? ' Solve rush' : ' Solve turn'),
-          'primary',
-          ready || state.hand.length || state.inventory.length ? '' : 'disabled',
-        )
+function renderHand(hand) {
   const redrawing = state.redraw > state.hand.length
   const cards = chips(
     state.hand,
@@ -1034,11 +1033,46 @@ function planning() {
     (c) => rooms[c.id].name,
     name,
   )
+  update(
+    hand,
+    `<div class="row"><strong>Room cards <small>${state.hand.length}${state.redraw ? ' / ' + state.redraw : ''}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
+    <div class="chips">${cards || (redrawing ? '<span>Solves after the last card.</span>' : '<span>Tap a card for each copy you drew.</span>')}</div>`,
+  )
+  for (const choice of document.querySelectorAll('.picker [data-act^="offer:"]')) {
+    const id = choice.dataset.act.split(':')[1]
+    const count = state.hand.filter((c) => c.id === id).length
+    const badge = choice.querySelector('b')
+    if (count === Number(badge?.textContent ?? 0)) continue
+    if (count) {
+      const amount = badge || document.createElement('b')
+      amount.textContent = count
+      if (!badge) choice.prepend(amount)
+    } else badge.remove()
+    choice.title = rooms[id].description + (count ? ' Right-click to remove one.' : '')
+  }
+  const solve = $('.controls [data-act="solve"]')
+  if (solve)
+    solve.disabled =
+      !state.hand.length && !state.inventory.length && !(state.rush && bossRoute(state.board).ready)
+}
+function planning() {
+  if (state.encounter || state.run) {
+    const panel = state.encounter ? specialPanel() : adjustment ? updatePanel() : bossPanel()
+    return (
+      panel +
+      button('medals', icon('medal') + ' Medallions · ' + state.inventory.length + '/6', 'small tracker')
+    )
+  }
+  const route = state.rush ? bossRoute(state.board) : null
+  const solveButton =
+    state.rush && !route.tiles.length
+      ? button('edit', icon('edit') + ' Edit layout', 'primary')
+      : button('solve', icon('spark') + (state.rush ? ' Solve rush' : ' Solve turn'), 'primary')
+  const redrawing = state.redraw > state.hand.length
   return `<h2>${redrawing ? 'Enter replacement cards' : 'Plan turn ' + state.turn}</h2>
-    ${redrawing ? '' : state.rush || royalAtRisk(state.board) ? rushNote(state.board) : recoveryHint()}
+    ${redrawing ? '' : state.rush ? '<div id="rushPreview"></div>' : royalAtRisk(state.board) ? rushNote(state.board) : recoveryHint()}
     ${redrawing ? '' : encounterButtons()}
-    <div class="row"><strong>Room cards <small>${state.hand.length}${state.redraw ? ' / ' + state.redraw : ''}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
-    <div class="chips">${cards || (redrawing ? '<span>Solves after the last card.</span>' : '<span>Tap a card for each copy you drew.</span>')}</div>
+    <div id="hand"></div>
     ${redrawing ? '' : inventory()}
     ${picker(
       ids.filter(
@@ -1302,7 +1336,7 @@ function rerollRow() {
 
 function review() {
   if (!plan)
-    return `<h2>Turn ${state.turn} plan</h2><p role="status">Comparing placements and medallions…</p>`
+    return `<h2>Turn ${state.turn} plan</h2><p role="status">Comparing placements and medallions…</p>${button('back', icon('back') + ' Cards', 'secondary')}`
   if (view === 'after') return afterView()
   if (state.rush && !plan.route.tiles.length)
     return rushNote(state.board) + button('edit', 'Edit layout', 'primary')
@@ -1402,6 +1436,7 @@ app.innerHTML = `<div class="board-column"><section class="map panel" aria-label
   </section><section class="panel summary" aria-label="Temple progress"></section></div><section class="panel controls"></section>`
 function render() {
   clearTimeout(previewTimer)
+  if (running && running.snapshot !== state) cancelCalculation()
   const focus = document.activeElement
   const scroll = $('.controls .picker')?.scrollTop || 0
   adjustment = state.run?.step === 'update' && !state.encounter ? runLayout(state) : null
@@ -1431,6 +1466,10 @@ function render() {
     $('.controls'),
     `${guided ? '' : steps()}<div class="content">${guided ? '' : modeSwitch()}${{ setup, plan: planning, review }[state.phase]()}</div>`,
   )
+  const hand = $('#hand')
+  if (hand) renderHand(hand)
+  const note = $('#rushPreview')
+  if (note) update(note, rushNote(state.board))
   refreshHint()
   const status = $('#save')
   status.classList.toggle('unsaved', storageError)
@@ -1439,10 +1478,29 @@ function render() {
   if (focus?.dataset.act && !focus.isConnected)
     document.querySelector(`[data-act="${focus.dataset.act}"]`)?.focus({ preventScroll: true })
 }
+let dialogOpener
+modal.addEventListener('close', () => {
+  if (modal.open || !dialogOpener) return
+  if (document.activeElement !== document.body && !modal.contains(document.activeElement)) return
+  document.querySelector(`[data-act="${dialogOpener}"]`)?.focus({ preventScroll: true })
+})
 function dialog(title, html) {
+  const focus = document.activeElement
+  if (!modal.open) dialogOpener = focus.dataset.act
+  const selector = modal.contains(focus) && focus.dataset.act ? `[data-act="${focus.dataset.act}"]` : null
+  const index = selector ? [...modal.querySelectorAll(selector)].indexOf(focus) : -1
+  const scroll = modal.scrollTop
   modal.innerHTML = `<div class="row"><h2 id="dialogtitle">${title}</h2>${tool('close', 'close', 'Close')}</div>${html}<div role="alert" id="error"></div>`
-  if (!modal.open) modal.showModal()
-  modal.scrollTop = 0
+  if (!modal.open) {
+    modal.showModal()
+    modal.scrollTop = 0
+    return
+  }
+  const match = selector && modal.querySelectorAll(selector)[index]
+  const next = match?.disabled ? match.closest('.medrow')?.querySelector('.addmed:enabled') : match
+  const target = next || modal.querySelector('button')
+  modal.scrollTop = next ? scroll : 0
+  target.focus({ preventScroll: true })
 }
 function assign(i, c) {
   const current = preview()
@@ -1618,10 +1676,8 @@ function showMedals() {
 }
 function addMed(k) {
   if (state.inventory.length >= 6) return
-  const scroll = modal.scrollTop
   change({ inventory: [...state.inventory, k] })
   showMedals()
-  if (state.inventory.length < 6) modal.scrollTop = scroll
 }
 function handAdd(c) {
   modal.close()
@@ -1637,15 +1693,22 @@ function handAdd(c) {
   }
   change({ hand })
 }
-function showStats() {
+function updateModifiers() {
+  const list = $('#modifierList')
+  if (state.phase === 'review' && view !== 'current' && (!plan || (view === 'goal' && !state.rush && !goal)))
+    return update(list, '<p>Calculating modifiers…</p>')
   const sums = displayedTotals(preview(), undefined, atlasRules(state))
   const rows = Object.entries(sums)
     .map(([k, v]) => `<div class="row"><span>${labels[k]}</span><strong>${percent(v)}</strong></div>`)
     .join('')
+  update(list, rows || '<p>Connect a room to see its effects here.</p>')
+}
+function showStats() {
   dialog(
     'Temple modifiers',
-    `<p>Connected rooms only. Matching rooms give less after the third copy.</p>${state.atlasReady ? '<p>Includes estimated Atlas bonuses for variety and rooms with four neighbors.</p>' : ''}${rows || '<p>Connect a room to see its effects here.</p>'}<p>Monster rarity and chest rarity apply to separate loot. Neither predicts Atziri’s gem odds.</p>`,
+    `<p>Connected rooms only. Matching rooms give less after the third copy.</p>${state.atlasReady ? '<p>Includes estimated Atlas bonuses for variety and rooms with four neighbors.</p>' : ''}<div id="modifierList" aria-live="polite"></div><p>Monster rarity and chest rarity apply to separate loot. Neither predicts Atziri’s gem odds.</p>`,
   )
+  updateModifiers()
 }
 const vaultChoices = [
   ['Offerings', 'Vaal Unique'],
@@ -2022,7 +2085,11 @@ function act(action) {
       )
     case 'chooseTier':
       temp = { ...temp, t: i }
-      modal.querySelector('.tier').outerHTML = tierRow(temp, 'chooseTier')
+      for (const choice of modal.querySelectorAll('.tier button')) {
+        const active = choice.dataset.act === action
+        choice.classList.toggle('active', active)
+        choice.setAttribute('aria-pressed', active)
+      }
       return
     case 'place':
       return assign(editing, temp)
@@ -2115,12 +2182,12 @@ function act(action) {
       return showMedals()
     case 'solve':
       enlarged = false
-      change({ phase: 'review' }, plan)
+      change({ phase: 'review' }, plan, running)
       return reveal('.map')
     case 'used': {
       const { used } = projection
-      running?.worker?.terminate()
-      running = goal = null
+      cancelCalculation()
+      goal = null
       projection = predict(used.includes(i) ? used.filter((j) => j !== i) : [...used, i])
       return render()
     }
