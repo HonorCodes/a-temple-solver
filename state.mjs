@@ -13,6 +13,7 @@ import {
   validFarm,
   forecast,
   recoveryPlan,
+  valuableFarm,
   roomCount,
 } from './engine.mjs'
 export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
@@ -234,11 +235,20 @@ export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
   return { step, rewards: [], edits: {}, atziri: false, architectDefeated: false, sacrificed: false }
 }
 
+export function skipFight(board, state, step) {
+  if (state.rush || step === 'update') return false
+  const key = board.find((c) => c?.id === 'access')
+  if (step === 'architect' && key) return true
+  if (step === 'atziri' && (!state.atlasReady || key?.wanted)) return false
+  return valuableFarm(board, state.farm, atlasRules(state))
+}
+
 export function waystonePlan(state, plan, reroll = plan.reroll) {
   const { active, target } = waystoneSettings(state.waystones)
   const held = state.inventory.filter((k) => k === 'waystone').length
   if (active === 8) return { use: 0, reason: 'Eight modifiers active' }
-  if (state.rush || plan.route || beginRun(plan.board, state).step !== 'update')
+  const { step } = beginRun(plan.board, state)
+  if (state.rush || plan.route || (step !== 'update' && !skipFight(plan.board, state, step)))
     return { use: 0, reason: 'Save for farming' }
   if (reroll) return { use: 0, reason: 'Finish the hand first' }
   if (!forecast(plan.board, state.farm).count) return { use: 0, reason: 'Add bonus rooms first' }
@@ -300,7 +310,7 @@ export function roomMedallions(state, plan) {
   const { board } = plan
   const next = beginRun(board, state)
   const actions = []
-  if (next.step === 'architect' && state.inventory.includes('extra')) {
+  if (next.step === 'architect' && !skipFight(board, state, next.step) && state.inventory.includes('extra')) {
     const i = architect(board)
     if (!board[i].extra && !board[i].locked) actions.push({ item: 'extra', i })
   }
@@ -432,7 +442,8 @@ export function restoreRunTile(state, i) {
 
 export function completeRun(state, board) {
   const finished =
-    state.recovering && (state.run.atziri || recoveryPlan(board, state.farm)?.action !== 'rush')
+    state.recovering &&
+    (state.run.atziri || recoveryPlan(board, state.farm, atlasRules(state))?.action !== 'rush')
   return {
     ...finishRun({ ...state, board }),
     ...(finished ? { recovering: false, rush: false } : {}),

@@ -5,6 +5,8 @@ import { hint } from './hints.mjs'
 import { icon, glyph, medal } from './icons.mjs'
 import {
   initial,
+  beginRun,
+  skipFight,
   medallionUse,
   roomMedallions,
   recordRoomMedallion,
@@ -40,7 +42,7 @@ import {
   exposedRewards,
   royalAtRisk,
   atziriDoor,
-  totals,
+  displayedTotals,
   forecast,
   recoveryPlan,
   pace,
@@ -79,7 +81,16 @@ function calculate(kind) {
   running?.worker?.terminate()
   const job = { snapshot: state, kind }
   running = job
-  const data = kind === 'plan' ? state : { ...state, board: plan.board, hand: null, used: projection.used }
+  const data =
+    kind === 'plan'
+      ? state
+      : {
+          ...state,
+          board: plan.board,
+          hand: null,
+          used: projection.used,
+          architectDefeated: projection.architectDefeated,
+        }
   function finish(result) {
     job.worker?.terminate()
     if (running !== job) return
@@ -166,9 +177,13 @@ const percent = (n) => (n > 0 ? '+' : '') + Number(n.toFixed(1)) + '%'
 const count = (b) => b.filter(Boolean).length
 const locked = () => state.phase !== 'setup' && !adjustment
 function predict(used = []) {
-  const route = plan.route
-  const architectDefeated = route?.stage === 'architect' && route.ready
-  return { ...afterRun(plan.board, { ...atlasRules(state), architectDefeated, used }), used }
+  const architectDefeated =
+    beginRun(plan.board, state).step === 'architect' && !skipFight(plan.board, state, 'architect')
+  return {
+    ...afterRun(plan.board, { ...atlasRules(state), architectDefeated, used }),
+    used,
+    architectDefeated,
+  }
 }
 function preview() {
   if (adjustment) return adjustment.board
@@ -416,14 +431,12 @@ const ids = [
   'vault',
   ...restricted,
 ]
-const priorities = ['rarity', 'rare', 'packs', 'rareEffect', 'rareMods', 'magic']
+const priorities = ['rarity', 'packs', 'rare', 'chestRarity', 'rareChests', 'rareEffect', 'rareMods', 'magic']
 function estimateText({ runs, maps, rebuild }, farm = state.farm) {
   if (rebuild) return 'Rebuild needed'
-  if (runs === 0) return 'Goal reached'
+  if (runs === 0) return 'Room target met'
   if (runs === null)
-    return farm.history.length < 3
-      ? 'Map estimate · ' + farm.history.length + '/3 runs'
-      : 'Target out of reach'
+    return farm.history.length < 3 ? 'Map estimate · ' + farm.history.length + '/3 runs' : 'Growth stalled'
   return `≈ ${maps} ${maps === 1 ? 'map' : 'maps'} · ${runs} ${runs === 1 ? 'run' : 'runs'}`
 }
 function modeSwitch() {
@@ -435,7 +448,7 @@ function modeSwitch() {
   )
 }
 function recoveryHint() {
-  const advice = recoveryPlan(state.board, state.farm)
+  const advice = recoveryPlan(state.board, state.farm, atlasRules(state))
   if (!advice) return ''
   if (advice.action === 'goal') return button('forecast', 'Lower the room target ' + icon('edit'), 'small')
   const reason = advice.short
@@ -495,6 +508,7 @@ function rushNote(board) {
   if (royalAtRisk(board))
     return '<div class="rushNote danger" role="alert"><strong>Do not run the temple.</strong> Connect E1 this turn or lose Royal Access.</div>'
   const route = bossRoute(board)
+  if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
   if (rushPreview()?.route.ready && !route.ready) {
     const target = route.stage === 'atziri' ? 'Atziri' : 'the Architect'
     return `<div class="rushNote"><strong>Reach ${target} this turn.</strong></div>`
@@ -511,10 +525,10 @@ function bossView() {
 }
 
 function renderSummary(board, active) {
-  const mods = totals(board, active)
+  const mods = displayedTotals(board, active, atlasRules(state))
   const keys = [...new Set([...priorities, ...Object.keys(mods)])]
   const visible = keys.filter((k) => mods[k]).slice(0, 6)
-  const stats = visible.length || state.rush ? visible : priorities
+  const stats = visible.length || state.rush ? visible : priorities.slice(0, 6)
   const estimate = forecast(board, state.farm, active)
   const cells = stats
     .map((k) => `<div><dt>${labels[k]}</dt><dd>${mods[k] ? percent(mods[k]) : '0%'}</dd></div>`)
@@ -576,7 +590,7 @@ function showForecast() {
       <output aria-live="polite"></output>
       <p id="pace"></p>
       ${n ? `<div class="row"><strong>Last ${n} ${n === 1 ? 'run' : 'runs'}</strong><span>+${gain.toFixed(1)} gained · −${lost.toFixed(1)} lost per run</span></div>` : ''}
-      <p>Estimates use up to six recorded runs and start from zero crystals. Only connected bonus rooms count. Losses scale with temple size.</p>
+      <p>This estimates time to a room count. The solver still looks for better loot after you reach it.</p>
       <button class="primary" type="submit">Save settings</button>
     </form>${n ? button('clearPace', 'Reset run history', 'small finish') : ''}`,
   )
@@ -718,6 +732,7 @@ function optionalReward({ card, index, i, replaces }) {
   const label = rewardLabel(card, index)
   const detail = [
     card.id === 'uniques' && 'Only for a valuable unique',
+    card.id === 'access' && 'Only if you plan to fight Atziri',
     replaces && 'Replaces ' + rooms[replaces].name,
   ]
     .filter(Boolean)
@@ -873,17 +888,32 @@ function sacrificeCard() {
   if (state.run.sacrificed || altar < 0 || !reachable(state.board).has(altar)) return ''
   return button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card · ' + coord(altar), 'small')
 }
+function skipAtziri() {
+  return `<div class="rushNote"><strong>${hint('Skip Atziri', 'The fight risks extra room losses. Royal Access usually expires either way. Switch to Rush for the vault.')}</strong></div>`
+}
+function architectAdvice(board) {
+  if (state.rush || beginRun(board, state).step !== 'architect') return ''
+  const skip = skipFight(board, state, 'architect')
+  const detail = skip
+    ? 'The fight risks extra rooms. You can loot connected vaults without killing the Architect.'
+    : 'Defeat him for new reward cards. Expect extra room losses when the temple closes.'
+  const label = skip ? 'Skip the Architect' : 'Fight the Architect'
+  return `<div class="rushNote"><strong>${hint(label, detail)} · ${coord(architect(board))}</strong></div>`
+}
 function bossPanel() {
   const atziri = state.run.step === 'atziri'
   const boss = atziri ? 'Atziri' : 'Architect'
+  const skip = skipFight(state.board, state, state.run.step)
+  const defeated = atziri ? 'defeated' : 'trigger:console'
   const room = atziri ? state.board.findIndex((c) => c?.id === 'access') : architect(state.board)
   return `<div class="runBoss">${glyph(state.run.step)}<div><h2>${atziri ? 'Atziri' : 'The Architect'}</h2>
     <span>${atziri ? 'Ritual · ' + coord(room) + ' → Atziri · E1' : 'Chamber · ' + coord(room)}</span></div></div>
     ${sacrificeCard()}
     ${visitRooms(state.board)}
     ${state.rush ? '' : preserve(state.board)}
-    <div class="cta">${button(atziri ? 'defeated' : 'trigger:console', icon('check') + ' ' + boss + ' defeated', 'primary')}</div>
-    ${button('skipBoss', 'Skipped the fight', 'small finish')}`
+    ${atziri && skip ? skipAtziri() : architectAdvice(state.board)}
+    <div class="cta">${button(skip ? 'skipBoss' : defeated, icon('check') + (skip ? ' Skipped the fight' : ' ' + boss + ' defeated'), 'primary')}</div>
+    ${button(skip ? defeated : 'skipBoss', skip ? boss + ' defeated' : 'Skipped the fight', 'small finish')}`
 }
 function tierChange(i, before, after) {
   return `<div class="lossRow">${glyph(after.id)}<span>${rooms[after.id].name} · ${coord(i)}</span><strong>${roman[before.t]} → ${roman[after.t]}</strong></div>`
@@ -981,8 +1011,9 @@ function planning() {
     ${redrawing ? button('medals', icon('medal') + ' Medallions · ' + state.inventory.length + '/6', 'small tracker') : '<div class="cta">' + solveButton + '</div>'}`
 }
 function delta(before, after) {
-  const old = totals(before),
-    now = totals(after)
+  const rules = atlasRules(state)
+  const old = displayedTotals(before, undefined, rules),
+    now = displayedTotals(after, undefined, rules)
   return Object.keys(labels)
     .filter((k) => Math.abs((now[k] || 0) - (old[k] || 0)) > 0.049)
     .map(
@@ -1022,11 +1053,9 @@ function savedMedallions(items, waystone) {
           ? 'No cards left'
           : plan.route?.ready
             ? 'Boss route open'
-            : !plan.route && forecast(plan.board, state.farm).count >= state.farm.target
-              ? 'Goal reached'
-              : 'Wait for a better reroll',
+            : 'Wait for a better reroll',
     add: plan.route ? 'No shorter route' : 'Keep for repairs',
-    extra: 'Apply before fighting the Architect',
+    extra: 'Save for an Architect fight',
     reward: 'Save for a restricted room',
   }
   return [...new Set(items)].map((k) => {
@@ -1116,16 +1145,29 @@ function turnDetails(saved) {
 }
 
 function visitRooms(board) {
-  const roomsToVisit = exposedRewards(board).filter(
+  const active = reachable(board)
+  const rewards = exposedRewards(board, active).filter(
     (i) => board[i].id !== 'access' && !biomes.includes(board[i].id),
   )
-  if (!roomsToVisit.length) return ''
-  const chips = roomsToVisit
-    .map((i) =>
-      button('inspect:' + i, glyph(board[i].id) + rooms[board[i].id].name + ' · ' + coord(i), 'chip'),
-    )
+  const labels = {
+    reward: 'Kishara’s Vault',
+    gems: 'Vault of Reverence',
+    smithy: 'Infusers',
+    alchemy: 'Soul Cores',
+  }
+  if (!state.rush) {
+    for (const i of active) {
+      if (board[i].t === 4 && ['smithy', 'alchemy'].includes(board[i].id)) rewards.push(i)
+    }
+  }
+  if (!rewards.length) return ''
+  const chips = rewards
+    .map((i) => {
+      const id = board[i].id
+      return button('inspect:' + i, glyph(id) + (labels[id] ?? rooms[id].name) + ' · ' + coord(i), 'chip')
+    })
     .join('')
-  return `<h3 class="order">${hint('Visit this run', 'Connected restricted rooms usually disappear after this run, even if you leave the reward behind.')}</h3><div class="chips">${chips}</div>`
+  return `<h3 class="order">${hint('Loot this run', 'Loot vaults before fighting a boss. Reachable restricted rooms usually expire on exit, even unopened.')}</h3><div class="chips">${chips}</div>`
 }
 
 function preserve(board) {
@@ -1144,11 +1186,11 @@ function preserve(board) {
         name === 'central vault'
           ? hint(
               'Leave the central vault closed',
-              'Clear the room as usual. Opening the vault in the middle destabilises the room.',
+              'Keep the rarity bonus. Opening the vault triggers room loss. A normal run can still remove it.',
             )
           : hint(
               'Don’t use the ' + name,
-              'You can enter and clear the room. Activating this device destabilises it.',
+              'Clear the room. Using this device triggers room loss. Normal losses still apply.',
             )
       return `<div>${action}<strong>${coords.join(' · ')}</strong></div>`
     })
@@ -1180,7 +1222,7 @@ function afterView() {
     })
     .join('')
   const warnings = [
-    bossRoute(plan.board).ready ? 'Boss kills increase room loss.' : '',
+    'Every run can remove other rooms at random. Boss kills increase losses.',
     spies.length
       ? 'One exposed Spymaster may fall and upgrade another. Check ' + spies.map(coord).join(', ') + '.'
       : '',
@@ -1200,7 +1242,7 @@ function afterView() {
     )
     .join('')
   return `<h2>After run</h2><p>Check the result in game before your next turn.</p>
-    ${rows || (!spies.length ? '<p>No predictable room losses.</p>' : '')}${tiers}
+    ${rows || (!spies.length ? '<p>No forced room losses.</p>' : '')}${tiers}
     ${warnings.map((line) => '<p>' + line + '</p>').join('')}
     ${devices ? '<h3 class="order">Preview device use</h3>' + devices : ''}
     <div class="cta">${button('view:plan', icon('back') + ' This turn', 'primary')}</div>`
@@ -1294,7 +1336,7 @@ function review() {
     ${visit}
     ${keepRooms}
     ${!reroll && projection.spies.length ? button('view:after', icon('info') + ' Spymaster at risk · ' + projection.spies.map(coord).join(', '), 'small warning spyNotice') : ''}
-    ${unsafe || (boss && !reroll) ? rushNote(plan.board) : ''}
+    ${unsafe || (boss && !reroll) ? rushNote(plan.board) : reroll ? '' : architectAdvice(plan.board)}
     ${reroll ? rerollRow() : ''}
     ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Ctrl + Run Temple or confirm on controller.</p>' : ''}
     ${!moves && !spend && !waystone.use && !waystone.suggest && !reroll && !skip && !keepRooms && !visit && !boss && !optional ? '<p class="skip">No changes needed.</p>' : ''}
@@ -1554,13 +1596,13 @@ function handAdd(c) {
   change({ hand })
 }
 function showStats() {
-  const sums = totals(preview())
+  const sums = displayedTotals(preview(), undefined, atlasRules(state))
   const rows = Object.entries(sums)
     .map(([k, v]) => `<div class="row"><span>${labels[k]}</span><strong>${percent(v)}</strong></div>`)
     .join('')
   dialog(
     'Temple modifiers',
-    `<p>Estimated bonuses from rooms connected to E9. Repeated bonuses diminish after three copies. The game applies its own rounding.</p>${rows || '<p>Connect a room to see its effects here.</p>'}<p>These bonuses do not predict currency drops.</p>`,
+    `<p>Connected rooms only. Matching rooms give less after the third copy.</p>${state.atlasReady ? '<p>Includes estimated Atlas bonuses for variety and rooms with four neighbors.</p>' : ''}${rows || '<p>Connect a room to see its effects here.</p>'}<p>Monster rarity and chest rarity apply to separate loot. Neither predicts Atziri’s gem odds.</p>`,
   )
 }
 const vaultChoices = [
@@ -1676,6 +1718,13 @@ function showGuide() {
   dialog(
     'Quick guide',
     `
+ <details class="medGuide"><summary>Where does the loot come from?</summary>
+ <p><strong>Monsters.</strong> Stack Garrison packs, Legion rares and item rarity from Alchemy Labs and Treasure Vaults. Commanders make rares tougher and increase their loot.</p>
+ <p><strong>Chests.</strong> Smithies raise chest rarity. Sacrificial Chambers add rare chests. Tier IV Smithy bosses drop extra Infusers. Tier IV Alchemy bosses drop extra Soul Cores. Loot Kishara’s Vault for currency and the Vault of Reverence for a random Lineage gem before fighting a boss.</p>
+ <p><strong>Room bonuses.</strong> Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Treasure Vaults, Corruption Chambers and Sacrificial Chambers.</p>
+ <p><strong>Room loss.</strong> Each run can remove random rooms. Opening a Treasure Vault adds a loss trigger. Leaving it closed gives you a chance to keep its rarity bonus. Connected restricted rooms usually expire either way.</p>
+ <p><strong>Architect.</strong> Kill him for fresh offers while building. Skip the fight to preserve a strong farm. Connecting his room alone doesn’t add the boss penalty.</p>
+ </details>
  ${medallionGuide()}
  <details class="medGuide"><summary>Too many Paths?</summary>
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
@@ -1684,9 +1733,9 @@ function showGuide() {
  <p>Mark the losses after each run. The solver returns to farming when there’s space or after Atziri. New temple only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>
- <p>For a shot at Zerphi’s Infamy, open Atziri’s Vault. Start with a level 75+ temple. You can rush while earning Atlas points.</p>
+ <p>Aim for more vault openings per hour. Zerphi’s Infamy can drop from Atziri’s Vault. No confirmed room bonus improves that roll. Start at level 75+.</p>
  <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Pick all offered cards and mark the highlighted tiles once. Follow <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> If you run too early, you lose the chamber.</li><li>Once both connect to the entrance, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
- <p>Both bosses increase room loss. Fight them on separate runs. Switch Rush off to build a long chain.</p>
+ <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
  ${button('atlas', 'Atziri’s Assets · 3 Wealth ' + icon('guide'), 'secondary atlas-link')}
@@ -1703,7 +1752,7 @@ function showGuide() {
  <h3>2. Charge the console</h3>
  <p>Use three Temple Tablets when slots allow. Look for <strong>5–10% chance to gain an additional Crystal from Vaal Beacons</strong>. Favor higher rolls. Extra packs are optional. Clear every Beacon.</p>
  <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
- <h3>3. Build the chain</h3>
+ <h3>3. Build for loot</h3>
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Follow the numbers in game, then confirm. Unused cards expire.</p>
  <h3>4. Keep the valuable rooms</h3>
  <p>After the Architect fight, enter all offered rewards. Mark the shared tiles once. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>

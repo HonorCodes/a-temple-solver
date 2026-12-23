@@ -1,12 +1,15 @@
 import {
   adj,
+  afterRun,
   atlasRules,
   atziriDoor as door,
   royalAtRisk,
   canExtendFrom,
   connects,
   eligible,
-  exposedRewards,
+  lootValue,
+  rewardValue,
+  totals,
   options,
   place,
   reachable,
@@ -96,6 +99,10 @@ export function bossRoute(board) {
   return { stage, target, tiles, gaps, ready: !gaps.length, cost, detour }
 }
 
+function bonuses(state) {
+  return (state.bonuses ??= lootValue(totals(state.board, state.active, state.rules)))
+}
+
 function comparePlans(a, b) {
   return (
     a.route.gaps.length - b.route.gaps.length ||
@@ -104,8 +111,9 @@ function comparePlans(a, b) {
     Number(a.openedEarly) - Number(b.openedEarly) ||
     Number(b.active.has(door)) - Number(a.active.has(door)) ||
     a.stored - b.stored ||
-    a.rewards - b.rewards ||
-    a.route.cost - b.route.cost
+    a.route.cost - b.route.cost ||
+    b.rewards - a.rewards ||
+    bonuses(b) - bonuses(a)
   )
 }
 
@@ -136,7 +144,8 @@ function* placements(state, cards, cap, frontier) {
         remaining: remaining.filter((n) => n !== index),
         moves: [...state.moves, { index, i }],
         stored: state.stored + Number(!!card.source),
-        rewards: exposedRewards(b, connected).length,
+        rewards: rewardValue(b, connected),
+        rules: state.rules,
       }
     }
   }
@@ -266,7 +275,43 @@ function rushReroll(state, count, cap) {
   return false
 }
 
-export function rushPlan(board, hand, inventory, cap = 3) {
+function nearbyLoot(state, cards, cap) {
+  const { active, board, route, remaining } = state
+  if (!route.tiles.length || !remaining.some((n) => !cards[n].source)) return state
+  const onRoute = (i) => route.tiles.includes(i)
+  const buffsChests = (index) => ['smithy', 'sacrifice'].includes(cards[index].id)
+  const chest =
+    route.ready &&
+    remaining.some(buffsChests) &&
+    [...active].some((i) => ['vault', 'reward'].includes(board[i].id) && (onRoute(i) || adj[i].some(onRoute)))
+  const stops = new Set()
+  const frontier = [...options(board, active)].filter(([i, near]) => {
+    if (i === door && route.stage === 'architect') return false
+    if (!near.some(onRoute)) return false
+    const inactive = adj[i].filter((j) => !active.has(j))
+    if (rewardValue(board, inactive)) stops.add(i)
+    return chest || stops.has(i)
+  })
+  if (!frontier.length) return state
+  const later = (layout) => bossRoute(afterRun(layout, state.rules).board)
+  const baseline = route.ready ? null : later(board)
+  let best
+  for (const next of placements(state, cards, cap, frontier)) {
+    if (next.exposed || next.stored > state.stored) continue
+    const { i, index } = next.moves.at(-1)
+    if (!stops.has(i) && !buffsChests(index)) continue
+    next.route = bossRoute(next.board)
+    if (slowsRoute(next.route, route) || (baseline && slowsRoute(later(next.board), baseline))) continue
+    if (!best || comparePlans(next, best) < 0) best = next
+  }
+  return best ?? state
+}
+
+function slowsRoute(next, current) {
+  return !next.tiles.length || next.cost > current.cost || (next.detour && !current.detour)
+}
+
+export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
   const cards = turnCards(hand, inventory)
   const active = reachable(board)
   const start = {
@@ -276,7 +321,8 @@ export function rushPlan(board, hand, inventory, cap = 3) {
     active,
     moves: [],
     stored: 0,
-    rewards: exposedRewards(board, active).length,
+    rewards: rewardValue(board, active),
+    rules,
     remaining: cards.flatMap((c, i) => (offered.includes(c.id) ? [i] : [])),
   }
   let best = start
@@ -303,6 +349,9 @@ export function rushPlan(board, hand, inventory, cap = 3) {
   }
   if (!best.route.ready) best = findFinish(start, cards, cap) ?? best
   prepareDoor(best, cards, cap)
+  const unplaced = best.remaining.filter((i) => i < hand.length)
+  const reroll = inventory.includes('reroll') && rushReroll(best, unplaced.length, cap)
+  if (!reroll) best = nearbyLoot(best, cards, cap)
   const result = best.board.slice()
   const spend = []
   for (const { index, i } of best.moves) {
@@ -316,7 +365,7 @@ export function rushPlan(board, hand, inventory, cap = 3) {
     moves: best.moves,
     spend,
     skipped,
-    reroll: inventory.includes('reroll') && rushReroll(best, skipped.length, cap),
+    reroll,
     route: best.route,
   }
 }
@@ -324,10 +373,11 @@ export function rushPlan(board, hand, inventory, cap = 3) {
 export function calculatePlan(state) {
   const { board, hand, inventory, rush, farm } = state
   const rules = atlasRules(state)
-  if (!hand) return future(board, farm, { ...rules, used: state.used })
+  if (!hand)
+    return future(board, farm, { ...rules, used: state.used, architectDefeated: state.architectDefeated })
   const plan =
     rush || royalAtRisk(board)
-      ? rushPlan(board, hand, inventory, rules.cap)
+      ? rushPlan(board, hand, inventory, rules.cap, rules)
       : solve(board, hand, inventory, farm, rules)
   return plan.reroll && state.skipReroll ? finishPlacements(plan, inventory, farm, rules) : plan
 }
