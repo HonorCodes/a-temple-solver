@@ -48,6 +48,12 @@ function supply(ids) {
   for (const id of ids) counts[id] = (counts[id] ?? 0) + 1
   return counts
 }
+function bridgeNeeds(missing) {
+  return supply(bridge.filter(missing).map((i) => route.get(i)))
+}
+export function bridgeReserve(chain) {
+  return chain && !chain.adaptive ? bridgeNeeds((i) => !chain.core.has(i)) : {}
+}
 function connectRoad(board, active, target) {
   const queue = new Map([[target, []]])
   for (const [i, trail] of queue) {
@@ -109,10 +115,7 @@ export function snakeProfile(board, active, farm, rules, cards = []) {
     (blockedRoad && approach && !detour.size && !active.has(10) && !relocating) ||
     board.some((c, i) => c?.id === 'sacrifice' && i !== 43)
   const spine = diverted ? existingChain(board, depth, boss) : core
-  const needs =
-    !diverted && (outer >= 12 || active.has(69))
-      ? supply(bridge.filter((i) => !board[i]).map((i) => route.get(i)))
-      : {}
+  const needs = !diverted && (outer >= 12 || active.has(69)) ? bridgeNeeds((i) => !board[i]) : {}
   const offered = supply(cards.map((c) => c.id))
   const bank = Object.keys(needs).length > 0
   const missing = {}
@@ -176,25 +179,26 @@ export function describeChain(p, board) {
   if (p.repair.size)
     return {
       label: 'Reconnect the chain',
-      detail: 'Reach the cut-off rooms first. They only contribute bonuses while connected to the entrance.',
+      detail: 'Reconnect the rooms cut off from the entrance to get their bonuses back.',
     }
   if (p.anchored)
     return {
       label: 'Keep the Architect alive',
       detail:
         'Clear the chain and skip the boss. ' +
-        (p.need ? 'Build spare branches to absorb losses.' : 'Keep spare branches for the next run.'),
+        (p.need
+          ? 'Add spare side rooms to help protect the chain.'
+          : 'Keep spare branches for the next run.'),
     }
   if (p.adaptive)
     return {
-      label: 'Extend the existing chain',
-      detail: 'Keep the rooms that already pay out. Extend a free end and avoid shortcuts across the chain.',
+      label: 'Keep building on your chain',
+      detail: 'Build from an open end. Avoid connecting the chain back to itself.',
     }
   if (p.relocating)
     return {
       label: 'Move the Architect',
-      detail:
-        'Defeat him when reachable. Aim for F4 and check his new tile after the fight. Leave the surrounding tiles open.',
+      detail: 'Keep F4 and its neighbors open. Defeat the Architect when you can, then check where he lands.',
     }
   if (p.approach)
     return {
@@ -203,27 +207,23 @@ export function describeChain(p, board) {
     }
   if (!p.bank && p.retire && p.outer === military.length && innerRoad.some((i) => board[i]?.id === 'path'))
     return {
-      label: 'Let temporary Paths fall away',
+      label: 'Leave lost Paths empty',
       detail:
-        'Keep the outer chain connected. Match any lost Paths after the run. Leave them empty for the inner chain.',
+        'Keep the outer chain connected. Mark lost Paths here and save those tiles for the inner chain.',
     }
   if (p.bank) {
     const { sacrifice, ...rest } = p.missing
     const missing = Object.entries(rest).map(([id, n]) => rooms[id].name + (n === 1 ? '' : ' ×' + n))
     if (missing.length)
       return {
-        label: 'Save room medallions',
-        detail:
-          'For H8 to H2, save ' +
-          missing.join(', ') +
-          '.' +
-          (sacrifice ? ' Wait for a Sacrificial Chamber card.' : ''),
+        label: 'Save Uromoti for H8 to H2',
+        detail: missing.join(', ') + '.' + (sacrifice ? ' Wait for a Sacrificial Chamber card.' : ''),
       }
     if (!board[69])
       return { label: 'Reach G8', detail: 'Place an Armoury at G8 before starting the link from H8 to H2.' }
     return {
       label: sacrifice ? 'Wait for a Sacrificial Chamber' : 'Finish the chain to H2',
-      detail: 'Use the cards together. Keep both Alchemy Labs at tier II or lower.',
+      detail: 'Link H8 to H2 in one turn. Keep both Alchemy Labs at tier II or lower.',
     }
   }
   if (p.outer >= military.length && board[anchor]?.id === 'architect')

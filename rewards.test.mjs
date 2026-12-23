@@ -2,8 +2,22 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { afterRun, start, tile, royalAtRisk } from './engine.mjs'
 import { encounterPlan, newEncounter } from './encounters.mjs'
-import { bossRoute } from './rush.mjs'
-import { initial, applyEncounter, restore, runLayout, roomMedallions, completeRun } from './state.mjs'
+import { bossRoute, calculatePlan } from './rush.mjs'
+import {
+  initial,
+  editTile,
+  applyEncounter,
+  endsTurnAtConsole,
+  restore,
+  amendRun,
+  restoreRunTile,
+  runLayout,
+  roomMedallions,
+  recordRoomMedallion,
+  recordPlan,
+  completeRun,
+  beginRun,
+} from './state.mjs'
 
 function temple(paths = []) {
   const board = start()
@@ -21,6 +35,215 @@ function projected(board, plan) {
   for (const m of plan.moves) next[m.i] = m.card
   return next
 }
+
+test('finishing at the console clears a hand even when the player skips every reward', () => {
+  const state = { ...initial(), board: temple(), phase: 'plan', hand: [tile('path')], redraw: 2 }
+  for (const area of ['Present', 'Below 75', '75+']) {
+    const open = { ...state, encounter: { ...offer(['uniques'], [0]), area } }
+    assert.equal(endsTurnAtConsole(open), true)
+    const next = applyEncounter(open, open.board)
+    assert.equal(next.turn, 2)
+    assert.deepEqual(next.hand, [])
+    assert.equal(next.redraw, 0)
+    assert.equal(next.run.step, 'update')
+  }
+})
+
+test('a sacrifice or an Architect reward during a run does not end another turn', () => {
+  const state = { ...initial(), board: temple(), phase: 'plan', hand: [tile('garrison')] }
+  const encounter = offer(['reward'], [0])
+  for (const step of [
+    { encounter: newEncounter('altar') },
+    { encounter, run: beginRun(state.board) },
+    { encounter, pending: { before: 1, sent: 1 } },
+  ]) {
+    const current = { ...state, ...step }
+    assert.equal(endsTurnAtConsole(current), false)
+    const next = { ...current, ...applyEncounter(current, state.board) }
+    assert.equal(next.turn, 1)
+    assert.deepEqual(next.hand, state.hand)
+  }
+})
+
+function architectRun(defeated) {
+  const state = { ...initial(), phase: 'plan', consoleUsed: defeated }
+  state.board[67] = tile('path')
+  state.board[58] = tile('architect')
+  state.run = { ...beginRun(state.board), step: 'update', architectDefeated: defeated }
+  return state
+}
+
+function architectTiles(board) {
+  return board.flatMap((c, i) => (c?.id === 'architect' ? [i] : []))
+}
+
+test('restoring the original Architect undoes every move whether the fight was skipped or won', () => {
+  for (const defeated of [false, true]) {
+    let state = architectRun(defeated)
+    for (const i of [49, 59, 40]) {
+      state.run = amendRun(state.run, runLayout(state).board, i, tile('architect'))
+      state = restore(JSON.stringify(state))
+      assert.deepEqual(architectTiles(runLayout(state).board), [i])
+    }
+    state.run = restoreRunTile(state, 58)
+    assert.deepEqual(architectTiles(runLayout(state).board), [58])
+    const resumed = restore(JSON.stringify(state))
+    const layout = runLayout(resumed)
+    assert.equal(layout.needsArchitect, false)
+    assert.deepEqual(layout.changes, [])
+    assert.deepEqual(architectTiles(completeRun(resumed, layout.board).board), [58])
+  }
+})
+
+test('reloading an undone Architect move keeps the restored chamber and unrelated edits', () => {
+  const state = architectRun(false)
+  state.run.edits = { 49: tile('architect'), 66: tile('smithy') }
+  const resumed = restore(JSON.stringify(state))
+  const layout = runLayout(resumed)
+  assert.deepEqual(architectTiles(layout.board), [58])
+  assert.equal(layout.board[66].id, 'smithy')
+  assert.deepEqual(layout.changes, [66])
+})
+
+test('a saved temple with two Architects can keep either chamber without losing the hand', () => {
+  const state = { ...initial(), phase: 'plan', hand: [tile('armoury')] }
+  state.board[58] = tile('architect')
+  state.board[49] = { ...tile('architect'), extra: true }
+  state.board[67] = tile('path')
+  for (const i of [49, 58]) {
+    const saved = restore(JSON.stringify(state))
+    const board = editTile(saved.board, i, saved.board[i])
+    const corrected = restore(JSON.stringify({ ...saved, board }))
+    assert.deepEqual(architectTiles(corrected.board), [i])
+    assert.equal(corrected.board[i].extra, state.board[i].extra)
+    assert.equal(corrected.board[67].id, 'path')
+    assert.equal(corrected.hand[0].id, 'armoury')
+  }
+})
+
+test('the Architect spends Estazunti on defeat even if his chamber stays on the same tile', () => {
+  const state = { ...initial(), board: temple(), phase: 'review', rush: true, inventory: ['extra'] }
+  const { patch, plan } = recordRoomMedallion(state, calculatePlan(state), 'extra', 75)
+  const marked = { ...state, ...patch }
+  const playing = { ...marked, ...recordPlan(marked, plan), encounter: newEncounter('console') }
+  assert.equal(runLayout(playing).original[75].extra, true)
+  const defeated = { ...playing, ...applyEncounter(playing, playing.board) }
+  const layout = runLayout(defeated)
+  for (const run of [
+    amendRun(defeated.run, layout.board, 75, tile('architect')),
+    restoreRunTile(defeated, 75),
+    amendRun(defeated.run, layout.board, 75, playing.board[75]),
+  ]) {
+    const saved = restore(JSON.stringify({ ...defeated, run }))
+    const adjusted = runLayout(saved)
+    assert.equal(adjusted.needsArchitect, false)
+    assert.deepEqual(adjusted.changes, [])
+    assert.ok(!adjusted.board[75].extra)
+    const next = { ...saved, ...completeRun(saved, adjusted.original), inventory: ['extra'] }
+    assert.deepEqual(roomMedallions(next, calculatePlan(next)), [{ item: 'extra', i: 75 }])
+  }
+  assert.equal(playing.board[75].extra, true)
+})
+
+test('correcting a converted Path and its exits survives a reload before the next turn', () => {
+  const board = start()
+  board[67] = { ...tile('path', 1, 5), converted: true }
+  const state = { ...initial(), board, phase: 'plan', run: beginRun(board) }
+  const run = amendRun(state.run, board, 67, { ...board[67], converted: false, mask: 15 })
+  const saved = restore(JSON.stringify({ ...state, run }))
+  const adjusted = runLayout(saved)
+  assert.deepEqual(adjusted.changes, [67])
+  const next = completeRun(saved, adjusted.board)
+  assert.equal(next.board[67].converted, false)
+  assert.equal(next.board[67].mask, 15)
+  assert.equal(board[67].converted, true)
+})
+
+test('a late sacrifice preserves recorded losses on rooms that gained tiers', () => {
+  const board = start()
+  board[67] = tile('sacrifice')
+  board[58] = tile('thaumaturge')
+  board[75] = tile('path')
+  const encounter = { ...newEncounter('altar'), tiles: [75], review: true }
+  const run = { ...beginRun(board), edits: { 67: null, 58: null } }
+  const state = { ...initial(), phase: 'plan', board, run, encounter }
+  const plan = encounterPlan(board, encounter, false)
+  assert.equal(plan.board[75], null)
+  assert.equal(plan.board[67].t, 2)
+  assert.equal(plan.board[58].t, 2)
+  const saved = restore(JSON.stringify({ ...state, ...applyEncounter(state, plan.board) }))
+  const result = runLayout(saved).board
+  assert.equal(result[67], null)
+  assert.equal(result[58], null)
+  assert.equal(result[75], null)
+})
+
+test('reselecting the current tier does not undo a later sacrifice upgrade', () => {
+  const board = start()
+  board[67] = tile('sacrifice')
+  board[75] = tile('path')
+  const encounter = { ...newEncounter('altar'), tiles: [75], review: true }
+  const plan = encounterPlan(board, encounter, false)
+  assert.equal(plan.board[67].t, 2)
+  for (const [edit, expected] of [
+    [{ ...board[67] }, 2],
+    [tile('sacrifice', 3), 3],
+    [tile('path', 1, 5), 1],
+  ]) {
+    const run = amendRun(beginRun(board), board, 67, edit)
+    const state = { ...initial(), phase: 'plan', board, run, encounter }
+    const saved = restore(JSON.stringify({ ...state, ...applyEncounter(state, plan.board) }))
+    const result = runLayout(saved).board[67]
+    assert.equal(result.t, expected)
+    assert.equal(result.id, edit.id)
+  }
+})
+
+test('a new console reward replaces an earlier edit on that tile', () => {
+  const board = temple()
+  const run = { ...beginRun(board), edits: { 0: null, 75: tile('architect') } }
+  const state = { ...initial(), phase: 'plan', board, run, encounter: offer(['reward'], [0]) }
+  const next = board.slice()
+  next[0] = tile('reward')
+  const result = runLayout({ ...state, ...applyEncounter(state, next) })
+  assert.equal(result.board[0].id, 'reward')
+  assert.equal(result.board[75].id, 'architect')
+})
+
+function finishRecovery(board, smithies, target = 50) {
+  const state = {
+    ...initial(),
+    board,
+    run: beginRun(board),
+    smithies,
+    rush: true,
+    recovering: true,
+    atlasReady: true,
+  }
+  state.farm = { ...state.farm, target }
+  return { ...state, ...completeRun(state, board) }
+}
+
+test('recovery returns to Smithies when a tier III forge is worth keeping', () => {
+  const board = start()
+  for (const i of [67, 58, 49, 40, 31, 22, 66, 65, 64, 55, 46, 37, 28, 19, 10, 68]) board[i] = tile('path')
+  board[75] = tile('smithy', 3)
+  const done = finishRecovery(board, true)
+  assert.equal(done.smithies, true)
+  assert.equal(done.rush, false)
+  assert.equal(done.recovering, false)
+  assert.equal(finishRecovery(board, false).recovering, true)
+})
+
+test('temporary Paths for Full Temple do not end Smithies recovery', () => {
+  const board = start()
+  for (const i of [67, 66, 65, 64, 55, 46, 37, 28, 19, 10]) board[i] = tile('path')
+  const done = finishRecovery(board, true, 60)
+  assert.equal(done.smithies, true)
+  assert.equal(done.rush, true)
+  assert.equal(done.recovering, true)
+  assert.equal(finishRecovery(board, false, 60).recovering, false)
+})
 
 test('a unique is opt-in even when it could complete a Rush', () => {
   const board = temple([67, 58, 49, 40, 31, 22])

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { afterRun, atlasRules, finishPlacements, tile, paths } from './engine.mjs'
+import { afterRun, tile, paths, place } from './engine.mjs'
 import { calculatePlan } from './rush.mjs'
 import {
   initial,
@@ -27,6 +27,52 @@ test('Rush offers a spare upgrade or lock when six slots stay full', () => {
   assert.equal(spareMedallion({ ...state, inventory: Array(6).fill('lock') })?.item, 'lock')
   assert.equal(spareMedallion({ ...state, inventory: inventory.slice(1) }), null)
   assert.equal(spareMedallion({ ...state, rush: false }), null)
+})
+
+test('correcting an entered tier IV room to its base tier clears the inferred medallion', () => {
+  const state = { ...initial(), atlasReady: true, inventory: ['upgrade', 'lock'] }
+  for (const [id, t] of [
+    ['garrison', 1],
+    ['legion', 2],
+    ['transcendent', 2],
+  ]) {
+    const entered = editTile(state.board, 67, tile(id, 4), 4)
+    assert.equal(entered[67].upgraded, true)
+    const corrected = { ...entered[67], t }
+    const legacy = entered.slice()
+    legacy[67] = corrected
+    for (const board of [
+      editTile(entered, 67, corrected, 4),
+      afterRun(entered, { cap: 4, edits: { 67: corrected } }).board,
+      reload({ ...state, board: legacy }).board,
+    ]) {
+      assert.equal(board[67].t, t)
+      assert.equal(board[67].upgraded, undefined)
+      if (id === 'garrison') {
+        assert.equal(place(board, 58, tile('armoury'), 4)[67].t, 2)
+        assert.deepEqual(calculatePlan({ ...state, board }).spend, [{ i: 67, n: 0 }])
+      }
+    }
+    assert.equal(entered[67].upgraded, true)
+  }
+})
+
+test('a real upgrade survives losing a support and converting the Garrison to barracks', () => {
+  const state = { ...initial(), atlasReady: true }
+  state.board[67] = { ...tile('garrison', 3), upgraded: true }
+  state.board[58] = tile('armoury')
+  const reduced = afterRun(state.board, { cap: 4, edits: { 58: null } }).board
+  assert.equal(reduced[67].t, 2)
+  assert.equal(reduced[67].upgraded, true)
+  for (const [card, id] of [
+    ['spymaster', 'legion'],
+    ['synth', 'transcendent'],
+  ]) {
+    const board = place(reduced, 58, tile(card), 4)
+    assert.equal(board[67].id, id)
+    assert.equal(board[67].t, 3)
+    assert.equal(reload({ ...state, board }).board[67].upgraded, true)
+  }
 })
 
 test('an entered tier IV Smithy keeps its upgrade after a support disappears', () => {
@@ -82,6 +128,22 @@ test('a lone Path can buy a redraw or reconnect an isolated bonus room', () => {
   assert.deepEqual(recordPlan(s, bridge).inventory, ['reroll'])
 })
 
+test('recording a different replacement count still spends one Puhuarte and one turn', () => {
+  const s = { ...initial(), phase: 'review', hand: hand('path', 'path'), inventory: ['reroll'] }
+  const replacement = recordPlan(s, calculatePlan(s), true)
+  assert.equal(replacement.redraw, 2)
+  for (const cards of [[], hand('sacrifice'), hand('garrison', 'armoury', 'smithy')]) {
+    const next = reload({ ...s, ...replacement, hand: cards })
+    assert.equal(next.turn, 1)
+    assert.equal(next.hand.length, cards.length)
+    const done = recordPlan(next, calculatePlan(next))
+    assert.deepEqual(done.inventory, [])
+    assert.equal(done.pending.before, 0)
+    assert.equal(done.redraw, 0)
+    assert.equal(done.turn, 2)
+  }
+})
+
 test('a redraw defers room and Waystone spending until the new neighbors are known', () => {
   const s = {
     ...initial(),
@@ -119,7 +181,7 @@ test('skipping the reroll keeps placements, then shows the final upgrade and Way
   const plan = calculatePlan(s)
   assert.equal(plan.reroll, true)
   assert.deepEqual(plan.spend, [])
-  const final = finishPlacements(plan, s.inventory, s.farm, atlasRules(s))
+  const final = calculatePlan({ ...s, skipReroll: true })
   assert.deepEqual(final.moves, plan.moves)
   assert.equal(plan.board[67].t, 1)
   assert.equal(final.board[67].t, 2)
@@ -215,6 +277,33 @@ test('a full bag suggests just one replaceable copy without silently deleting an
   assert.equal(spareMedallion(s).n, 4)
   s.inventory = ['lock', 'lock', 'lock', 'upgrade', 'upgrade', 'upgrade']
   assert.equal(spareMedallion(s, p), null)
+})
+
+const bridgeCards = ['alchemy', 'alchemy', 'thaumaturge', 'thaumaturge', 'corruption', 'armoury'].map(
+  (id) => 'add:' + id,
+)
+
+test('Full Temple saves the six Uromoti for H8 to H2 from the first turn', () => {
+  const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
+  assert.equal(spareMedallion(s), null)
+  assert.equal(spareMedallion(s, calculatePlan(s)), null)
+  s.board[70] = tile('architect')
+  assert.equal(spareMedallion(s), null)
+  s.board[70] = tile('alchemy')
+  assert.equal(spareMedallion(s)?.n, 1)
+  s.board[70] = null
+  s.board[61] = tile('thaumaturge')
+  assert.equal(spareMedallion(s)?.n, 3)
+})
+
+test('only the Full Temple chain saves both pairs, and a third copy is spare', () => {
+  const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
+  for (const mode of [{ rush: true }, { smithies: true }, { farm: { ...s.farm, target: 20 } }])
+    assert.equal(spareMedallion({ ...s, ...mode })?.n, 1)
+  for (const item of ['add:alchemy', 'add:thaumaturge']) {
+    const inventory = [...bridgeCards.slice(0, 5), item]
+    assert.equal(spareMedallion({ ...s, inventory })?.n, 5)
+  }
 })
 
 test('a fresh limit prompts once, an explicit Off survives reload and Rush can free a slot', () => {

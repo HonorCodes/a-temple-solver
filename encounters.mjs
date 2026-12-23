@@ -15,7 +15,9 @@ import {
   sacrificePlan,
 } from './engine.mjs'
 
-export const chamber = (board) => board.findIndex((c) => c?.id === 'sacrifice' && c.t < 3)
+export function chamber(board, active = reachable(board)) {
+  return board.findIndex((c, i) => c?.id === 'sacrifice' && c.t < 3 && active.has(i))
+}
 export const architect = (board) => board.findIndex((c) => c?.id === 'architect')
 export const newEncounter = (kind, atlasReady) => ({
   kind,

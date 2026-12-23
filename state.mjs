@@ -1,9 +1,10 @@
 import { architect, restoreEncounter } from './encounters.mjs'
-import { anchor } from './snake.mjs'
+import { anchor, bridgeReserve } from './snake.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import {
   afterRun,
   adjustTiers,
+  minimum,
   recordedRoom,
   atlasRules,
   atziriDoor,
@@ -20,14 +21,14 @@ import {
   valuableFarm,
   roomCount,
 } from './engine.mjs'
-export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
+export { minimum }
 export const medallions = {
-  lock: ['Juatalotli', 'Protect one room for the next destabilisation.'],
-  upgrade: ['Quipolatl', '+1 tier per room'],
-  reroll: ['Puhuarte', 'Reroll the remaining unrestricted cards.'],
+  lock: ['Juatalotli', 'Protects one room for one run.'],
+  upgrade: ['Quipolatl', 'Raises a room by one tier. Once per room'],
+  reroll: ['Puhuarte', 'Rerolls all unplaced normal cards, including Paths.'],
   add: ['Uromoti', 'Add the room named on this medallion.'],
   extra: ['Estazunti', 'Apply to the Architect before entering for an extra reward slot.'],
-  reward: ['Hayoxi', 'Reroll one restricted room on the board.'],
+  reward: ['Hayoxi', 'Rerolls one Architect reward on your board before you open the temple.'],
   waystone: ['Zantipi', 'Add a random Waystone modifier. Max 8.'],
 }
 export function waystoneSettings(saved) {
@@ -201,8 +202,7 @@ export function demo() {
 export function editTile(board, i, card, cap = 3) {
   const next = board.slice()
   if (card?.id === 'architect') {
-    const old = next.findIndex((c) => c?.id === 'architect')
-    if (old !== -1) next[old] = null
+    for (const [j, room] of next.entries()) if (room?.id === 'architect') next[j] = null
   }
   next[i] = card
   return adjustTiers(board, next, cap)
@@ -318,7 +318,7 @@ export function recordExposedRun(state) {
 }
 
 export function recordPlan(state, plan, reroll = false) {
-  if (!reroll && royalAtRisk(plan.board)) return null
+  if (royalAtRisk(plan.board) && (!reroll || !royalAtRisk(state.board))) return null
   if (reroll && (!state.inventory.includes('reroll') || !plan.reroll || !plan.skipped.length)) return null
   const { inventory, waystone } = medallionUse(state, plan, reroll)
   return {
@@ -390,11 +390,11 @@ export function spareMedallion(state, plan) {
     return spare('reward', rush ? 'No help reaching the boss' : 'Save a slot for room cards')
   if (copies('extra') > 1 || (copies('extra') && board.some((c) => c?.id === 'architect' && c.extra)))
     return spare('extra', 'One per Architect')
-  const saved = chainFor(board, state)?.needs
+  const saved = rush ? {} : bridgeReserve(chainFor(board, state))
   const duplicate = ['add:garrison', 'add:armoury', ...inventory].find(
     (k) =>
       k.startsWith('add:') &&
-      copies(k) > Math.max(1, saved?.[k.slice(4)] ?? 0) &&
+      copies(k) > Math.max(1, saved[k.slice(4)] ?? 0) &&
       !(state.smithies && !rush && ['add:smithy', 'add:golem', 'add:generator'].includes(k)),
   )
   if (duplicate) return spare(duplicate, 'Duplicate room')
@@ -411,6 +411,8 @@ function restoreRun(state, saved) {
   run.architectDefeated = consoleUsed && (!saved || saved.architectDefeated === true)
   run.atziri = saved?.atziri === true
   run.sacrificed = saved?.sacrificed === true
+  const boss = architect(board)
+  let placed = boss >= 0 && !run.architectDefeated && !Object.hasOwn(saved?.edits ?? {}, boss)
   board.forEach((c, i) => {
     if (
       consoleUsed &&
@@ -421,6 +423,10 @@ function restoreRun(state, saved) {
     if (!Object.hasOwn(saved?.edits ?? {}, i)) return
     const edit = saved.edits[i]
     if (i === 76 && !(edit?.id === 'path' && edit.mask & 4)) return
+    if (edit?.id === 'architect') {
+      if (placed) return
+      placed = true
+    }
     run.edits[i] = edit === null ? null : cleanTile(edit)
   })
   return run
@@ -428,6 +434,10 @@ function restoreRun(state, saved) {
 
 export function runLayout(state) {
   const { run, board } = state
+  function clearSpentMedallions(c) {
+    if (run.architectDefeated && c?.id === 'architect' && c.extra) return tile('architect')
+    return c?.locked ? { ...c, locked: false } : c
+  }
   const entered = board.slice()
   for (const i of run.rewards) entered[i] = null
   const result = afterRun(entered, {
@@ -447,7 +457,8 @@ export function runLayout(state) {
       !!c?.upgraded !== !!next?.upgraded
     )
       changes.push(i)
-    return c?.locked ? { ...c, locked: false } : c
+    result.board[i] = clearSpentMedallions(next)
+    return clearSpentMedallions(c)
   })
   return {
     ...result,
@@ -465,6 +476,10 @@ export function amendRun(run, board, i, card) {
 }
 
 export function restoreRunTile(state, i) {
+  if (state.board[i]?.id === 'architect') {
+    const { original, board } = runLayout(state)
+    return amendRun(state.run, board, i, original[i])
+  }
   const run = { ...state.run, edits: { ...state.run.edits } }
   delete run.edits[i]
   const { original, board } = runLayout({ ...state, run })
@@ -474,7 +489,8 @@ export function restoreRunTile(state, i) {
 export function completeRun(state, board) {
   const finished =
     state.recovering &&
-    (state.run.atziri || recoveryPlan(board, state.farm, atlasRules(state))?.action !== 'rush')
+    (state.run.atziri ||
+      recoveryPlan(board, state.farm, atlasRules({ ...state, rush: false }))?.action !== 'rush')
   return {
     ...finishRun({ ...state, board }),
     ...(finished ? { recovering: false, rush: false } : {}),
@@ -485,9 +501,13 @@ export function completeRun(state, board) {
   }
 }
 
+export function endsTurnAtConsole(state) {
+  return state.encounter?.kind === 'console' && !state.run && !state.pending
+}
+
 export function applyEncounter(state, board) {
   const consoleUsed = state.encounter.kind === 'console'
-  const entry = consoleUsed && !state.run && !state.pending ? submitHand(state, state.board) : {}
+  const entry = endsTurnAtConsole(state) ? submitHand(state, state.board) : {}
   let run = entry.run ?? state.run
   let pending = entry.pending ?? state.pending
   if (consoleUsed) {
@@ -502,7 +522,13 @@ export function applyEncounter(state, board) {
   } else if (pending) pending = { ...pending, sent: forecast(board).count }
   if (run) {
     const edits = { ...run.edits }
-    for (const i of Object.keys(edits)) if (state.board[i] !== board[i]) delete edits[i]
+    for (const [i, edit] of Object.entries(edits)) {
+      const before = state.board[i]
+      const next = board[i]
+      if (before?.id !== next?.id) delete edits[i]
+      else if (edit && edit.id === before?.id && edit.t === before.t && next.t !== before.t)
+        edits[i] = { ...edit, t: next.t }
+    }
     run = { ...run, edits, sacrificed: run.sacrificed || !consoleUsed }
   }
   return {

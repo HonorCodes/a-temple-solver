@@ -19,6 +19,7 @@ import {
   amendRun,
   restoreRunTile,
   completeRun,
+  endsTurnAtConsole,
   applyEncounter,
   finishRun,
   restore,
@@ -29,7 +30,6 @@ import {
 } from './state.mjs'
 import {
   afterRun,
-  finishPlacements,
   atlasRules,
   device,
   coord,
@@ -173,6 +173,7 @@ function historyStep(from, to) {
   view = 'plan'
   save()
   render()
+  checkArchitect()
 }
 const button = (action, text, cls = '', attr = '') =>
   `<button type="button" data-act="${action}" class="${cls}" ${attr}>${text}</button>`
@@ -181,7 +182,7 @@ const tool = (a, k, label, disabled = false) =>
 const name = (c) =>
   rooms[c.id].name +
   (c.id === 'path'
-    ? (c.converted ? ' · Former room · ' : ' · ') + pathName(c.mask)
+    ? (c.converted ? ' · Used to be a room · ' : ' · ') + pathName(c.mask)
     : rooms[c.id].max > 1
       ? ' ' + roman[c.t]
       : '')
@@ -265,7 +266,7 @@ function boardAction() {
     return button('toCards', icon('down') + (state.encounter.review ? ' Review' : ' Cards'), 'small')
   if (adjustment) return button('toCards', icon('down') + ' Check', 'small mobile')
   if (state.run) return ''
-  return locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Reset temple')
+  return locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Start over')
 }
 function renderBoard() {
   const b = preview(),
@@ -358,7 +359,7 @@ function renderBoard() {
     $('.maphead'),
     `<div class="maptop"><h2>${locked() ? icon('lock') : ''}${boardHeading(selection)}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}${boardAction()}</div></div>
     ${adjustment ? mapTools() : ''}
-    ${selection && !selection.review ? `<div class="markBar">${glyph(selection.kind === 'console' ? 'architect' : 'sacrificial')}<span>${selection.kind === 'console' ? 'Shared tiles' : 'Sacrifice targets'} · ${selection.tiles.length}</span></div>` : ''}
+    ${selection && !selection.review ? `<div class="markBar">${glyph(selection.kind === 'console' ? 'architect' : 'sacrificial')}<span>${selection.kind === 'console' ? 'Highlighted tiles' : 'Sacrifice targets'} · ${selection.tiles.length}</span></div>` : ''}
     ${
       state.phase === 'review'
         ? `<div class="switch">${[
@@ -470,15 +471,15 @@ function modeSwitch() {
       'smithies',
       'Smithies',
       'smithy',
-      'Sell Vaal Infusers from tier III–IV forges. Tier IV bosses drop extras. No gear needed.',
+      'Sell Vaal Infusers from tier III and IV Smithies. Tier IV bosses drop extras. No crafting required.',
     ],
     [
       'rush',
       'Atziri Rush',
       'atziri',
       state.recovering
-        ? 'Clear space, then resume farming.'
-        : 'Farm Atziri for Zerphi’s Infamy and Atziri’s Communion. Grab nearby loot without delaying the fight.',
+        ? 'Boss kills can free up tiles. You’ll return to farming once there’s room or you defeat Atziri.'
+        : 'Reach Atziri quickly for Zerphi’s Infamy and Atziri’s Communion. Pick up loot along the way.',
     ],
   ]
   return `<div id="strategyLabel">Select Strategy:</div>
@@ -509,7 +510,7 @@ function recoveryHint() {
   if (route.stage !== 'missing' && !route.tiles.length)
     return `<div class="rushNote"><strong>Boss route blocked</strong><span>Check the layout or run for space.</span></div>`
   return `<div class="rushNote recovery"><strong>${advice.paths} Paths · ${reason}</strong>
-    <span>Bosses can clear Paths and valuable rooms.</span>
+    <span>Boss kills can clear Paths. You may lose valuable rooms too.</span>
     ${button('recover', glyph('atziri') + ' Rush to clear space', 'small')}</div>`
 }
 function chainHint(board, inventory = state.inventory) {
@@ -536,12 +537,12 @@ function routeStatus(route) {
 function keepAccess(label) {
   return hint(
     label,
-    'Royal Access can disappear after a run. Connect it only when you can also reach Atziri’s door at E1.',
+    'Royal Access can disappear after one run. Connect Atziri’s door at E1 first, or reach both this turn.',
   )
 }
 function rushAction(route, board) {
   if (route.stage === 'missing') return 'Mark the Architect from your Temple Console.'
-  if (!route.tiles.length) return 'Check the blocked route in Edit.'
+  if (!route.tiles.length) return 'Route blocked. Tap Edit to check your layout against the game.'
   if (route.detour) return 'No single card closes this gap. Build around it.'
   const at = coord(route.target)
   if (route.stage === 'architect')
@@ -552,7 +553,7 @@ function rushAction(route, board) {
     const active = reachable(board)
     if (active.has(atziriDoor)) return 'E1 connected. Royal Access at ' + at + ' is next.'
     if (route.target === atziriDoor) return 'Connect Royal Access at E1.'
-    return keepAccess('Keep Royal Access at ' + at + ' separate until E1 connects.')
+    return keepAccess('Don’t connect Royal Access at ' + at + ' until you can reach E1.')
   }
   return (
     'Complete the ritual at ' +
@@ -564,10 +565,10 @@ function rushAction(route, board) {
 function rushNote(board) {
   if (royalAtRisk(board)) {
     const risk = atlasRules(state).retention
-      ? 'Royal Prerogative gives Royal Access a 15% chance to survive. Reach E1 before opening the temple.'
-      : 'You can lose Royal Access on exit without reaching Atziri. Connect E1 before you open the temple.'
+      ? 'Atziri’s door is cut off. Even with Royal Prerogative, Royal Access has only a 15% chance to stay.'
+      : 'Atziri’s door is cut off. You could lose Royal Access without getting to fight her.'
     const record = canRecordExposedRun(state) ? button('exposedRun', 'Already ran?', 'small') : ''
-    return `<div class="rushNote danger" role="alert"><strong>Do not run yet.</strong> ${hint('Connect E1 first.', risk)} ${record}</div>`
+    return `<div class="rushNote danger" role="alert"><strong>Don’t open the temple yet.</strong> ${hint('Connect Atziri’s door at E1 first.', risk)} ${record}</div>`
   }
   const route = bossRoute(board)
   if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
@@ -686,7 +687,7 @@ function showForecast() {
       : f.runs === 0
         ? 'Replace lost rooms to keep your bonuses.'
         : n < 3
-          ? 'After each run, update the board or select No changes.'
+          ? 'After each run, update the board or select Nothing changed.'
           : f.runs === null
             ? 'At this pace losses catch up before your goal. Rebuild side branches or lower the target.'
             : 'These totals cover the remaining runs and maps.'
@@ -707,8 +708,8 @@ function setup() {
   const afterRun = state.turn > 1
   const moving = brush?.id === 'architect'
   let hint = state.rush
-    ? 'Mark the Architect in your level 75+ temple. Add Royal Access only if it’s already on the map.'
-    : 'Tap a tile to choose its room and tier. To place several of the same room, pick a brush first.'
+    ? 'Match your level 75+ temple. Mark the Architect. Add Royal Access only if it’s already there.'
+    : 'Tap a tile to set its room and tier. Pick a brush to place the same room several times.<span class="desktop"> Right-click to remove a tile.</span>'
   if (afterRun) hint = 'Erase lost tiles. Tap a room to change its tier, replace it or turn it into a Path.'
   if (moving) hint = 'Tap an empty tile for the Architect. The old chamber will clear automatically.'
   const label = architect(state.board) >= 0 ? 'Move Architect' : 'Place Architect'
@@ -720,7 +721,7 @@ function setup() {
   )
   return `<h2>${afterRun ? 'Update your temple' : 'Match your temple'}</h2>
   <p>${hint}</p>
-  ${!state.rush && !state.atlasReady && !afterRun ? button('guide', icon('guide') + ' Earn 36 Atlas points first', 'atlas-tip') : ''}
+  ${!state.atlasReady && !afterRun ? button('guide', icon('guide') + ' Set your Temple Atlas progress', 'atlas-tip') : ''}
   <div class="row setupTools">${action}${afterRun ? '' : button('demo', icon('example') + ' Try example', 'small example')}</div>
   <div class="bar"><strong class="desktop">${brush ? (brush.id === 'erase' ? 'Eraser' : rooms[brush.id].name) : 'Room brushes'}</strong>
     ${button('palette', brush && brush.id !== 'erase' ? glyph(brush.id, brush.mask) + rooms[brush.id].name : icon('plus') + ' Pick brush', 'mobile small')}
@@ -768,15 +769,19 @@ function inventory() {
         )
       : ''
   return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Add Medallion...', 'small')}</div>
-    <div class="chips">${chips(state.inventory, 'removeMed', (k) => k, medal, titleOf) || '<span>Drops aren’t guaranteed. Add only what you have.</span>'}</div>${track}`
+    <div class="chips">${chips(state.inventory, 'removeMed', (k) => k, medal, titleOf) || '<span>Add only the medallions you have in game.</span>'}</div>${track}`
 }
 function canUseConsole() {
-  return !state.consoleUsed && (!!state.run || !state.rush || !state.board.some((c) => c?.id === 'access'))
+  return (
+    !state.redraw &&
+    !state.consoleUsed &&
+    (!!state.run || !state.rush || !state.board.some((c) => c?.id === 'access'))
+  )
 }
 function encounterButtons() {
   const boss = canUseConsole() ? architect(state.board) : -1
-  const altar = state.rush ? -1 : chamber(state.board)
   const active = reachable(state.board)
+  const altar = chamber(state.board, active)
   if (!active.has(boss) && altar < 0) return ''
   return `<div class="triggers">${active.has(boss) ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small') : ''}${altar >= 0 ? button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card', 'small') : ''}</div>`
 }
@@ -830,12 +835,12 @@ function rewardInstructions() {
   const remaining = state.encounter.tiles.length - moves.length
   const slots = remaining ? remaining + (remaining === 1 ? ' open slot' : ' open slots') : 'Swap'
   const placed = moves.length
-    ? '<h3 class="order">Place in order</h3>' + moves.map(rewardRow).join('')
+    ? '<h3 class="order">Place in this order</h3>' + moves.map(rewardRow).join('')
     : '<p>Leave ' + (remaining === 1 ? 'this slot' : 'these slots') + ' empty.</p>'
   const warning = plan.noSafeSlot
-    ? '<p class="warning">Skip Royal Access. No safe route.</p>'
+    ? '<p class="warning">Skip Royal Access. None of these tiles are safe for it.</p>'
     : access && !reachable(board).has(atziriDoor)
-      ? '<p>' + keepAccess('Keep Royal Access separate until E1 connects.') + '</p>'
+      ? '<p>' + keepAccess('Don’t connect Royal Access until you can reach E1.') + '</p>'
       : ''
   const choices = optional.length
     ? `<h3 class="order">${hint('Optional', 'Add a reward only if you want it. The tile suggestions update after each choice.')} · ${slots}</h3>` +
@@ -857,17 +862,16 @@ function specialPanel() {
       : moves.length
         ? `<div class="use">${glyph('sacrificial')}<span>Sacrifice ${name(state.board[moves[0].i])} · ${coord(moves[0].i)}<br>Upgrade ${coord(chamber(state.board))} to ${roman[board[chamber(state.board)].t]}</span></div>`
         : '<p>Skip this card. Keep your rooms.</p>'
-    const confirm =
-      !altar && !state.run && !state.pending
-        ? 'Finish turn'
-        : moves.length
-          ? 'Confirm changes'
-          : altar
-            ? 'Done'
-            : 'Skip rewards'
+    const finish = endsTurnAtConsole(state)
+    const confirm = finish ? 'Finish turn' : moves.length ? 'Done in game' : altar ? 'Done' : 'Skip rewards'
+    const warning =
+      finish && (state.hand.length || state.redraw)
+        ? '<p class="warning">Finishing this turn clears your current hand.</p>'
+        : ''
     return (
       header +
       instructions +
+      warning +
       `<div class="cta pair">${button('reviseEvent', 'Edit tiles', 'secondary')}${button('applyEvent', confirm, 'primary')}</div>`
     )
   }
@@ -899,15 +903,15 @@ function specialPanel() {
     : `${area}
     <div class="row"><strong>Offered cards <small>${e.cards.length}</small></strong></div>
     ${picker(pool(state.board, e), 'special')}
-    <div class="chips">${cards || 'Tap each reward the console offers.'}</div>`
+    <div class="chips">${cards || 'Enter every card the console offers, even the ones you’ll skip.'}</div>`
   const marked = altar
-    ? '<p>Tap eligible rooms in the temple.</p>'
-    : `<div class="row"><strong>${hint('Shared tiles', 'Mark every highlighted tile once. All the offered cards share those spots.')} <small>${e.tiles.length}</small></strong>${button('markSlots', icon('edit') + ' Mark tiles', 'small')}</div>`
+    ? '<p>Tap every room the game lets you sacrifice.</p>'
+    : `<div class="row"><strong>${hint('Highlighted tiles', 'Mark each tile the console highlights. The same tiles work for every card.')} <small>${e.tiles.length}</small></strong>${button('markSlots', icon('edit') + ' Mark tiles', 'small')}</div>`
   return (
     header +
     choices +
     marked +
-    `<div class="chips">${slots || (altar ? '' : 'Mark the highlighted tiles once for all cards.')}</div>` +
+    `<div class="chips">${slots || (altar ? '' : 'Mark each highlighted tile once.')}</div>` +
     `<div class="cta">${button('solveEvent', icon('spark') + (altar ? ' Check sacrifice' : ' Solve rewards'), 'primary', e.cards.length && e.tiles.length ? '' : 'disabled')}</div>` +
     (state.run && !altar ? button('skipRewards', 'Skip rewards', 'small finish') : '')
   )
@@ -965,11 +969,11 @@ function eventAction(a, x, i) {
 
 function sacrificeCard() {
   const altar = chamber(state.board)
-  if (state.run.sacrificed || altar < 0 || !reachable(state.board).has(altar)) return ''
+  if (state.run.sacrificed || altar < 0) return ''
   return button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card · ' + coord(altar), 'small')
 }
 function skipAtziri() {
-  return `<div class="rushNote"><strong>${hint('Skip Atziri', 'The fight risks extra room losses. Royal Access usually expires either way. Switch to Rush for the vault.')}</strong></div>`
+  return `<div class="rushNote"><strong>${hint('Skip Atziri', 'Killing Atziri can cost you extra rooms. Royal Access usually disappears even if you skip the fight.')}</strong></div>`
 }
 function architectAdvice(board) {
   if (state.rush || beginRun(board, state).step !== 'architect') return ''
@@ -1031,25 +1035,31 @@ function updatePanel() {
   const boss = architect(state.board)
   const moved = architect(board)
   const prompt = {
-    move: 'Tap the Architect’s tile.',
-    remove: 'Tap a tile to remove or restore it.',
+    move: 'Tap the Architect’s current tile, even if he stayed put.',
+    remove: 'Tap rooms you lost. Tap a red × to restore a room that survived.',
     path: 'Tap a tile and match its exits.',
     change: 'Tap a tile to change its room or tier.',
   }
   const alternateBoss =
     !state.consoleUsed && reachable(state.board).has(boss) && state.board.some((c) => c?.id === 'access')
   return `<h2>${state.run.atziri ? 'After Atziri' : 'Update your temple'}</h2>
-    <p>${state.run.atziri && activeTool() === 'remove' ? 'Check lost rooms and new Paths.' : prompt[activeTool()]}</p>
+    <p>${state.run.atziri && activeTool() === 'remove' ? 'Match your temple after the fight. Check for lost rooms and new Paths.' : prompt[activeTool()]}</p>
     ${state.run.architectDefeated && !needsArchitect ? button('runTool:move', glyph('architect') + '<span>Architect</span><strong>' + (moved === boss ? 'Stayed at ' + coord(boss) : coord(boss) + ' → ' + coord(moved)) + '</strong>', 'use') : ''}
-    ${rows ? `<h3 class="order">${edited ? 'Check changes' : 'Expected changes'}</h3>${rows}` : ''}
+    ${rows ? `<h3 class="order">${edited ? 'Check changes' : 'Likely changes'}</h3>${rows}` : ''}
     ${survivingSpies.length ? `<h3 class="order">Check Spymaster tiers</h3><div class="chips">${survivingSpies.map((i) => button('editSpy:' + i, glyph('spymaster') + coord(i) + ' · ' + roman[board[i].t] + icon('edit'), 'chip')).join('')}</div>` : ''}
     ${alternateBoss ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small') : ''}
     ${sacrificeCard()}
-    <div class="cta">${needsArchitect && activeTool() !== 'move' ? button('runTool:move', glyph('architect') + ' Place Architect', 'primary') : button(changes.length ? 'saveRun' : 'unchanged', icon('check') + (changes.length ? ' Confirm changes' : ' No changes'), 'primary', needsArchitect ? 'disabled' : '')}</div>
-    ${!state.run.architectDefeated && changes.length && !edited ? button('unchanged', 'No changes', 'small finish') : ''}`
+    <div class="cta">${needsArchitect && activeTool() !== 'move' ? button('runTool:move', glyph('architect') + ' Place Architect', 'primary') : button(changes.length ? 'saveRun' : 'unchanged', icon('check') + (changes.length ? ' Matches my temple' : ' Nothing changed'), 'primary', needsArchitect ? 'disabled' : '')}</div>
+    ${!state.run.architectDefeated && changes.length && !edited ? button('unchanged', 'Nothing changed', 'small finish') : ''}`
 }
 function renderHand(hand) {
   const redrawing = state.redraw > state.hand.length
+  const label = redrawing
+    ? hint(
+        'Room cards',
+        'Choose Solve now if you drew fewer. If you drew more, select Cards to add the rest.',
+      )
+    : 'Room cards'
   const cards = chips(
     state.hand,
     'remove',
@@ -1060,8 +1070,8 @@ function renderHand(hand) {
   )
   update(
     hand,
-    `<div class="row"><strong>Room cards <small>${state.hand.length}${state.redraw ? ' / ' + state.redraw : ''}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
-    <div class="chips">${cards || (redrawing ? '<span>Solves after the last card.</span>' : '<span>Tap a card for each copy you drew.</span>')}</div>`,
+    `<div class="row"><strong>${label} <small>${state.hand.length}${redrawing ? ' / ' + state.redraw : ''}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
+    <div class="chips">${cards || (redrawing ? '<span>Solves after ' + state.redraw + (state.redraw === 1 ? ' card.' : ' cards.') + '</span>' : '<span>Tap a card for each copy you drew.</span>')}</div>`,
   )
   for (const choice of document.querySelectorAll('.picker [data-act^="offer:"]')) {
     const id = choice.dataset.act.split(':')[1]
@@ -1078,7 +1088,10 @@ function renderHand(hand) {
   const solve = $('.controls [data-act="solve"]')
   if (solve)
     solve.disabled =
-      !state.hand.length && !state.inventory.length && !(state.rush && bossRoute(state.board).ready)
+      !state.redraw &&
+      !state.hand.length &&
+      !state.inventory.length &&
+      !(state.rush && bossRoute(state.board).ready)
 }
 function planning() {
   if (state.encounter || state.run) {
@@ -1089,14 +1102,15 @@ function planning() {
     )
   }
   const route = state.rush ? bossRoute(state.board) : null
+  const redrawing = state.redraw > state.hand.length
+  const label = redrawing ? ' Solve now' : state.rush ? ' Solve rush' : ' Solve turn'
   const solveButton =
     state.rush && !route.tiles.length
       ? button('edit', icon('edit') + ' Edit layout', 'primary')
-      : button('solve', icon('spark') + (state.rush ? ' Solve rush' : ' Solve turn'), 'primary')
-  const redrawing = state.redraw > state.hand.length
+      : button('solve', icon('spark') + label, 'primary')
   return `<h2>${redrawing ? 'Enter replacement cards' : 'Plan turn ' + state.turn}</h2>
     ${redrawing ? '' : planningHint()}
-    ${redrawing ? '' : encounterButtons()}
+    ${encounterButtons()}
     <div id="hand"></div>
     ${redrawing ? '' : inventory()}
     ${picker(
@@ -1105,7 +1119,7 @@ function planning() {
       ),
       'offer',
     )}
-    ${redrawing ? button('medals', icon('medal') + ' Medallions · ' + state.inventory.length + '/6', 'small tracker') : '<div class="cta">' + solveButton + '</div>'}`
+    <div class="cta pair">${redrawing ? button('medals', icon('medal') + ' Medallions', 'secondary') : ''}${solveButton}</div>`
 }
 function delta(before, after) {
   const rules = atlasRules(state)
@@ -1180,7 +1194,7 @@ function roomActions(actions) {
     .map(({ item, i }) => {
       const extra = item === 'extra'
       const action = extra ? 'Estazunti · Architect' : 'Hayoxi · ' + rooms[plan.board[i].id].name
-      const hint = extra ? 'Apply before opening' : 'Reroll before opening'
+      const hint = extra ? 'Use before opening the temple' : 'Reroll before opening the temple'
       return button(
         'applyRoom:' + i + ':' + item,
         medal(item) + `<span>${action}<small>${hint}</small></span><strong>${coord(i)}</strong>`,
@@ -1275,13 +1289,13 @@ function visitRooms(board) {
   }
   const detail = loot.some((i) => board[i].id === 'smithy')
     ? 'Take Vaal Infusers from forges to sell. Kill tier IV Smithy bosses for extras. Loot vaults before a temple boss.'
-    : 'Loot vaults before fighting a boss. Reachable restricted rooms usually expire on exit, even unopened.'
+    : 'Loot these before the boss. Connected reward rooms usually disappear when you leave, even unopened.'
   return (
     group(loot, 'Loot this run', detail) +
     group(
       beyond,
       'Behind the Architect',
-      'Every route crosses his chamber. If the exit stays shut, reaching these rooms costs a boss fight and extra room losses.',
+      'If the exit stays shut, you’ll have to kill the Architect to reach these rooms. That risks extra losses.',
     )
   )
 }
@@ -1302,13 +1316,13 @@ function preserve(board) {
         name === 'central vault'
           ? hint(
               'Leave the central vault closed',
-              'Clear the room and loot the side chests. Opening the center costs the room. Random losses still apply.',
+              'Loot the side chests. Opening the central vault costs you the room. You can still lose it at random.',
             )
           : hint(
               'Don’t use the ' + name,
               name === 'Soul Core Infuser'
-                ? 'Leave the Infuser alone. The guardian fight can cost the Lab. Keep through routes at tier II when possible.'
-                : 'Clear the room. Using this device triggers room loss. Normal losses still apply.',
+                ? 'The guardian fight can cost you the Lab. If your route goes through a Lab, aim for tier II.'
+                : 'Clear the room, but leave the device alone. Using it costs you the room. Random losses still apply.',
             )
       return `<div>${action}<strong>${coords.join(' · ')}</strong></div>`
     })
@@ -1342,7 +1356,9 @@ function afterView() {
   const warnings = [
     'Every run can remove other rooms at random. Boss kills increase losses.',
     spies.length
-      ? 'One exposed Spymaster may fall and upgrade another. Check ' + spies.map(coord).join(', ') + '.'
+      ? 'You may lose one Spymaster to upgrade another. After the run, check ' +
+        spies.map(coord).join(', ') +
+        '.'
       : '',
     restrictedLoss && retention
       ? 'Royal Prerogative gives each restricted room a 15% chance to survive.'
@@ -1374,7 +1390,7 @@ function rerollRow() {
     })
     .join('')
   const count = plan.skipped.length
-  return `<div class="use reroll">${medal('reroll')}<span>${hint('Reroll ' + count + (count === 1 ? ' card' : ' cards'), 'Place the numbered rooms first. Puhuarte replaces all remaining cards, including Paths.')} · Puhuarte</span><div class="rerollCards">${icons}</div></div>`
+  return `<div class="use reroll">${medal('reroll')}<span>${hint('Reroll ' + count + (count === 1 ? ' card' : ' cards'), 'Place any numbered cards first. Then use Puhuarte to reroll the rest, including Paths.')} · Puhuarte</span><div class="rerollCards">${icons}</div></div>`
 }
 
 function review() {
@@ -1386,7 +1402,7 @@ function review() {
   if (state.rush && view === 'goal') return bossView()
   if (view === 'goal' && !goal) return '<p role="status">Finding a route from this turn’s placements…</p>'
   if (view === 'goal')
-    return `<h2>Future route</h2><p>Possible cards after expected losses.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
+    return `<h2>Future route</h2><p>Preview only. These moves depend on which rooms survive and which cards you draw.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
   ${
     goal.steps
       .slice(0, 6)
@@ -1453,7 +1469,7 @@ function review() {
         ? ''
         : architectAdvice(plan.board) || chainHint(plan.board, keep)
   return `<h2>Turn ${state.turn}</h2>
-    <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in order</h3>' + moves : ''}
+    <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in this order</h3>' + moves : ''}
     ${spend}
     ${waystoneRow(waystone)}
     ${optional}
@@ -1462,10 +1478,10 @@ function review() {
     ${!reroll && projection.spies.length ? button('view:after', icon('info') + ' Spymaster at risk · ' + projection.spies.map(coord).join(', '), 'small warning spyNotice') : ''}
     ${advice}
     ${reroll ? rerollRow() : ''}
-    ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Ctrl + Run Temple or confirm on controller.</p>' : ''}
+    ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Hold Ctrl and click Run Temple in game. On controller, accept the prompt.</p>' : ''}
     ${!moves && !spend && !waystone.use && !waystone.suggest && !reroll && !skip && !keepRooms && !visit && !advice && !optional ? '<p class="skip">No changes needed.</p>' : ''}
     </div>${turnDetails(savedMedallions(saved, waystone))}
-    <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Record reroll', 'primary reroll') : button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>
+    <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Rerolled in game', 'primary reroll') : button('confirm', icon('check') + ' Done in game', 'primary')}</div>
     ${reroll && !unsafe ? button('skipReroll', 'Skip reroll', 'small finish') : ''}`
 }
 $('#nav').innerHTML =
@@ -1585,12 +1601,17 @@ function adjustTile(i) {
       return
   }
 }
+function editablePath(i) {
+  const card = (adjustment?.board ?? state.board)[i]
+  return i !== 76 && !state.encounter && card?.id === 'path' ? card : null
+}
 function pathSource(i) {
-  if (i === 76 || state.encounter || state.board[i]?.id !== 'path') return ''
-  const converted = !!preview()[i]?.converted
-  return `<p>Former rooms carry the route but can’t start new Paths.</p>${button(
+  const card = editablePath(i)
+  if (!card) return ''
+  const converted = !!card.converted
+  return `<p>If a room became this Path, mark it below. It connects rooms, but you can’t build new Paths from it.</p>${button(
     'pathSource:' + i,
-    'Former room<span></span>',
+    'Used to be a room<span></span>',
     'rushSwitch medProgress',
     `role="switch" aria-checked="${converted}"`,
   )}`
@@ -1641,7 +1662,7 @@ function inspect(i) {
     const origin = anchors[0]
     const correction =
       anchors.length === 1 && origin !== 76 && state.board[origin]?.id === 'path'
-        ? `<p>Can’t place this Path?</p>${button('pathSource:' + origin, coord(origin) + ' was a room', 'secondary')}`
+        ? `<p>Can’t place this Path? Check if the neighboring Path used to be a room.</p>${button('pathSource:' + origin, coord(origin) + ' used to be a room', 'secondary')}`
         : ''
     return dialog(
       coord(i) + ' · Path',
@@ -1653,20 +1674,21 @@ function inspect(i) {
   let status = neighbors.length ? 'Links · ' + neighbors.join(', ') : ''
   if (restricted.includes(c.id)) {
     if (!reachable(b).has(i)) status = 'Saved for later.'
-    else if (!c.locked) status = 'This room can disappear on exit even if you skip it.'
+    else if (!c.locked)
+      status = 'This room is connected. You can lose it when you leave, even if you skip it.'
   }
   const bonus = Object.entries(r.tiers[c.t - 1])
     .map(([k, v]) => `<div class="row"><span>${labels[k]}</span><strong>${percent(v)}</strong></div>`)
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' destabilises this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
 }
 function editControls(c) {
   if (editing === 76) return ''
   return `${tierRow(c, 'level')}
-    ${rooms[c.id].max > 1 && !c.locked ? button('markUpgrade', (c.upgraded ? '✓ ' : '') + 'Quipolatl applied', 'small', `aria-pressed="${!!c.upgraded}"`) : ''}
+    ${c.t > minimum(c.id) && !c.locked ? button('markUpgrade', (c.upgraded ? '✓ ' : '') + 'Already used Quipolatl here', 'small', `aria-pressed="${!!c.upgraded}"`) : ''}
     ${c.id === 'path' ? '' : button('convert', glyph('path') + ' Turn into a Path', 'small convert')}
     <div class="pair">${button('delete', 'Remove', 'secondary')}${button('replace', 'Replace', 'primary')}</div>`
 }
@@ -1710,7 +1732,7 @@ function showMedals() {
       : ''
   dialog(
     'Medallions · ' + state.inventory.length + ' / 6',
-    `<p>${state.inventory.length === 6 ? bagAdvice() : 'Drops aren’t guaranteed. Add only what you have.'}</p>${slotAdvice(spareMedallion(state))}${Object.entries(
+    `<p>${state.inventory.length === 6 ? bagAdvice() : 'Add only the medallions you have in game.'}</p>${slotAdvice(spareMedallion(state))}${Object.entries(
       medallions,
     )
       .map(([k, [label, help]]) => {
@@ -1732,12 +1754,11 @@ function handAdd(c) {
   modal.close()
   if (c.id === 'sacrifice' && state.hand.some((card) => card.id === c.id))
     return notify('Only one Sacrificial Chamber fits.')
-  if (state.redraw && state.hand.length >= state.redraw) return notify('All replacement cards entered.')
   if (state.hand.length >= 12) return notify('Remove a card before adding more.')
   const hand = [...state.hand, c]
   if (hand.length === state.redraw && (!state.rush || bossRoute(state.board).tiles.length)) {
     enlarged = false
-    change({ hand, phase: 'review' })
+    change({ hand, phase: 'review', redraw: 0 })
     return reveal('.map')
   }
   change({ hand })
@@ -1865,7 +1886,7 @@ function medallionGuide() {
     ${Object.entries(tips)
       .map(([key, tip]) => `<div>${medal(key)}<span><strong>${titleOf(key)}</strong> ${tip}</span></div>`)
       .join('')}
-    <p>Use room medallions before opening. Check Turn details for saved copies. Discard a suggested spare in game, then mark it removed.</p>
+    <p>Use room medallions before opening. Check Turn details for saved copies. If you discard a spare in game, select <strong>Discarded it</strong> here.</p>
   </details>`
 }
 
@@ -1873,11 +1894,20 @@ function showGuide() {
   dialog(
     'Quick guide',
     `
+ <h3>Temple Atlas progress</h3>
+ ${button('ready', state.atlasReady ? '✓ All points earned · Undo' : 'I have all 36 points', 'secondary', `aria-pressed="${state.atlasReady}"`)}
+ ${
+   state.atlasReady
+     ? ''
+     : `<details class="partial"><summary>Still earning points?</summary><p>Mark the passives you have in game.</p>
+ ${button('progress', (state.progress ? '✓ ' : '') + 'Transcendent Progress · Tier IV', 'small', `aria-pressed="${state.progress}"`)}
+ ${button('prerogative', (state.prerogative ? '✓ ' : '') + 'Royal Prerogative · 15% survival', 'small', `aria-pressed="${state.prerogative}"`)}</details>`
+ }
  <details class="medGuide"><summary>Where does the loot come from?</summary>
  <p><strong>Full Temple.</strong> Clear packs and rares for currency, gold and valuable gear. Check Armouries, Smithies and connected vaults. Garrisons add packs. Legion Barracks add rares. Commanders make rares tougher and increase their drops.</p>
- <p><strong>Smithies.</strong> Take Vaal Infusers from tier III and IV forges and sell them on the Currency Exchange. Kill tier IV Smithy bosses for extra Infusers. No gear needed.</p>
+ <p><strong>Smithies.</strong> Take Vaal Infusers from tier III and IV forges and sell them on the Currency Exchange. Kill tier IV Smithy bosses for extra Infusers. You can take the Infuser without bringing an item to craft on.</p>
  <p>Connect Golem Works to Smithies. Power them with a Generator through Paths. Save Quipolatl for tier IV.</p>
- <p><strong>Optional crafting.</strong> Instead of taking the Infuser, use the Masterwork Forge on matching gear at 20% quality. It can raise quality further or corrupt the item.</p>
+ <p><strong>Optional crafting.</strong> You can leave the Infuser and use the Masterwork Forge on matching gear at 20% quality. It can raise quality further or corrupt the item.</p>
  <p><strong>Atziri Rush.</strong> Take the fastest route to Atziri’s Vault. Pick up nearby rewards along the way.</p>
  <p><strong>Rarity.</strong> Alchemy Labs and Treasure Vaults boost monster item rarity. Smithies raise chest rarity. Sacrificial Chambers add rare chests. Tier IV Alchemy bosses drop extra Soul Cores, but the encounter can cost the Lab.</p>
  <p><strong>Restricted vaults.</strong> Loot Kishara’s Vault for currency and the Vault of Reverence for a random Lineage gem. Once connected, these vaults usually disappear on exit. No extra losses elsewhere are confirmed for opening them.</p>
@@ -1896,34 +1926,26 @@ function showGuide() {
  ${medallionGuide()}
  <details class="medGuide"><summary>Too many Paths?</summary>
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
- <p>If a room became a Path, tap it and turn on <strong>Former room</strong>. It still connects rooms, but new Paths and Generators need an original Path. The solver remembers conversions you record after a run.</p>
+ <p>If a room became a Path, tap it and turn on <strong>Used to be a room</strong>. It still connects rooms, but new Paths and Generators need an original Path. The solver remembers conversions you record after a run.</p>
  <p>Keep a strong farm and let normal runs open space. If Paths crowd out your goal, tap <strong>Rush to clear space</strong>. The Architect can clear some Paths. Atziri usually clears more. Both can cost valuable rooms.</p>
- <p>Mark the losses after each run. The solver returns to farming when there’s space or after Atziri. New temple only resets this planner.</p>
+ <p>Mark the losses after each run. The solver returns to farming when there’s space or after Atziri. <strong>Start over</strong> only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>
  <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
- <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Pick all offered cards and mark the highlighted tiles once. Follow <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
+ <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Enter every card the console offers. Mark each highlighted tile once. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
  <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
  ${button('atlas', 'Atziri’s Assets · 3 Wealth ' + icon('guide'), 'secondary atlas-link')}
  <p>Take the small reduced destabilisation nodes first. Prioritize Stolen Authority for medallions, Power Relays for room bonuses and Riches of the Empire for Temple Currency.</p>
  <p>While collecting room medallions, consider saving The Lost Architect for last. It adds Zantipi to the drop pool.</p>
- ${button('ready', state.atlasReady ? '✓ All points earned · Undo' : 'I have all 36 points', 'small')}
- ${
-   state.atlasReady
-     ? ''
-     : `<details class="partial"><summary>Still earning points?</summary>
- ${button('progress', (state.progress ? '✓ ' : '') + 'Transcendent Progress · Tier IV', 'small', `aria-pressed="${state.progress}"`)}
- ${button('prerogative', (state.prerogative ? '✓ ' : '') + 'Royal Prerogative · 15% survival', 'small', `aria-pressed="${state.prerogative}"`)}</details>`
- }
  <h3>2. Charge the console</h3>
  <p>Fill your slots with Temple Tablets. Prioritize <strong>5–10% chance to gain an additional Crystal from Vaal Beacons</strong>. Clear every Beacon.</p>
  <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
  <h3>3. Build for loot</h3>
- <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Follow the numbers in game, then confirm. Unused cards expire.</p>
+ <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Place the cards in order, then select <strong>Done in game</strong>. Unused cards expire.</p>
  <h3>4. Keep the valuable rooms</h3>
- <p>After the Architect fight, enter all offered rewards. Mark the shared tiles once. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
+ <p>After the Architect fight, enter all offered rewards. Mark each highlighted tile once. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
  <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>
  <p>For a Sacrifice Room card, tap only eligible rooms.</p>
  <p>Leave rewards off the route to save them. Once the entrance reaches a restricted room, visit it that run. Skipping its reward won’t protect it.</p>
@@ -1946,17 +1968,21 @@ function act(action) {
   const [a, x, result] = action.split(':'),
     i = Number(x)
   switch (a) {
+    case 'keepArchitect':
+      if (state.board[i]?.id !== 'architect') return
+      modal.close()
+      return change({ board: editTile(state.board, i, state.board[i], atlasRules(state).cap) })
     case 'farm':
     case 'smithies':
     case 'rush':
       if (!state.encounter && !state.run && a !== strategy())
-        change({ rush: a === 'rush', smithies: a === 'smithies', recovering: false })
+        change({ rush: a === 'rush', smithies: a === 'smithies', recovering: false, skipReroll: false })
       return
     case 'recover': {
       const missing = bossRoute(state.board).stage === 'missing'
       if (missing) brush = tile('architect')
       change({ rush: true, recovering: true, phase: missing ? 'setup' : 'plan' })
-      if (missing) notify('Tap the Architect’s tile.')
+      if (missing) notify('Tap the Architect’s current tile, even if he stayed put.')
       return reveal(missing ? '.map' : '.controls')
     }
     case 'zoom':
@@ -1969,7 +1995,7 @@ function act(action) {
     case 'menu':
       return dialog(
         'Temple menu',
-        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('demo', icon('example') + ' Try example')}${button('reset', icon('reset') + ' New temple')}</div>`,
+        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('demo', icon('example') + ' Try example')}${button('reset', icon('reset') + ' Start over')}</div>`,
       )
     case 'close':
       return modal.close()
@@ -2011,8 +2037,8 @@ function act(action) {
     case 'demo':
     case 'reset':
       return dialog(
-        a === 'demo' ? 'Try a sample turn?' : 'Start a new temple?',
-        `<p>${a === 'demo' ? 'Load a sample layout with six cards and two medallions. Lock it to try the solver.' : 'Clear the layout, cards and medallions.'} This replaces your current save. Undo brings it back until you reload.</p><div class="pair">${button('close', 'Cancel', 'secondary')}${button('load:' + a, a === 'demo' ? 'Load example' : 'New temple', 'primary')}</div>`,
+        a === 'demo' ? 'Try a sample turn?' : 'Start over?',
+        `<p>${a === 'demo' ? 'Load a sample layout with six cards and two medallions. Lock it to try the solver.' : 'Clear the layout, cards and medallions.'} This only changes your saved board here. You can undo it until you close or reload this tab.</p><div class="pair">${button('close', 'Cancel', 'secondary')}${button('load:' + a, a === 'demo' ? 'Load example' : 'Start over', 'primary')}</div>`,
       )
     case 'load':
       modal.close()
@@ -2035,7 +2061,7 @@ function act(action) {
     case 'gaps':
       return dialog(
         'Disconnected rooms',
-        '<p>These tiles have no route from E9. Check the room types and add missing Paths. The solver counts only connected rooms.</p><p>' +
+        '<p>These rooms don’t connect to the entrance at E9, so they give no bonuses. If they connect in game, check the rooms and Path exits here.</p><p>' +
           disconnected(preview()).map(coord).join(', ') +
           '</p>',
       )
@@ -2116,13 +2142,12 @@ function act(action) {
     case 'markUpgrade':
       return assign(editing, { ...preview()[editing], upgraded: !preview()[editing].upgraded })
     case 'pathSource': {
-      const c = state.board[i]
-      if (i === 76 || c?.id !== 'path') return
-      if (adjustment) return assign(i, { ...preview()[i], converted: !preview()[i].converted })
+      const c = editablePath(i)
+      if (!c) return
+      const next = { ...c, converted: !c.converted }
+      if (adjustment) return assign(i, next)
       modal.close()
-      return change({
-        board: editTile(state.board, i, { ...c, converted: !c.converted }, atlasRules(state).cap),
-      })
+      return change({ board: editTile(state.board, i, next, atlasRules(state).cap) })
     }
     case 'level':
       return assign(editing, { ...preview()[editing], t: i })
@@ -2150,12 +2175,14 @@ function act(action) {
       return
     case 'place':
       return assign(editing, temp)
-    case 'oriented':
+    case 'oriented': {
       if (editing === 76 && !(i & 4)) {
         $('#error').textContent = 'Choose a Path with a southwest exit for E9.'
         return
       }
-      return assign(editing, tile('path', 1, i))
+      const path = editablePath(editing)
+      return assign(editing, path ? { ...path, mask: i } : tile('path', 1, i))
+    }
     case 'offer':
       return x === 'path' ? choosePath('pathOffer') : handAdd(tile(x))
     case 'pathOffer':
@@ -2170,7 +2197,7 @@ function act(action) {
       return dialog(
         'Free a slot',
         `<p>Discard one <strong>${titleOf(state.inventory[i])}</strong> in game to make room for a better drop.</p>
-        <div class="pair">${button(state.phase === 'review' ? 'close' : 'medals', 'Keep', 'secondary')}${button('discard:' + i, 'Mark removed', 'primary')}</div>`,
+        <div class="pair">${button(state.phase === 'review' ? 'close' : 'medals', 'Keep it', 'secondary')}${button('discard:' + i, 'Discarded it', 'primary')}</div>`,
       )
     case 'discard': {
       const current = state.phase === 'review' ? plan : null
@@ -2184,10 +2211,10 @@ function act(action) {
         return dialog(
           'Extra reward slot',
           `<p>Apply Estazunti to the Architect at ${coord(i)} before opening the temple.</p>
-          <div class="pair">${button('close', 'Keep', 'secondary')}${button('recordExtra:' + i, 'Mark applied', 'primary')}</div>`,
+          <div class="pair">${button('close', 'Not yet', 'secondary')}${button('recordExtra:' + i, 'Used it', 'primary')}</div>`,
         )
       return dialog(
-        'New reward · ' + coord(i),
+        'Which reward did you roll at ' + coord(i) + '?',
         picker(
           restricted.filter((id) => id !== 'access'),
           'rewardResult:' + i,
@@ -2232,7 +2259,7 @@ function act(action) {
       return showMedals()
     case 'solve':
       enlarged = false
-      change({ phase: 'review' }, plan, running)
+      change({ phase: 'review', redraw: 0 }, plan, running)
       return reveal('.map')
     case 'used': {
       const { used } = projection
@@ -2246,19 +2273,16 @@ function act(action) {
       render()
       return reveal('.map')
     case 'back':
-      change({ phase: 'plan' })
+      change({ phase: 'plan', redraw: 0 })
       return reveal('.controls')
     case 'skipReroll':
       if (!plan?.reroll) return
-      return change(
-        { skipReroll: true },
-        finishPlacements(plan, state.inventory, state.farm, atlasRules(state)),
-      )
+      return change({ skipReroll: true })
     case 'exposedRun':
       return dialog(
-        'Record a completed run?',
-        `<p>Use the current board and keep your medallions. Unconfirmed cards will clear. Check which rooms survived next.</p>
-        <div class="pair">${button('close', 'Cancel', 'secondary')}${button('recordExposed', 'Record run', 'primary')}</div>`,
+        'Did you already run this temple?',
+        `<p>This clears unconfirmed cards and keeps your medallions. Next, mark what changed on your board.</p>
+        <div class="pair">${button('close', 'Cancel', 'secondary')}${button('recordExposed', 'Yes, I ran it', 'primary')}</div>`,
       )
     case 'recordExposed': {
       const next = recordExposedRun(state)
@@ -2337,4 +2361,16 @@ document.addEventListener('keydown', (e) => {
     destination.focus()
   }
 })
+function checkArchitect() {
+  const chambers = state.board.flatMap((c, i) => (c?.id === 'architect' ? [i] : []))
+  if (chambers.length < 2) return
+  dialog(
+    'Where is the Architect?',
+    '<p>Your save has extra chambers. Keep the one shown in game.</p>' +
+      chambers
+        .map((i) => button('keepArchitect:' + i, glyph('architect') + ' Keep ' + coord(i), 'use'))
+        .join(''),
+  )
+}
 render()
+checkArchitect()
