@@ -1,8 +1,10 @@
 import { architect, restoreEncounter } from './encounters.mjs'
-import { rooms, offered, restricted } from './rooms.mjs'
+import { anchor } from './snake.mjs'
+import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import {
   afterRun,
   adjustTiers,
+  recordedRoom,
   atlasRules,
   atziriDoor,
   reachable,
@@ -13,6 +15,7 @@ import {
   validFarm,
   forecast,
   recoveryPlan,
+  chainFor,
   valuableFarm,
   roomCount,
 } from './engine.mjs'
@@ -73,14 +76,14 @@ function cleanTile(c) {
     !paths.includes(c.mask)
   )
     throw Error()
-  return {
+  return recordedRoom({
     ...tile(c.id, c.t, c.mask),
     ...(c.id === 'path' && typeof c.converted === 'boolean' ? { converted: c.converted } : {}),
     locked: c.locked === true,
-    ...(c.upgraded === true ? { upgraded: true } : {}),
+    ...(typeof c.upgraded === 'boolean' ? { upgraded: c.upgraded } : {}),
     ...(restricted.includes(c.id) && c.wanted === true ? { wanted: true } : {}),
     ...(c.id === 'architect' && c.extra === true ? { extra: true } : {}),
-  }
+  })
 }
 export function restore(raw) {
   const {
@@ -120,11 +123,12 @@ export function restore(raw) {
   const items = inventory.filter(
     (k) =>
       k !== 'crystals' &&
+      k !== 'add:sacrifice' &&
       (typeof k !== 'string' || !k.startsWith('add:') || !restricted.includes(k.slice(4))),
   )
   const valid = [
     ...Object.keys(medallions).filter((k) => k !== 'add'),
-    ...offered.filter((k) => k !== 'path').map((k) => 'add:' + k),
+    ...medallionRooms.map((k) => 'add:' + k),
   ]
   if (
     !Array.isArray(inventory) ||
@@ -166,6 +170,7 @@ export function restore(raw) {
     run: null,
   }
   if (phase === 'plan' && (run || (state.pending && !cards.length))) state.run = restoreRun(state, run)
+  if (!state.run && (layout[76]?.id !== 'path' || !(layout[76].mask & 4))) state.phase = 'setup'
   return state
 }
 export function demo() {
@@ -243,6 +248,11 @@ export function skipFight(board, state, step) {
   const key = board.find((c) => c?.id === 'access')
   if (step === 'architect' && (key || (state.smithies && state.atlasReady))) return true
   if (step === 'atziri' && (!state.atlasReady || key?.wanted)) return false
+  const chain = chainFor(board, state)
+  if (chain) {
+    if (step === 'architect' && chain.relocating) return false
+    if (chain.anchored || chain.boss === anchor) return true
+  }
   return valuableFarm(board, state.farm, atlasRules(state))
 }
 
@@ -355,8 +365,6 @@ export function spareMedallion(state, plan) {
   const rush = state.rush || !!plan?.route
   const copies = (item) => inventory.filter((k) => k === item).length
   const spare = (item, reason) => ({ item, reason, n: inventory.lastIndexOf(item) })
-  if (inventory.includes('add:sacrifice') && board.some((c) => c?.id === 'sacrifice'))
-    return spare('add:sacrifice', 'Chamber already placed')
   if (copies('waystone')) {
     if (waystones.active === 8) return spare('waystone', 'Eight mods active')
     if (rush) return spare('waystone', 'Save space for the boss route')
@@ -370,10 +378,11 @@ export function spareMedallion(state, plan) {
     return spare('reward', rush ? 'No help reaching the boss' : 'Save a slot for room cards')
   if (copies('extra') > 1 || (copies('extra') && board.some((c) => c?.id === 'architect' && c.extra)))
     return spare('extra', 'One per Architect')
+  const saved = chainFor(board, state)?.needs
   const duplicate = ['add:garrison', 'add:armoury', ...inventory].find(
     (k) =>
       k.startsWith('add:') &&
-      copies(k) > 1 &&
+      copies(k) > Math.max(1, saved?.[k.slice(4)] ?? 0) &&
       !(state.smithies && !rush && ['add:smithy', 'add:golem', 'add:generator'].includes(k)),
   )
   if (duplicate) return spare(duplicate, 'Duplicate room')

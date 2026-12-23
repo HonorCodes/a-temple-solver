@@ -22,7 +22,7 @@
 
 | Strategy | What the solver aims for |
 | --- | --- |
-| **Full Temple** · Default | Clear the whole temple for currency, gold and valuable gear. Stack monster and chest bonuses. Loot Smithies, Armouries and nearby vaults. |
+| **Full Temple** · Default | Build a long chain to the Architect. Leave him alive and clear the rooms each run for currency, gold and gear. |
 | **Smithies** | Run short routes through tier III and IV Smithies. Sell Vaal Infusers on the Currency Exchange. No gear required. |
 | **Atziri Rush** | Reach Atziri’s Vault quickly. Collect nearby loot when it fits the boss route. |
 
@@ -121,6 +121,22 @@ Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Gene
 
 The first three copies of a bonus give full value. Later copies give less. With all 36 points, the totals include estimates for room variety and rooms with four neighbors.
 
+### Build a Full Temple chain
+
+Earn all 36 Temple points and aim for **50 rooms**. At 40 or more target rooms, the planner looks for a long chain. If another layout blocks that route, it builds from your existing rooms. Hover over the underlined step or tap it for details.
+
+1. **Reach B2 with Paths.** Place an Armoury at B1 and build in both directions. Alternate Smithies and Golem Works along the A column. On the other side, use a Spymaster between two Garrisons to create Legion Barracks.
+2. **Follow the edge to G8.** Extend with Garrisons and Commanders. Use spare rooms to protect the end while you wait for cards.
+3. **Make space for the Architect.** Aim for F4 after the outer chain reaches G8. Keep the nine tiles from E3 to G5 clear until he arrives. Defeating him can move his room. Confirm where he lands after each attempt.
+4. **Save six Uromoti for the next section.** Keep two Alchemy Labs, two Thaumaturges, one Corruption Chamber and one Armoury. When a Sacrificial Chamber card appears, build from H8 to H2.
+5. **Connect to the Architect from E4.** Keep the Alchemy Labs at H8 and H3 at tier II or lower. A tier III Lab can force a fight that costs you the room.
+
+Once the chain connects, **leave the Architect alive and skip Atziri**. Take Armoury and Smithy rewards. Add spare branches in the center to absorb losses. Opened Treasure Vaults and sacrificed Spymasters can disappear in addition to normal losses.
+
+Temporary Paths let you extend a chain that would otherwise stop. Keep the original Path until the new rooms connect on both sides. Only sacrifice a tile if the game offers it and the rest of the chain stays connected.
+
+**Depot** is a tier I Armoury. **Barracks** is a tier II Garrison. When these two room types alternate, the planner looks for another connection before placing the fourth room, even around a corner. It uses the same check for Smithies and Golem Works.
+
 ### Build a Smithy farm
 
 Place **Smithies** near Paths. Add **Golem Works** beside them and a **Generator** beside a connected Path. One Generator can power several Smithies. An Armoury can extend the chain and gain a tier from a Smithy.
@@ -139,7 +155,7 @@ Match the Architect’s Chamber during setup. When you connect it, the solver as
 
 1. Check the level range. Use **Before Doryani** for the early console without a fight. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
 2. Tap each offered card, once per copy. Mark the highlighted tiles **once for the whole hand**. You can edit the cards without losing your tile selection.
-3. Select **Solve rewards**. Check **Optional** before placing the numbered cards. Tap a reward to add it at the suggested tile. Tap it again to remove it. When the temple closes, mark the Architect’s new tile.
+3. Select **Solve rewards**. Check **Optional** before placing the numbered cards. Tap a reward to add it at the suggested tile. Tap it again to remove it. When the temple closes, mark the Architect’s tile, even if he stayed put.
 
 Leave spare slots empty. Farming favors nearby currency and Lineage gems. After all 36 Atlas points, choose Royal Access under **Optional** if you want the fight. Rush prioritizes Royal Access and can add a vault along the way.
 
@@ -191,7 +207,7 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Apply room medallions before you enter.** The solver reserves each room for one medallion. If a room already has a Quipolatl upgrade, tap it in setup and mark **Quipolatl applied**. Clear the mark if you replace the room with a fresh copy.
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
 - **Leave room for repairs.** Keep expendable branches and save room medallions for breaks in the chain. A long chain alone cannot protect the rooms inside it.
-- **Choose when to fight bosses.** Kill the Architect for fresh offers while building. Defeating either boss increases losses. Connecting the Architect alone lets you keep the option to skip him.
+- **Choose when to fight bosses.** Defeat the Architect for fresh offers or to move his room. Defeating either boss increases losses. Leave the Architect alive once he anchors your farm.
 - **Match the board after each run.** Tap lost rooms or tap a red × to restore one. The solver updates tiers and bonuses when neighbors or powered Paths change. Select **Path** to match new exits or **Edit** to correct a tier.
 
 The solver weighs exposed bonuses and recent losses against a new set of rewards. It estimates the tradeoff. There is no confirmed safe room count for boss kills. Collecting an accessible restricted vault has no confirmed extra penalty for other rooms.
@@ -199,6 +215,10 @@ The solver weighs exposed bonuses and recent losses against a new set of rewards
 Confirm the changes to start your next hand. The layout stays locked between runs. Remove any medallions you spent outside the plan.
 
 ### Recover a crowded temple
+
+In **Full Temple**, repair the chain before you extend it. In **Smithies**, check the Generator first. In **Atziri Rush**, check the new Architect tile and whether Royal Access survived.
+
+The solver cannot predict the exact rooms you will lose or where the Architect will move. If the game blocks a placement, check Path exits and former rooms before you confirm the turn.
 
 Paths can bridge gaps, power rooms and help medallion drops. Each one also takes a tile that could hold a bonus room. The solver checks your room target, existing Paths, open space and recent progress.
 

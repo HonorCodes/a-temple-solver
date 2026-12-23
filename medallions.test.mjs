@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { atlasRules, finishPlacements, tile, paths } from './engine.mjs'
+import { afterRun, atlasRules, finishPlacements, tile, paths } from './engine.mjs'
 import { calculatePlan } from './rush.mjs'
 import {
   initial,
+  editTile,
   demo,
   restore,
   recordPlan,
@@ -15,6 +16,29 @@ import {
 
 const hand = (...ids) => ids.map((id) => tile(id))
 const reload = (state) => restore(JSON.stringify(state))
+
+test('an entered tier IV Smithy keeps its upgrade after a support disappears', () => {
+  const s = { ...initial(), atlasReady: true, smithies: true, inventory: ['upgrade'] }
+  s.board[75] = tile('generator')
+  s.board[58] = tile('golem')
+  const entered = editTile(s.board, 67, tile('smithy', 4), 4)
+  const legacy = entered.slice()
+  legacy[67] = tile('smithy', 4)
+  const restored = reload({ ...s, board: legacy }).board
+  assert.equal(entered[67].upgraded, true)
+  assert.equal(restored[67].upgraded, true)
+  for (const board of [entered, restored, legacy]) {
+    const updated = afterRun(board, { cap: 4, edits: { 58: null } }).board
+    assert.equal(updated[67].t, 3)
+    assert.equal(updated[67].upgraded, true)
+    assert.deepEqual(calculatePlan({ ...s, board: updated }).spend, [])
+  }
+  const override = editTile(entered, 67, { ...entered[67], upgraded: false }, 4)
+  assert.equal(reload({ ...s, board: override }).board[67].upgraded, false)
+  for (const id of ['surgeon', 'thaumaturge', 'spymaster', 'sacrifice']) {
+    assert.equal(editTile(s.board, 67, tile(id, 4), 4)[67].upgraded, undefined)
+  }
+})
 
 test('one or two spare Paths can be rerolled after a useful placement, across all exits', () => {
   for (const s of [initial(), demo()]) {

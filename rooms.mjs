@@ -149,3 +149,4 @@ export const restricted = [
 export const offered = Object.keys(rooms).filter(
   (id) => !restricted.includes(id) && !['legion', 'transcendent', 'architect', 'sacrificial'].includes(id),
 )
+export const medallionRooms = offered.filter((id) => id !== 'path' && id !== 'sacrifice')

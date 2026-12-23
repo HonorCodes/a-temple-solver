@@ -1422,16 +1422,18 @@ test('old saves discard obsolete storage medallions and retain the rest', () => 
   assert.equal(Object.hasOwn(medallions, 'crystals'), false)
 })
 
-test('Transcendent Progress unlocks tier IV for natural upgrades and Quipolatl', () => {
+test('Transcendent Progress unlocks Quipolatl tier IV without raising the two-Thaumaturge limit', () => {
   const b = start()
   b[67] = tile('alchemy', 3)
   b[66] = tile('thaumaturge')
   b[68] = tile('thaumaturge')
   const upgrade = tile('thaumaturge')
   assert.equal(place(b, 58, upgrade)[67].t, 3)
-  assert.equal(place(b, 58, upgrade, atlasRules({ progress: true }).cap)[67].t, 4)
+  assert.equal(place(b, 58, upgrade, atlasRules({ progress: true }).cap)[67].t, 3)
   const full = atlasRules({ atlasReady: true })
   assert.deepEqual(full, { cap: 4, retention: 0.15, fullAtlas: true })
+  assert.equal(place(b, 58, upgrade, full.cap)[67].t, 3)
+  b[67].upgraded = true
   assert.equal(place(b, 58, upgrade, full.cap)[67].t, 4)
   const solo = start()
   solo[67] = tile('alchemy', 3)
