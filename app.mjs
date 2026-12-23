@@ -1,6 +1,6 @@
 import { bossRoute, calculatePlan } from './rush.mjs'
 import { architect, chamber, canMark, newEncounter, pool, encounterPlan } from './encounters.mjs'
-import { rooms, restricted, offered, biomes } from './rooms.mjs'
+import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal } from './icons.mjs'
 import {
@@ -45,6 +45,7 @@ import {
   displayedTotals,
   forecast,
   recoveryPlan,
+  snakeGuide,
   pace,
   validFarm,
   labels,
@@ -461,7 +462,7 @@ function modeSwitch() {
       'farm',
       'Full Temple',
       'vault',
-      'Clear the whole temple for currency, gold and valuable gear. Stack monster and chest bonuses. Loot connected vaults.',
+      'Build a long chain to the Architect. Keep him alive and clear the rooms each run for currency, gold and gear.',
     ],
     [
       'smithies',
@@ -508,6 +509,16 @@ function recoveryHint() {
   return `<div class="rushNote recovery"><strong>${advice.paths} Paths · ${reason}</strong>
     <span>Bosses can clear Paths and valuable rooms.</span>
     ${button('recover', glyph('atziri') + ' Rush to clear space', 'small')}</div>`
+}
+function chainHint(board, inventory = state.inventory) {
+  if (state.rush || state.smithies) return ''
+  const step = snakeGuide(board, { ...state, inventory })
+  return step ? `<div class="rushNote"><strong>${hint(step.label, step.detail)}</strong></div>` : ''
+}
+function planningHint() {
+  if (state.rush) return '<div id="rushPreview"></div>'
+  if (royalAtRisk(state.board) || beginRun(state.board, state).step === 'atziri') return rushNote(state.board)
+  return recoveryHint() || chainHint(state.board)
 }
 function routeStatus(route) {
   if (route.stage === 'missing') return 'Mark the Architect or Royal Access'
@@ -764,7 +775,14 @@ function encounterButtons() {
 }
 
 function currentRewards() {
-  return encounterPlan(state.board, state.encounter, state.atlasReady, state.rush, atlasRules(state))
+  return encounterPlan(
+    state.board,
+    state.encounter,
+    state.atlasReady,
+    state.rush,
+    atlasRules(state),
+    state.farm,
+  )
 }
 
 function rewardLabel(card, index) {
@@ -950,7 +968,7 @@ function architectAdvice(board) {
   if (state.rush || beginRun(board, state).step !== 'architect') return ''
   const skip = skipFight(board, state, 'architect')
   const detail = skip
-    ? 'The fight risks extra rooms. You can loot connected vaults without killing the Architect.'
+    ? 'The fight risks extra rooms. Loot what you can reach without crossing his chamber.'
     : 'Defeat him for new reward cards. Expect extra room losses when the temple closes.'
   const label = skip ? 'Skip the Architect' : 'Fight the Architect'
   return `<div class="rushNote"><strong>${hint(label, detail)} · ${coord(architect(board))}</strong></div>`
@@ -1006,7 +1024,7 @@ function updatePanel() {
   const boss = architect(state.board)
   const moved = architect(board)
   const prompt = {
-    move: 'Tap the Architect’s new tile.',
+    move: 'Tap the Architect’s tile.',
     remove: 'Tap a tile to remove or restore it.',
     path: 'Tap a tile and match its exits.',
     change: 'Tap a tile to change its room or tier.',
@@ -1015,7 +1033,7 @@ function updatePanel() {
     !state.consoleUsed && reachable(state.board).has(boss) && state.board.some((c) => c?.id === 'access')
   return `<h2>${state.run.atziri ? 'After Atziri' : 'Update your temple'}</h2>
     <p>${state.run.atziri && activeTool() === 'remove' ? 'Check lost rooms and new Paths.' : prompt[activeTool()]}</p>
-    ${state.run.architectDefeated && !needsArchitect ? button('runTool:move', glyph('architect') + '<span>Architect</span><strong>' + coord(boss) + ' → ' + coord(moved) + '</strong>', 'use') : ''}
+    ${state.run.architectDefeated && !needsArchitect ? button('runTool:move', glyph('architect') + '<span>Architect</span><strong>' + (moved === boss ? 'Stayed at ' + coord(boss) : coord(boss) + ' → ' + coord(moved)) + '</strong>', 'use') : ''}
     ${rows ? `<h3 class="order">${edited ? 'Check changes' : 'Expected changes'}</h3>${rows}` : ''}
     ${survivingSpies.length ? `<h3 class="order">Check Spymaster tiers</h3><div class="chips">${survivingSpies.map((i) => button('editSpy:' + i, glyph('spymaster') + coord(i) + ' · ' + roman[board[i].t] + icon('edit'), 'chip')).join('')}</div>` : ''}
     ${alternateBoss ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small') : ''}
@@ -1070,7 +1088,7 @@ function planning() {
       : button('solve', icon('spark') + (state.rush ? ' Solve rush' : ' Solve turn'), 'primary')
   const redrawing = state.redraw > state.hand.length
   return `<h2>${redrawing ? 'Enter replacement cards' : 'Plan turn ' + state.turn}</h2>
-    ${redrawing ? '' : state.rush ? '<div id="rushPreview"></div>' : royalAtRisk(state.board) ? rushNote(state.board) : recoveryHint()}
+    ${redrawing ? '' : planningHint()}
     ${redrawing ? '' : encounterButtons()}
     <div id="hand"></div>
     ${redrawing ? '' : inventory()}
@@ -1233,14 +1251,32 @@ function visitRooms(board) {
     }
   }
   if (!rewards.length) return ''
-  const chips = rewards
-    .map((i) => {
-      const id = board[i].id
-      const label = id === 'smithy' && board[i].t === 3 ? 'Infuser' : (labels[id] ?? rooms[id].name)
-      return button('inspect:' + i, glyph(id) + label + ' · ' + coord(i), 'chip')
-    })
-    .join('')
-  return `<h3 class="order">${hint('Loot this run', rewards.some((i) => board[i].id === 'smithy') ? 'Take Vaal Infusers from forges to sell. Kill tier IV Smithy bosses for extras. Loot vaults before a temple boss.' : 'Loot vaults before fighting a boss. Reachable restricted rooms usually expire on exit, even unopened.')}</h3><div class="chips">${chips}</div>`
+  const boss = architect(board)
+  const beforeBoss = active.has(boss) ? reachable(board.map((c, i) => (i === boss ? null : c))) : active
+  const loot = rewards.filter((i) => beforeBoss.has(i))
+  const beyond = rewards.filter((i) => !beforeBoss.has(i))
+  function group(indices, title, detail) {
+    if (!indices.length) return ''
+    const chips = indices
+      .map((i) => {
+        const id = board[i].id
+        const label = id === 'smithy' && board[i].t === 3 ? 'Infuser' : (labels[id] ?? rooms[id].name)
+        return button('inspect:' + i, glyph(id) + label + ' · ' + coord(i), 'chip')
+      })
+      .join('')
+    return `<h3 class="order">${hint(title, detail)}</h3><div class="chips">${chips}</div>`
+  }
+  const detail = loot.some((i) => board[i].id === 'smithy')
+    ? 'Take Vaal Infusers from forges to sell. Kill tier IV Smithy bosses for extras. Loot vaults before a temple boss.'
+    : 'Loot vaults before fighting a boss. Reachable restricted rooms usually expire on exit, even unopened.'
+  return (
+    group(loot, 'Loot this run', detail) +
+    group(
+      beyond,
+      'Behind the Architect',
+      'Every route crosses his chamber. If the exit stays shut, reaching these rooms costs a boss fight and extra room losses.',
+    )
+  )
 }
 
 function preserve(board) {
@@ -1403,6 +1439,12 @@ function review() {
     (item, i) => i !== spare?.n && !(actions.some((a) => a.item === item) && keep.indexOf(item) === i),
   )
   const boss = !!plan.route || (plan.board.some((c) => c?.id === 'access') && bossRoute(plan.board).ready)
+  const advice =
+    unsafe || (boss && !reroll)
+      ? rushNote(plan.board)
+      : reroll
+        ? ''
+        : architectAdvice(plan.board) || chainHint(plan.board, keep)
   return `<h2>Turn ${state.turn}</h2>
     <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in order</h3>' + moves : ''}
     ${spend}
@@ -1411,10 +1453,10 @@ function review() {
     ${visit}
     ${keepRooms}
     ${!reroll && projection.spies.length ? button('view:after', icon('info') + ' Spymaster at risk · ' + projection.spies.map(coord).join(', '), 'small warning spyNotice') : ''}
-    ${unsafe || (boss && !reroll) ? rushNote(plan.board) : reroll ? '' : architectAdvice(plan.board)}
+    ${advice}
     ${reroll ? rerollRow() : ''}
     ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Ctrl + Run Temple or confirm on controller.</p>' : ''}
-    ${!moves && !spend && !waystone.use && !waystone.suggest && !reroll && !skip && !keepRooms && !visit && !boss && !optional ? '<p class="skip">No changes needed.</p>' : ''}
+    ${!moves && !spend && !waystone.use && !waystone.suggest && !reroll && !skip && !keepRooms && !visit && !advice && !optional ? '<p class="skip">No changes needed.</p>' : ''}
     </div>${turnDetails(savedMedallions(saved, waystone))}
     <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Record reroll', 'primary reroll') : button('confirm', icon('check') + ' Confirm turn', 'primary')}</div>
     ${reroll && !unsafe ? button('skipReroll', 'Skip reroll', 'small finish') : ''}`
@@ -1834,7 +1876,15 @@ function showGuide() {
  <p><strong>Restricted vaults.</strong> Loot Kishara’s Vault for currency and the Vault of Reverence for a random Lineage gem. Once connected, these vaults usually disappear on exit. No extra losses elsewhere are confirmed for opening them.</p>
  <p><strong>Room bonuses.</strong> Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Treasure Vaults, Corruption Chambers and Sacrificial Chambers.</p>
  <p><strong>Room loss.</strong> Each run can remove random rooms. Boss kills increase losses. An ordinary Treasure Vault has one tier. Leave its central vault closed for a chance to keep the rarity bonus.</p>
- <p><strong>Architect.</strong> Kill him for fresh offers while building. Skip the fight to preserve a strong farm. Reaching his room alone has no confirmed extra penalty.</p>
+ <p><strong>Architect.</strong> Defeat him for new offers or to move his room. Once you finish the chain, leave him alive to limit losses.</p>
+ </details>
+ <details class="medGuide"><summary>Build a Full Temple chain</summary>
+ <p>Earn all 36 Temple points. Aim for 50 rooms. Keep a productive layout if you already have one.</p>
+ <p><strong>Build Paths to B2.</strong> Place an Armoury at B1. Extend around the edge with Garrisons and Commanders. Alternate Smithies and Golem Works along the A column.</p>
+ <p><strong>Move the Architect.</strong> Once you reach G8, aim for F4. Keep F4 and its eight neighbors clear until he moves there. Check his new tile after each fight.</p>
+ <p><strong>Save six Uromoti.</strong> Keep two Alchemy Labs, two Thaumaturges, one Corruption Chamber and one Armoury. Wait for a Sacrificial Chamber card to connect G8 to H2.</p>
+ <p><strong>Keep the route open.</strong> Leave the Labs at H8 and H3 at tier II or lower. A tier III Lab can force a boss fight that costs you the room.</p>
+ <p><strong>Reach the Architect from E4.</strong> Leave him alive and skip Atziri. Add spare branches in the middle to absorb losses. Repair gaps first.</p>
  </details>
  ${medallionGuide()}
  <details class="medGuide"><summary>Too many Paths?</summary>
@@ -2148,14 +2198,7 @@ function act(action) {
     case 'tryOne':
       return change({ tryOne: true }, plan)
     case 'med':
-      if (x === 'add')
-        return dialog(
-          'Which room is on Uromoti?',
-          picker(
-            offered.filter((k) => k !== 'path'),
-            'added',
-          ),
-        )
+      if (x === 'add') return dialog('Which room is on Uromoti?', picker(medallionRooms, 'added'))
       return addMed(x)
     case 'added':
       return addMed('add:' + x)

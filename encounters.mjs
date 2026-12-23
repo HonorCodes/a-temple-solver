@@ -1,8 +1,10 @@
 import { bossRoute } from './rush.mjs'
+import { reservedSlot, snakeProfile } from './snake.mjs'
 import { restricted, biomes } from './rooms.mjs'
 import {
   afterRun,
   atlasRules,
+  defaultFarm,
   atziriDoor,
   royalAtRisk,
   reachable,
@@ -38,7 +40,12 @@ export function canMark(board, kind, i) {
   if (!Number.isInteger(i) || i < 0 || i >= board.length || i === 76) return false
   const c = board[i]
   if (kind === 'console') return !c
-  return !!c && !c.locked && !['architect', 'sacrifice', 'sacrificial', 'path', ...restricted].includes(c.id)
+  return (
+    !!c &&
+    !c.locked &&
+    !c.converted &&
+    !['architect', 'sacrifice', 'sacrificial', ...restricted].includes(c.id)
+  )
 }
 
 export function restoreEncounter(board, event) {
@@ -266,13 +273,21 @@ function optionalRewards(board, projected, base, cards, picks, open, optionalKey
   return { ...base, board: withRewards(board, moves), moves, optional: optional.map((c) => c.move) }
 }
 
-export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
-  if (event.kind === 'altar') return sacrificePlan(board, event.tiles, rules.cap, rules)
+export function encounterPlan(
+  board,
+  event,
+  atlasReady,
+  rush = false,
+  rules = atlasRules({ atlasReady }),
+  farm = defaultFarm,
+) {
+  if (event.kind === 'altar') return sacrificePlan(board, event.tiles, rules.cap, rules, rush ? null : farm)
   const allowed = pool(board, event)
   const slots = [...new Set(event.tiles)].filter((i) => canMark(board, 'console', i))
   const projected = afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board
   const active = reachable(projected)
   const open = growthTiles(projected, active)
+  const chain = rush ? null : snakeProfile(projected, active, farm, rules)
   const priority = atlasReady ? ['reward', 'gems', 'access'] : ['access', 'reward', 'gems']
   const rank = (id) => (priority.includes(id) ? priority.indexOf(id) : priority.length)
   const cards = event.cards
@@ -282,6 +297,7 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
       const score = (i) => {
         const near = adj[i].filter((j) => active.has(j))
         return (
+          (reservedSlot(chain, i) ? -60 : 0) +
           (id === 'access' && i === atziriDoor ? 120 : 0) +
           (near.length ? 100 - near.length : 0) +
           (id === 'access' ? 12 - Math.floor(i / 9) - Math.abs((i % 9) - 4) : 0)

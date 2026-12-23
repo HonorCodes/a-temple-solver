@@ -49,8 +49,7 @@ function canFinishAt(board, i, target, needsDoor) {
   const active = reachable(board)
   const near = adj[i].filter((j) => active.has(j))
   return possibleDraws.some((card) => {
-    if (!eligible(board, i, card, near)) return false
-    if (card.id === 'sacrifice' && board.some((c) => c?.id === 'sacrifice')) return false
+    if (!eligible(board, i, card, near, active)) return false
     const connected = reachable(place(board, i, card))
     return (
       connected.has(target) &&
@@ -124,14 +123,14 @@ function* placements(state, cards, cap, frontier) {
   for (const index of remaining) {
     const card = cards[index]
     const key = card.id + ':' + card.mask
-    if (seen.has(key) || (card.id === 'sacrifice' && board.some((c) => c?.id === card.id))) continue
+    if (seen.has(key)) continue
     seen.add(key)
     available.push(index)
   }
   for (const [i, near] of frontier) {
     for (const index of available) {
       const card = cards[index]
-      if (!eligible(board, i, card, near)) continue
+      if (!eligible(board, i, card, near, active)) continue
       const b = place(board, i, card, cap)
       const connected = reachable(b)
       if (!connected.has(i) || [...active].some((j) => !connected.has(j))) continue
