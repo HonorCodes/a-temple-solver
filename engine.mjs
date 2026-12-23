@@ -567,14 +567,24 @@ function upgraded(b, i, counts) {
       return 1 + different
   }
 }
-export function recordedRoom(c) {
+export const minimum = (id) => (id === 'legion' || id === 'transcendent' ? 2 : 1)
+
+function withInferredUpgrade(c) {
   if (c?.t !== 4 || c.upgraded !== undefined) return c
   if (['surgeon', 'thaumaturge', 'spymaster', 'sacrifice'].includes(c.id)) return c
   return { ...c, upgraded: true }
 }
 
+export function recordedRoom(c) {
+  if (c?.upgraded !== undefined && c.t === minimum(c.id)) {
+    const { upgraded, ...base } = c
+    return base
+  }
+  return withInferredUpgrade(c)
+}
+
 function supportedTier(board, i, counts, cap) {
-  const c = recordedRoom(board[i])
+  const c = withInferredUpgrade(board[i])
   return Math.min(cap, rooms[c.id].max, upgraded(board, i, counts) + Number(!!c.upgraded))
 }
 
@@ -992,6 +1002,7 @@ function planUpgrades(board, active, inventory, rules, spies, chain) {
 export const possibleDraws = offered.map((id) => tile(id))
 
 function farmReroll(best, hand, inventory, farm, rules) {
+  if (rules.skipReroll) return false
   const copies = inventory.filter((item) => item === 'reroll').length
   const left = best.remaining.filter((index) => index < hand.length)
   if (!copies || !left.length) return false
@@ -1065,8 +1076,7 @@ export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasR
   return plan.reroll ? plan : finishPlacements(plan, inventory, farm, rules)
 }
 
-export function finishPlacements(plan, inventory, farm, rules) {
-  if (plan.route) return { ...plan, reroll: false }
+function finishPlacements(plan, inventory, farm, rules) {
   const placed = plan.board.slice()
   const active = reachable(placed)
   const policy = priorities(placed, active, farm, rules)

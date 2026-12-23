@@ -30,7 +30,6 @@ import {
 } from './state.mjs'
 import {
   afterRun,
-  finishPlacements,
   atlasRules,
   device,
   coord,
@@ -776,8 +775,8 @@ function canUseConsole() {
 }
 function encounterButtons() {
   const boss = canUseConsole() ? architect(state.board) : -1
-  const altar = state.rush ? -1 : chamber(state.board)
   const active = reachable(state.board)
+  const altar = state.rush ? -1 : chamber(state.board, active)
   if (!active.has(boss) && altar < 0) return ''
   return `<div class="triggers">${active.has(boss) ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small') : ''}${altar >= 0 ? button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card', 'small') : ''}</div>`
 }
@@ -965,7 +964,7 @@ function eventAction(a, x, i) {
 
 function sacrificeCard() {
   const altar = chamber(state.board)
-  if (state.run.sacrificed || altar < 0 || !reachable(state.board).has(altar)) return ''
+  if (state.run.sacrificed || altar < 0) return ''
   return button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card · ' + coord(altar), 'small')
 }
 function skipAtziri() {
@@ -1587,9 +1586,14 @@ function adjustTile(i) {
       return
   }
 }
+function editablePath(i) {
+  const card = (adjustment?.board ?? state.board)[i]
+  return i !== 76 && !state.encounter && card?.id === 'path' ? card : null
+}
 function pathSource(i) {
-  if (i === 76 || state.encounter || state.board[i]?.id !== 'path') return ''
-  const converted = !!preview()[i]?.converted
+  const card = editablePath(i)
+  if (!card) return ''
+  const converted = !!card.converted
   return `<p>If a room became this Path, mark it below. It connects rooms, but you can’t build new Paths from it.</p>${button(
     'pathSource:' + i,
     'Used to be a room<span></span>',
@@ -1669,7 +1673,7 @@ function inspect(i) {
 function editControls(c) {
   if (editing === 76) return ''
   return `${tierRow(c, 'level')}
-    ${rooms[c.id].max > 1 && !c.locked ? button('markUpgrade', (c.upgraded ? '✓ ' : '') + 'Already used Quipolatl here', 'small', `aria-pressed="${!!c.upgraded}"`) : ''}
+    ${c.t > minimum(c.id) && !c.locked ? button('markUpgrade', (c.upgraded ? '✓ ' : '') + 'Already used Quipolatl here', 'small', `aria-pressed="${!!c.upgraded}"`) : ''}
     ${c.id === 'path' ? '' : button('convert', glyph('path') + ' Turn into a Path', 'small convert')}
     <div class="pair">${button('delete', 'Remove', 'secondary')}${button('replace', 'Replace', 'primary')}</div>`
 }
@@ -1954,7 +1958,7 @@ function act(action) {
     case 'smithies':
     case 'rush':
       if (!state.encounter && !state.run && a !== strategy())
-        change({ rush: a === 'rush', smithies: a === 'smithies', recovering: false })
+        change({ rush: a === 'rush', smithies: a === 'smithies', recovering: false, skipReroll: false })
       return
     case 'recover': {
       const missing = bossRoute(state.board).stage === 'missing'
@@ -2120,13 +2124,12 @@ function act(action) {
     case 'markUpgrade':
       return assign(editing, { ...preview()[editing], upgraded: !preview()[editing].upgraded })
     case 'pathSource': {
-      const c = state.board[i]
-      if (i === 76 || c?.id !== 'path') return
-      if (adjustment) return assign(i, { ...preview()[i], converted: !preview()[i].converted })
+      const c = editablePath(i)
+      if (!c) return
+      const next = { ...c, converted: !c.converted }
+      if (adjustment) return assign(i, next)
       modal.close()
-      return change({
-        board: editTile(state.board, i, { ...c, converted: !c.converted }, atlasRules(state).cap),
-      })
+      return change({ board: editTile(state.board, i, next, atlasRules(state).cap) })
     }
     case 'level':
       return assign(editing, { ...preview()[editing], t: i })
@@ -2154,12 +2157,14 @@ function act(action) {
       return
     case 'place':
       return assign(editing, temp)
-    case 'oriented':
+    case 'oriented': {
       if (editing === 76 && !(i & 4)) {
         $('#error').textContent = 'Choose a Path with a southwest exit for E9.'
         return
       }
-      return assign(editing, tile('path', 1, i))
+      const path = editablePath(editing)
+      return assign(editing, path ? { ...path, mask: i } : tile('path', 1, i))
+    }
     case 'offer':
       return x === 'path' ? choosePath('pathOffer') : handAdd(tile(x))
     case 'pathOffer':
@@ -2254,10 +2259,7 @@ function act(action) {
       return reveal('.controls')
     case 'skipReroll':
       if (!plan?.reroll) return
-      return change(
-        { skipReroll: true },
-        finishPlacements(plan, state.inventory, state.farm, atlasRules(state)),
-      )
+      return change({ skipReroll: true })
     case 'exposedRun':
       return dialog(
         'Did you already run this temple?',

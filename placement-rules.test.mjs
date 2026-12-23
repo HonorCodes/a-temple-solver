@@ -16,6 +16,7 @@ import {
   totals,
 } from './engine.mjs'
 import { calculatePlan, rushPlan } from './rush.mjs'
+import { chamber, newEncounter } from './encounters.mjs'
 import {
   completeRun,
   initial,
@@ -36,6 +37,66 @@ function accepts(board, i, card) {
   const near = options(board, reachable(board)).get(i)
   return !!near && eligible(board, i, card, near)
 }
+
+test('only a reachable Sacrificial Chamber below tier III can take a sacrifice', () => {
+  const state = { ...initial(), phase: 'plan', encounter: newEncounter('altar') }
+  state.board[58] = tile('sacrifice')
+  assert.equal(chamber(state.board), -1)
+  assert.equal(restore(JSON.stringify(state)).encounter, null)
+  state.board[67] = tile('path')
+  assert.equal(chamber(state.board), 58)
+  assert.equal(restore(JSON.stringify(state)).encounter.kind, 'altar')
+  state.board[58] = tile('sacrifice', 3)
+  assert.equal(chamber(state.board), -1)
+})
+
+test('declining Puhuarte still opens a route or collects nearby loot after reload', () => {
+  for (const mode of [{}, { smithies: true }, { rush: true }]) {
+    const state = { ...initial(), ...mode, phase: 'review', inventory: ['reroll'], hand: [tile('path')] }
+    if (state.rush) {
+      state.board[67] = tile('armoury')
+      state.board[49] = tile('architect')
+      state.board[74] = tile('reward')
+      state.hand = [tile('path', 1, 10)]
+    }
+    assert.equal(calculatePlan(state).reroll, true)
+    state.skipReroll = true
+    for (const play of [state, restore(JSON.stringify(state))]) {
+      const plan = calculatePlan(play)
+      assert.deepEqual(plan.moves, [{ index: 0, i: state.rush ? 75 : 67 }])
+      assert.equal(plan.reroll, false)
+      assert.deepEqual(plan.skipped, [])
+      assert.deepEqual(recordPlan(play, plan).inventory, ['reroll'])
+    }
+  }
+})
+
+test('an exposed chamber keeps its useful bridge before a rescue reroll', () => {
+  const state = { ...initial(), phase: 'review', rush: true, inventory: ['reroll'] }
+  for (const i of [67, 58, 49, 40, 31, 22]) state.board[i] = tile('path')
+  state.board[21] = tile('access')
+  state.hand = [tile('path', 1, 5), tile('path', 1, 10)]
+  const plan = calculatePlan(state)
+  assert.equal(plan.reroll, true)
+  assert.deepEqual(plan.moves, [{ index: 0, i: 13 }])
+  assert.deepEqual(plan.skipped, [1])
+  assert.equal(recordPlan(state, plan), null)
+  const safe = { ...state, board: state.board.slice() }
+  safe.board[22] = null
+  assert.equal(royalAtRisk(safe.board), false)
+  assert.equal(recordPlan(safe, plan, true), null)
+  const redraw = recordPlan(state, plan, true)
+  assert.equal(redraw.redraw, 1)
+  assert.equal(redraw.board[13].mask, 5)
+  const next = calculatePlan({ ...state, ...redraw, hand: [tile('path', 1, 5)] })
+  assert.equal(next.route.ready, true)
+  assert.equal(royalAtRisk(next.board), false)
+  for (const patch of [{ skipReroll: true }, { inventory: [] }, { hand: [state.hand[0]] }]) {
+    const stuck = calculatePlan({ ...state, ...patch })
+    assert.deepEqual(stuck.moves, [])
+    assert.equal(stuck.reroll, false)
+  }
+})
 
 test('converted barracks support a Commander in either placement order, with or without a Generator', () => {
   let board = place(start(), 67, tile('garrison'))

@@ -17,7 +17,6 @@ import {
   turnCards,
   possibleDraws,
   solve,
-  finishPlacements,
   future,
 } from './engine.mjs'
 import { offered } from './rooms.mjs'
@@ -325,6 +324,9 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
     remaining: cards.flatMap((c, i) => (offered.includes(c.id) ? [i] : [])),
   }
   let best = start
+  const canReroll = !rules.skipReroll && inventory.includes('reroll')
+  const exposed = canReroll && royalAtRisk(board, active)
+  const bridges = []
   let beam = [best]
   for (
     let depth = 0;
@@ -344,12 +346,20 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
       group.push(candidate)
     }
     if (safe.length && comparePlans(safe[0], best) < 0) best = safe[0]
+    if (exposed) bridges.push(...provisional.filter((s) => s.route.gaps.length < start.route.gaps.length))
     beam = safe.concat(provisional)
   }
   if (!best.route.ready) best = findFinish(start, cards, cap) ?? best
+  const redrawCount = (s) => s.remaining.filter((n) => n < hand.length).length
+  if (!best.route.ready && bridges.length) {
+    best =
+      bridges.sort(comparePlans).find((s) => {
+        const count = redrawCount(s)
+        return count >= s.route.gaps.length && rushReroll(s, count, cap)
+      }) ?? best
+  }
   prepareDoor(best, cards, cap)
-  const unplaced = best.remaining.filter((i) => i < hand.length)
-  const reroll = inventory.includes('reroll') && rushReroll(best, unplaced.length, cap)
+  const reroll = canReroll && rushReroll(best, redrawCount(best), cap)
   if (!reroll) best = nearbyLoot(best, cards, cap)
   const result = best.board.slice()
   const spend = []
@@ -374,9 +384,8 @@ export function calculatePlan(state) {
   const rules = atlasRules(state)
   if (!hand)
     return future(board, farm, { ...rules, used: state.used, architectDefeated: state.architectDefeated })
-  const plan =
-    rush || royalAtRisk(board)
-      ? rushPlan(board, hand, inventory, rules.cap, rules)
-      : solve(board, hand, inventory, farm, rules)
-  return plan.reroll && state.skipReroll ? finishPlacements(plan, inventory, farm, rules) : plan
+  if (state.skipReroll) rules.skipReroll = true
+  return rush || royalAtRisk(board)
+    ? rushPlan(board, hand, inventory, rules.cap, rules)
+    : solve(board, hand, inventory, farm, rules)
 }

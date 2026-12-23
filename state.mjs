@@ -4,6 +4,7 @@ import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import {
   afterRun,
   adjustTiers,
+  minimum,
   recordedRoom,
   atlasRules,
   atziriDoor,
@@ -20,7 +21,7 @@ import {
   valuableFarm,
   roomCount,
 } from './engine.mjs'
-export const minimum = (id) => (['legion', 'transcendent'].includes(id) ? 2 : 1)
+export { minimum }
 export const medallions = {
   lock: ['Juatalotli', 'Protects one room for one run.'],
   upgrade: ['Quipolatl', 'Raises a room by one tier. Once per room'],
@@ -318,7 +319,7 @@ export function recordExposedRun(state) {
 }
 
 export function recordPlan(state, plan, reroll = false) {
-  if (!reroll && royalAtRisk(plan.board)) return null
+  if (royalAtRisk(plan.board) && (!reroll || !royalAtRisk(state.board))) return null
   if (reroll && (!state.inventory.includes('reroll') || !plan.reroll || !plan.skipped.length)) return null
   const { inventory, waystone } = medallionUse(state, plan, reroll)
   return {
@@ -428,6 +429,10 @@ function restoreRun(state, saved) {
 
 export function runLayout(state) {
   const { run, board } = state
+  function clearSpentMedallions(c) {
+    if (run.architectDefeated && c?.id === 'architect' && c.extra) return tile('architect')
+    return c?.locked ? { ...c, locked: false } : c
+  }
   const entered = board.slice()
   for (const i of run.rewards) entered[i] = null
   const result = afterRun(entered, {
@@ -447,7 +452,8 @@ export function runLayout(state) {
       !!c?.upgraded !== !!next?.upgraded
     )
       changes.push(i)
-    return c?.locked ? { ...c, locked: false } : c
+    result.board[i] = clearSpentMedallions(next)
+    return clearSpentMedallions(c)
   })
   return {
     ...result,
@@ -474,7 +480,8 @@ export function restoreRunTile(state, i) {
 export function completeRun(state, board) {
   const finished =
     state.recovering &&
-    (state.run.atziri || recoveryPlan(board, state.farm, atlasRules(state))?.action !== 'rush')
+    (state.run.atziri ||
+      recoveryPlan(board, state.farm, atlasRules({ ...state, rush: false }))?.action !== 'rush')
   return {
     ...finishRun({ ...state, board }),
     ...(finished ? { recovering: false, rush: false } : {}),
@@ -506,7 +513,7 @@ export function applyEncounter(state, board) {
   } else if (pending) pending = { ...pending, sent: forecast(board).count }
   if (run) {
     const edits = { ...run.edits }
-    for (const i of Object.keys(edits)) if (state.board[i] !== board[i]) delete edits[i]
+    for (const i of Object.keys(edits)) if (state.board[i]?.id !== board[i]?.id) delete edits[i]
     run = { ...run, edits, sacrificed: run.sacrificed || !consoleUsed }
   }
   return {

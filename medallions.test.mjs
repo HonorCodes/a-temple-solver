@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { afterRun, atlasRules, finishPlacements, tile, paths } from './engine.mjs'
+import { afterRun, tile, paths, place } from './engine.mjs'
 import { calculatePlan } from './rush.mjs'
 import {
   initial,
@@ -27,6 +27,52 @@ test('Rush offers a spare upgrade or lock when six slots stay full', () => {
   assert.equal(spareMedallion({ ...state, inventory: Array(6).fill('lock') })?.item, 'lock')
   assert.equal(spareMedallion({ ...state, inventory: inventory.slice(1) }), null)
   assert.equal(spareMedallion({ ...state, rush: false }), null)
+})
+
+test('correcting an entered tier IV room to its base tier clears the inferred medallion', () => {
+  const state = { ...initial(), atlasReady: true, inventory: ['upgrade', 'lock'] }
+  for (const [id, t] of [
+    ['garrison', 1],
+    ['legion', 2],
+    ['transcendent', 2],
+  ]) {
+    const entered = editTile(state.board, 67, tile(id, 4), 4)
+    assert.equal(entered[67].upgraded, true)
+    const corrected = { ...entered[67], t }
+    const legacy = entered.slice()
+    legacy[67] = corrected
+    for (const board of [
+      editTile(entered, 67, corrected, 4),
+      afterRun(entered, { cap: 4, edits: { 67: corrected } }).board,
+      reload({ ...state, board: legacy }).board,
+    ]) {
+      assert.equal(board[67].t, t)
+      assert.equal(board[67].upgraded, undefined)
+      if (id === 'garrison') {
+        assert.equal(place(board, 58, tile('armoury'), 4)[67].t, 2)
+        assert.deepEqual(calculatePlan({ ...state, board }).spend, [{ i: 67, n: 0 }])
+      }
+    }
+    assert.equal(entered[67].upgraded, true)
+  }
+})
+
+test('a real upgrade survives losing a support and converting the Garrison to barracks', () => {
+  const state = { ...initial(), atlasReady: true }
+  state.board[67] = { ...tile('garrison', 3), upgraded: true }
+  state.board[58] = tile('armoury')
+  const reduced = afterRun(state.board, { cap: 4, edits: { 58: null } }).board
+  assert.equal(reduced[67].t, 2)
+  assert.equal(reduced[67].upgraded, true)
+  for (const [card, id] of [
+    ['spymaster', 'legion'],
+    ['synth', 'transcendent'],
+  ]) {
+    const board = place(reduced, 58, tile(card), 4)
+    assert.equal(board[67].id, id)
+    assert.equal(board[67].t, 3)
+    assert.equal(reload({ ...state, board }).board[67].upgraded, true)
+  }
 })
 
 test('an entered tier IV Smithy keeps its upgrade after a support disappears', () => {
@@ -119,7 +165,7 @@ test('skipping the reroll keeps placements, then shows the final upgrade and Way
   const plan = calculatePlan(s)
   assert.equal(plan.reroll, true)
   assert.deepEqual(plan.spend, [])
-  const final = finishPlacements(plan, s.inventory, s.farm, atlasRules(s))
+  const final = calculatePlan({ ...s, skipReroll: true })
   assert.deepEqual(final.moves, plan.moves)
   assert.equal(plan.board[67].t, 1)
   assert.equal(final.board[67].t, 2)
