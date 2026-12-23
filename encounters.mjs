@@ -1,5 +1,5 @@
 import { bossRoute } from './rush.mjs'
-import { reservedSlot, snakeProfile } from './snake.mjs'
+import { reservedSlot } from './snake.mjs'
 import { restricted, biomes } from './rooms.mjs'
 import {
   afterRun,
@@ -12,6 +12,7 @@ import {
   adj,
   growthTiles,
   blocksGrowth,
+  snakeProfile,
   sacrificePlan,
 } from './engine.mjs'
 

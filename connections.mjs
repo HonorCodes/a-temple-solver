@@ -1,5 +1,6 @@
 import { rooms, restricted } from './rooms.mjs'
 
+export const coord = (i) => 'ABCDEFGHI'[i % 9] + (1 + Math.floor(i / 9))
 export const adj = Array.from({ length: 81 }, (_, i) =>
   [i - 9, i % 9 === 8 ? -1 : i + 1, i + 9, i % 9 === 0 ? -1 : i - 1].filter((x) => x >= 0 && x < 81),
 )

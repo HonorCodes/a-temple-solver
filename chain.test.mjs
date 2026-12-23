@@ -374,3 +374,185 @@ test('repeated losses shift a costly opening to bonuses without dismantling a fi
   assert.ok(repairing.board.some((c) => c?.id === 'legion'))
   assert.ok(skipFight(finished, { ...state, farm }, 'architect'))
 })
+
+function distance(board, boss) {
+  const seen = new Map([[76, 0]])
+  for (const [i, n] of seen) for (const j of linked(board, i)) if (!seen.has(j)) seen.set(j, n + 1)
+  return seen.get(boss)
+}
+
+function flip(board) {
+  return board.map((_, i) => board[i + 8 - 2 * (i % 9)])
+}
+
+test('a D4 Architect and a mirrored Armoury start use the other side of the temple', () => {
+  let board = start()
+  board[30] = tile('architect')
+  assert.equal(snakeGuide(board, state).label, 'Build toward H1')
+  const opening = play(board, Array(5).fill(tile('path')))
+  assert.deepEqual(
+    opening.moves.map((m) => coord(m.i)),
+    ['E8', 'F8', 'G8', 'H8', 'H7'],
+  )
+  board = flip(edge)
+  assert.equal(
+    snakeGuide(board, { ...state, hand: hand('sacrifice'), inventory: supply }).label,
+    'Finish the chain to B2',
+  )
+  const connection = play(board, hand('sacrifice'), supply)
+  assert.deepEqual(
+    connection.moves.map((m) => coord(m.i)),
+    ['B8', 'B7', 'B6', 'B5', 'B4', 'B3', 'B2'],
+  )
+  const inner = play(connection.board, hand('smithy', 'armoury', 'alchemy', 'thaumaturge', 'alchemy'))
+  const result = play(
+    inner.board,
+    hand('thaumaturge', 'alchemy', 'thaumaturge', 'alchemy', 'thaumaturge', 'alchemy'),
+  )
+  assert.equal(distance(result.board, 30), 50)
+  assert.ok(skipFight(result.board, state, 'architect'))
+})
+
+function smithyChain(mirrored) {
+  let board = start()
+  const boss = mirrored ? 32 : 30
+  board[boss] = tile('architect')
+  const turn = (...ids) => {
+    const plan = play(board, hand(...ids))
+    assert.deepEqual(plan.skipped, [], ids.join(' '))
+    board = afterRun(plan.board, rules).board
+  }
+  const lose = (...cells) => {
+    const edits = {}
+    for (const i of cells) {
+      const j = mirrored ? i + 8 - 2 * (i % 9) : i
+      assert.equal(board[j].id, 'path', coord(j))
+      edits[j] = null
+    }
+    board = afterRun(board, { ...rules, edits }).board
+  }
+  turn('path', 'generator', 'thaumaturge', 'alchemy', 'armoury', 'garrison')
+  assert.equal(board[mirrored ? 66 : 68].id, 'generator')
+  turn('spymaster', 'garrison', 'armoury', 'smithy', 'golem', 'smithy')
+  turn(...Array(6).fill('path'))
+  turn(...Array(6).fill('path'))
+  assert.ok(skipFight(board, state, 'architect'))
+  assert.equal(recoveryPlan(board, defaultFarm, rules), null)
+  turn('sacrifice', 'thaumaturge', 'alchemy', 'armoury', 'smithy', 'golem')
+  turn('smithy', 'thaumaturge', 'alchemy', 'armoury', 'smithy', 'golem')
+  turn('smithy', 'golem', 'smithy')
+  turn('golem', 'smithy', 'golem', 'golem', 'smithy', 'golem')
+  turn('smithy', 'golem', 'smithy', 'golem', 'smithy')
+  assert.equal(snakeGuide(board, state).label, 'Leave lost Paths empty')
+  const altar = encounterPlan(board, { ...newEncounter('altar', true), tiles: [49, 67] }, true)
+  assert.deepEqual(
+    altar.moves.map((m) => m.i),
+    [49],
+  )
+  board = altar.board
+  lose(58)
+  turn('corruption')
+  lose(16, 15, 14, 10, 11, 12, 13, 22)
+  turn('armoury', 'garrison', 'commander', 'garrison', 'commander')
+  turn('garrison', 'commander', 'garrison', 'commander', 'garrison')
+  lose(31, 40)
+  return board
+}
+
+test('the Generator opening builds a continuous Smithy chain in either direction', () => {
+  for (const mirrored of [false, true]) {
+    const board = smithyChain(mirrored)
+    const boss = mirrored ? 32 : 30
+    assert.equal(board.filter((c) => c?.id === 'smithy').length, 12)
+    assert.equal(board.filter((c) => c?.id === 'golem').length, 10)
+    assert.equal(board.filter((c) => c?.id === 'legion').length, 2)
+    assert.equal(reachable(board).size, 51)
+    assert.equal(distance(board, boss), 50)
+    assert.equal(snakeGuide(board, state).label, 'Keep the Architect alive')
+    assert.ok(skipFight(board, state, 'architect'))
+    assert.equal(distance(future(board, { ...defaultFarm, target: 60 }, rules).board, boss), 50)
+    assert.equal(
+      distance(play(board, hand('path', 'garrison', 'smithy', 'armoury', 'thaumaturge')).board, boss),
+      50,
+    )
+  }
+})
+
+test('Generator openings depend on the real Path exits and survive a reload', () => {
+  const board = start()
+  board[30] = tile('architect')
+  board[67] = tile('path', 1, 6)
+  const cards = hand('generator', 'thaumaturge', 'alchemy')
+  const saved = restore(JSON.stringify({ ...state, phase: 'plan', board, hand: cards }))
+  assert.equal(snakeGuide(saved.board, saved).label, 'Build toward F8')
+  assert.deepEqual(
+    calculatePlan(saved).moves.map((m) => coord(m.i)),
+    ['F8', 'G8', 'G9'],
+  )
+  for (const entry of [{ ...tile('path'), converted: true }, tile('path', 1, 5)]) {
+    board[67] = entry
+    const result = play(board, cards)
+    assert.notEqual(result.board[68]?.id, 'generator')
+    assert.notEqual(snakeGuide(board, { ...state, hand: cards }).label, 'Build toward F8')
+  }
+})
+
+test('a legal single-card repair keeps all 50 steps even when spare cards offer shortcuts', () => {
+  const smithies = smithyChain(false)
+  for (const original of [finished, smithies, flip(finished), flip(smithies)]) {
+    const boss = original.findIndex((c) => c?.id === 'architect')
+    let legal = 0
+    for (const [i, c] of original.entries()) {
+      if (!c || i === 76 || i === boss) continue
+      const b = afterRun(original, { ...rules, edits: { [i]: null } }).board
+      const active = reachable(b)
+      const near = options(b, active).get(i)
+      const card = tile(c.id === 'legion' ? 'garrison' : c.id)
+      const cards = [card, tile('path'), tile('path')]
+      if (
+        !near ||
+        ![...cards, tile('armoury')].some(
+          (x) => eligible(b, i, x, near, active) && distance(place(b, i, x, 4), boss) === 50,
+        )
+      )
+        continue
+      legal++
+      const result = play(b, cards, ['upgrade', 'lock', 'add:armoury'])
+      assert.equal(distance(result.board, boss), 50, coord(i) + ' to ' + coord(boss))
+    }
+    assert.ok(legal >= 40)
+  }
+})
+
+test('a partial center road adapts to stored cards and still previews the required Generator', () => {
+  const board = start()
+  board[30] = tile('architect')
+  for (const i of [67, 58, 49]) board[i] = tile('path')
+  assert.equal(snakeGuide(board, state).label, 'Build toward F8')
+  const preview = future(board, defaultFarm, rules)
+  assert.equal(preview.board[68].id, 'generator')
+  const saved = { ...state, board, inventory: supply }
+  assert.equal(snakeGuide(board, saved).label, 'Build toward H1')
+  assert.equal(spareMedallion(saved), null)
+  const opening = play(board, hand('generator', 'thaumaturge', 'alchemy'))
+  assert.equal(opening.board[68].id, 'generator')
+  assert.equal(snakeGuide(opening.board, saved).label, 'Extend the Smithy chain')
+})
+
+test('the Smithy chain reserves pairs while building and releases excess Uromoti', () => {
+  const board = start()
+  board[30] = tile('architect')
+  board[67] = tile('path')
+  board[68] = tile('generator')
+  const inventory = ['add:golem', 'add:golem', 'add:smithy', 'add:smithy', 'upgrade', 'lock']
+  const saved = { ...state, board, inventory }
+  assert.equal(spareMedallion(saved), null)
+  assert.equal(spareMedallion({ ...saved, inventory: inventory.with(5, 'add:smithy') })?.n, 5)
+  for (const mode of [
+    { rush: true },
+    { smithies: true },
+    { atlasReady: false },
+    { farm: { ...state.farm, target: 39 } },
+  ])
+    assert.equal(snakeGuide(board, { ...saved, ...mode }), null)
+})

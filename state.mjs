@@ -1,5 +1,5 @@
 import { architect, restoreEncounter } from './encounters.mjs'
-import { anchor, bridgeReserve } from './snake.mjs'
+import { bridgeReserve } from './snake.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import {
   afterRun,
@@ -252,7 +252,7 @@ export function skipFight(board, state, step) {
   const chain = chainFor(board, state)
   if (chain) {
     if (step === 'architect' && chain.relocating) return false
-    if (chain.anchored || chain.boss === anchor) return true
+    if (chain.anchored || chain.boss === chain.plan.anchor) return true
   }
   return valuableFarm(board, state.farm, atlasRules(state))
 }

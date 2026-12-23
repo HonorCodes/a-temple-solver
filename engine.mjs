@@ -1,5 +1,6 @@
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import {
+  coord,
   adj,
   connects,
   canExtendFrom,
@@ -9,10 +10,18 @@ import {
   pathAnchor,
   needsConnection,
 } from './connections.mjs'
-import { buildsChain, snakeProfile, snakeFit, describeChain, preservesChain, obsoletePath } from './snake.mjs'
-export { adj, connects, canExtendFrom, direction, linked, reachable }
+import { chooseLayout, forgeOpening } from './layouts.mjs'
+import {
+  buildsChain,
+  profileFor,
+  snakeFit,
+  describeChain,
+  preservesChain,
+  extendChain,
+  obsoletePath,
+} from './snake.mjs'
+export { coord, adj, connects, canExtendFrom, direction, linked, reachable }
 
-export const coord = (i) => 'ABCDEFGHI'[i % 9] + (1 + Math.floor(i / 9))
 export const start = () => Array.from({ length: 81 }, (_, i) => (i === 76 ? tile('path') : null))
 export const tile = (id, t = 1, mask = 15) => ({ id, t, mask })
 export const paths = [5, 10, 3, 6, 12, 9, 7, 14, 13, 11, 15]
@@ -32,7 +41,8 @@ export const atziriDoor = 4
 export function royalAtRisk(board, active = reachable(board)) {
   return !active.has(atziriDoor) && active.has(board.findIndex((c) => c?.id === 'access'))
 }
-export const atlasRules = ({ atlasReady, progress, prerogative, smithies, rush } = {}) => ({
+export const atlasRules = ({ atlasReady, progress, prerogative, smithies, rush, inventory } = {}) => ({
+  ...(atlasReady && !smithies && !rush && inventory?.length ? { stock: inventory } : {}),
   ...(smithies && !rush ? { smithies: true } : {}),
   fullAtlas: !!atlasReady,
   cap: atlasReady || progress ? 4 : 3,
@@ -196,14 +206,68 @@ function pathBudget(board, farm, count) {
   return { paths, spare, crowded }
 }
 
-export function chainFor(board, state, cards = []) {
+const routeValues = new Map()
+
+function routeValue(plan) {
+  if (routeValues.has(plan)) return routeValues.get(plan)
+  const board = start()
+  board[plan.anchor] = tile('architect')
+  for (const [i, id] of plan.route) board[i] = tile(plan.legion.includes(i) ? 'legion' : id)
+  const counts = power(board)
+  for (const [i] of plan.route) board[i].t = supportedTier(board, i, counts, 4)
+  const active = reachable(board)
+  const openings = [...options(board, active)].filter(([i, near]) =>
+    possibleDraws.some(
+      (card) =>
+        eligible(board, i, card, near, active) &&
+        near.filter((j) => connects(card, board[j], i, j)).length === 1,
+    ),
+  ).length
+  const result = { board, openings, value: farmValue(board, active, { fullAtlas: true }) }
+  routeValues.set(plan, result)
+  return result
+}
+
+export function snakeProfile(board, active, farm, rules, cards = [], preview = false) {
+  if (!buildsChain(farm, rules)) return null
+  const boss = board.findIndex((c) => c?.id === 'architect')
+  const { minutes, gain, lost, n } = pace(farm)
+  const perRun = n >= 3 ? Math.max(1, gain - lost) : 3
+  const cost = Math.min(2, minutes / (perRun * 4))
+  const selected = chooseLayout(board, active, boss, (plan, core, built, helpers) => {
+    const end = routeValue(plan)
+    const stock = (rules.stock ?? []).slice()
+    let short = 0
+    for (const i of plan.bridge) {
+      if (core.has(i) || plan.route.get(i) === 'sacrifice') continue
+      const k = stock.indexOf('add:' + plan.route.get(i))
+      if (k === -1) short++
+      else stock.splice(k, 1)
+    }
+    let retained = 0
+    for (const i of core) {
+      const c = board[i]
+      if (c.t > end.board[i].t) retained += c.id === 'smithy' && c.t >= 3 ? 2 : 0.5
+    }
+    const remaining = plan.route.size - built + Math.max(0, plan.road.length - helpers) + short / 2
+    const upkeep = Math.min(end.openings, Math.max(13, lost + 6))
+    const opening =
+      !preview && active.size <= 2 && !active.has(boss) && (boss < 0 || boss === plan.anchor)
+        ? forgeOpening(plan, board, cards)
+        : 0
+    return end.value / 40 + retained + upkeep / 2 + core.size + opening * 2 - remaining * cost
+  })
+  return profileFor(board, active, farm, cards, boss, selected)
+}
+
+export function chainFor(board, state) {
   if (state.rush || state.smithies || !state.atlasReady) return null
+  const cards = turnCards(state.phase === 'review' ? [] : (state.hand ?? []), state.inventory ?? [])
   return snakeProfile(board, reachable(board), state.farm ?? defaultFarm, atlasRules(state), cards)
 }
 
 export function snakeGuide(board, state) {
-  const cards = turnCards(state.phase === 'review' ? [] : (state.hand ?? []), state.inventory ?? [])
-  return describeChain(chainFor(board, state, cards), board)
+  return describeChain(chainFor(board, state), board)
 }
 
 export function recoveryPlan(board, farm = defaultFarm, rules = {}) {
@@ -823,7 +887,7 @@ function moves(state, cards, limit, farm) {
         remaining: state.remaining.filter((n) => n !== index),
         moves: [...state.moves, { index, i }],
         extra,
-        snake: state.snake,
+        snake: extendChain(state.snake, next, access),
         policy,
         rules,
         stored,
@@ -880,7 +944,9 @@ function searchStart(board, cards, farm, rules, goal = farm) {
   const active = reachable(board)
   const modifiers = lastingValue(board, active, rules)
   const policy = farm ? priorities(board, active, farm, rules) : null
-  const snake = goal ? snakeProfile(board, active, goal, rules, cards) : null
+  const snake = goal
+    ? snakeProfile(board, active, goal, rules, cards, !farm || cards === possibleDraws)
+    : null
   if (snake && !farm) snake.ready = snake.bank
   if (snake && policy && !snake.adaptive) policy.seekConsole = snake.relocating
   const remainingCost = farm ? effort(board, active, farm, policy) : 0
@@ -914,13 +980,17 @@ function diverseHands(choices, width) {
   return leaders.concat(rest.slice(0, width - leaders.length))
 }
 
+function comparePlans(a, b) {
+  return (b.snake?.restored ?? 0) - (a.snake?.restored ?? 0) || b.score - a.score
+}
+
 function search(board, cards, width, depth, farm, rules, goal = farm) {
   const route = !farm
   let best = searchStart(board, cards, farm, rules, goal)
   const diversify = farm && (rules.smithies || best.policy.keepOpen)
   let beam = [best]
   for (let d = 0; d < depth; d++) {
-    const next = beam.flatMap((s) => moves(s, cards, route ? 3 : 7, farm)).sort((a, b) => b.score - a.score)
+    const next = beam.flatMap((s) => moves(s, cards, route ? 3 : 7, farm)).sort(comparePlans)
     if (!next.length) break
     const seen = new Set()
     beam = []
@@ -934,12 +1004,12 @@ function search(board, cards, width, depth, farm, rules, goal = farm) {
     if (diversify) beam = diverseHands(beam, width)
     const safe = next.find(
       (s) =>
-        s.score > best.score &&
+        comparePlans(s, best) < 0 &&
         !royalAtRisk(s.b, s.active) &&
         preservesChain(s.snake, s.b, route) &&
         canKeepGrowing(s),
     )
-    if (safe && safe.score > best.score) best = safe
+    if (safe) best = safe
   }
   return best
 }
@@ -1054,6 +1124,7 @@ function farmReroll(best, hand, inventory, farm, rules) {
 }
 
 export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasRules()) {
+  if (inventory.length && buildsChain(farm, rules)) rules = { ...rules, stock: inventory }
   const cards = turnCards(hand, inventory)
   let best = search(board, cards, rules.smithies ? 26 : 14, cards.length, farm, rules)
   let noPlacement = false
@@ -1130,8 +1201,8 @@ function finishPlacements(plan, inventory, farm, rules) {
 }
 export function future(board, farm = defaultFarm, options = atlasRules()) {
   let b = afterRun(board, options).board
-  const { fullAtlas, cap, retention, smithies } = options
-  const rules = { fullAtlas, cap, retention, smithies }
+  const { fullAtlas, cap, retention, smithies, stock } = options
+  const rules = { fullAtlas, cap, retention, smithies, stock }
   const steps = []
   const cards = [
     'garrison',
@@ -1145,7 +1216,7 @@ export function future(board, farm = defaultFarm, options = atlasRules()) {
     'sacrifice',
     'golem',
     'vault',
-    ...(smithies ? ['generator'] : []),
+    ...(smithies || buildsChain(farm, rules) ? ['generator'] : []),
     'synth',
     'path',
   ].map((id) => tile(id))
