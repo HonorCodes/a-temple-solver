@@ -9,12 +9,22 @@ import {
   paths,
   place,
   reachable,
+  royalAtRisk,
   solve,
   start,
   tile,
+  totals,
 } from './engine.mjs'
 import { calculatePlan, rushPlan } from './rush.mjs'
-import { completeRun, initial, recordPlan, restore, runLayout } from './state.mjs'
+import {
+  completeRun,
+  initial,
+  recordExposedRun,
+  recordPlan,
+  restore,
+  restoreRunTile,
+  runLayout,
+} from './state.mjs'
 
 const masks = [3, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15]
 const northeast = [3, 5, 7, 9, 11, 13, 15]
@@ -26,6 +36,62 @@ function accepts(board, i, card) {
   const near = options(board, reachable(board)).get(i)
   return !!near && eligible(board, i, card, near)
 }
+
+test('converted barracks support a Commander in either placement order, with or without a Generator', () => {
+  let board = place(start(), 67, tile('garrison'))
+  board = place(board, 58, tile('spymaster'))
+  board = afterRun(board, { edits: { 58: null } }).board
+  assert.equal(board[67].id, 'legion')
+  board = place(board, 75, tile('garrison'))
+  board[49] = tile('architect')
+  const first = place(board, 66, tile('commander'))
+  assert.equal(first[66].t, 1)
+  const plan = rushPlan(first, [tile('synth')], [])
+  const reversed = place(place(board, 58, tile('synth')), 66, tile('commander'))
+  const powered = place(place(first, 77, tile('generator')), 58, tile('synth'))
+  for (const result of [plan.board, reversed, powered]) {
+    assert.equal(result[67].id, 'transcendent')
+    assert.equal(result[66].t, 2)
+    assert.equal(totals(result).rareEffect, 25)
+  }
+  assert.equal(first[66].t, 1)
+})
+
+test('an early Royal Access run can be reconciled without accepting any suggested moves', () => {
+  for (const mode of [{}, { smithies: true }, { rush: true }]) {
+    const state = { ...initial(), ...mode, phase: 'review', hand: [tile('garrison')], inventory: ['reroll'] }
+    state.board[25] = tile('architect')
+    state.board[58] = tile('access')
+    assert.equal(recordExposedRun(state), null)
+    const exposed = { ...state, board: place(state.board, 67, tile('path')) }
+    const plan = calculatePlan(exposed)
+    assert.ok(royalAtRisk(plan.board))
+    assert.equal(recordPlan(exposed, plan), null)
+    assert.equal(recordPlan(state, plan), null)
+    const played = { ...exposed, ...recordExposedRun(exposed) }
+    assert.deepEqual(played.board, exposed.board)
+    assert.deepEqual(played.hand, [])
+    assert.deepEqual(played.inventory, ['reroll'])
+    assert.equal(played.turn, 2)
+    const reloaded = restore(JSON.stringify(played))
+    assert.equal(reloaded.run.step, 'update')
+    assert.equal(recordExposedRun(reloaded), null)
+    assert.equal(runLayout(reloaded).board[58], null)
+    const retained = { ...reloaded, run: restoreRunTile(reloaded, 58) }
+    assert.equal(completeRun(retained, runLayout(retained).board).board[58].id, 'access')
+  }
+})
+
+test('a hand that reaches E1 rescues existing Royal Access through normal confirmation', () => {
+  const state = { ...initial(), phase: 'plan', hand: [tile('path')] }
+  for (let i = 67; i > 4; i -= 9) state.board[i] = tile('path')
+  state.board[14] = tile('access')
+  assert.ok(royalAtRisk(state.board))
+  const plan = calculatePlan(state)
+  assert.equal(plan.board[4].id, 'path')
+  assert.equal(recordPlan(state, plan).run.step, 'atziri')
+  assert.equal(recordExposedRun({ ...state, board: plan.board }), null)
+})
 
 test('a fourth alternating room needs another anchor even when the chain turns', () => {
   for (const [a, b] of [

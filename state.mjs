@@ -7,6 +7,7 @@ import {
   recordedRoom,
   atlasRules,
   atziriDoor,
+  royalAtRisk,
   reachable,
   start,
   tile,
@@ -306,7 +307,18 @@ export function medallionUse(state, plan, reroll = plan.reroll) {
   return { inventory, waystone }
 }
 
+export function canRecordExposedRun(state) {
+  return (
+    !state.run && !state.encounter && ['plan', 'review'].includes(state.phase) && royalAtRisk(state.board)
+  )
+}
+
+export function recordExposedRun(state) {
+  return canRecordExposedRun(state) ? submitHand(state, state.board) : null
+}
+
 export function recordPlan(state, plan, reroll = false) {
+  if (!reroll && royalAtRisk(plan.board)) return null
   if (reroll && (!state.inventory.includes('reroll') || !plan.reroll || !plan.skipped.length)) return null
   const { inventory, waystone } = medallionUse(state, plan, reroll)
   return {
@@ -387,6 +399,8 @@ export function spareMedallion(state, plan) {
   )
   if (duplicate) return spare(duplicate, 'Duplicate room')
   if (copies('reroll') > 2) return spare('reroll', 'Keep two rerolls')
+  if (state.rush && copies('upgrade') > 1) return spare('upgrade', 'Make room for a reroll')
+  if (state.rush && copies('lock') > 1) return spare('lock', 'Keep one for the boss route')
   return null
 }
 

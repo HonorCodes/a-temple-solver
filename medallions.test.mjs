@@ -17,6 +17,18 @@ import {
 const hand = (...ids) => ids.map((id) => tile(id))
 const reload = (state) => restore(JSON.stringify(state))
 
+test('Rush offers a spare upgrade or lock when six slots stay full', () => {
+  const inventory = ['lock', 'lock', 'lock', 'upgrade', 'upgrade', 'upgrade']
+  const state = { ...initial(), phase: 'review', rush: true, inventory, hand: hand('alchemy') }
+  state.board[67] = tile('architect')
+  const plan = calculatePlan(state)
+  assert.equal(spareMedallion(state, plan)?.n, 5)
+  assert.deepEqual(recordPlan(state, plan).inventory, inventory)
+  assert.equal(spareMedallion({ ...state, inventory: Array(6).fill('lock') })?.item, 'lock')
+  assert.equal(spareMedallion({ ...state, inventory: inventory.slice(1) }), null)
+  assert.equal(spareMedallion({ ...state, rush: false }), null)
+})
+
 test('an entered tier IV Smithy keeps its upgrade after a support disappears', () => {
   const s = { ...initial(), atlasReady: true, smithies: true, inventory: ['upgrade'] }
   s.board[75] = tile('generator')

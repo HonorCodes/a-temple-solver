@@ -643,7 +643,13 @@ export function place(board, i, card, cap = 3) {
     b[j] = { ...c, t }
     if (c.id === 'synth') for (const k of adj[j]) if (b[k]?.id === 'surgeon') raise(k, counts)
   }
-  for (const j of local) raise(j, {})
+  for (const j of local) {
+    raise(j, {})
+    if (j === i || b[j].id === board[j].id) continue
+    for (const k of adj[j]) {
+      if (b[k] && rooms[b[k].id].upgrades.includes(b[j].id)) raise(k, {})
+    }
+  }
   if (b.some((c) => c?.id === 'generator')) {
     const counts = power(b)
     b.forEach((c, j) => {
