@@ -37,6 +37,49 @@ const supply = [
 const road = [67, 66, 65, 64, 55, 46, 37, 28, 19, 10]
 const bridge = [70, 61, 52, 43, 34, 25, 16]
 const hand = (...ids) => ids.map((id) => tile(id))
+
+test('an early Full Temple keeps its bonuses and an opening for the next hand', () => {
+  for (const mode of [{}, { atlasReady: true, farm: { ...defaultFarm, target: 30 } }]) {
+    const setup = { ...initial(), ...mode }
+    const cards = hand('path', 'vault', 'corruption', 'corruption')
+    const first = calculatePlan({ ...setup, hand: cards })
+    assert.equal(first.moves.length, 4)
+    assert.equal(first.board[67]?.id, 'path')
+    assert.equal(first.board.filter((c) => c?.id === 'corruption').length, 2)
+    assert.ok(first.board.some((c) => c?.id === 'vault'))
+    const board = afterRun(first.board, atlasRules(setup)).board
+    const next = hand('path', 'garrison', 'smithy', 'alchemy', 'golem', 'vault')
+    const active = reachable(board)
+    const open = [...options(board, active)]
+    for (const card of [...next, tile('generator')])
+      assert.ok(
+        open.some(([i, near]) => eligible(board, i, card, near, active)),
+        card.id,
+      )
+    const second = calculatePlan({ ...setup, board, hand: next })
+    assert.equal(second.noPlacement, false)
+    assert.ok(second.moves.length)
+  }
+})
+
+test('Full Temple can use its last Path opening to meet the target', () => {
+  const cards = hand('path', 'vault', 'corruption', 'corruption')
+  const plan = solve(start(), cards, [], { ...defaultFarm, target: 3 })
+  assert.deepEqual(plan.skipped, [0])
+  for (const i of [67, 75, 77]) assert.ok(['vault', 'corruption'].includes(plan.board[i]?.id))
+})
+
+test('every Path shape can keep a route open around a vault and two Corruption Chambers', () => {
+  for (const mask of paths) {
+    const cards = [...hand('corruption', 'vault', 'corruption'), tile('path', 1, mask)]
+    const { board, moves } = solve(start(), cards, [])
+    assert.equal(moves.length, 4)
+    const i = moves.find((m) => m.index === 3).i
+    assert.ok((i === 67 && mask & 4) || (i === 75 && mask & 2) || (i === 77 && mask & 8))
+    assert.ok([67, 75, 77, i - 9, i - 1, i + 1].some((j) => !board[j]))
+  }
+})
+
 test('a save without a usable entrance returns to setup with the hand intact', () => {
   for (const mode of [{}, { rush: true }, { smithies: true }]) {
     for (const entrance of [null, tile('path', 1, 10), tile('path', 1, 5)]) {

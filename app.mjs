@@ -173,6 +173,7 @@ function historyStep(from, to) {
   view = 'plan'
   save()
   render()
+  checkArchitect()
 }
 const button = (action, text, cls = '', attr = '') =>
   `<button type="button" data-act="${action}" class="${cls}" ${attr}>${text}</button>`
@@ -771,12 +772,16 @@ function inventory() {
     <div class="chips">${chips(state.inventory, 'removeMed', (k) => k, medal, titleOf) || '<span>Add only the medallions you have in game.</span>'}</div>${track}`
 }
 function canUseConsole() {
-  return !state.consoleUsed && (!!state.run || !state.rush || !state.board.some((c) => c?.id === 'access'))
+  return (
+    !state.redraw &&
+    !state.consoleUsed &&
+    (!!state.run || !state.rush || !state.board.some((c) => c?.id === 'access'))
+  )
 }
 function encounterButtons() {
   const boss = canUseConsole() ? architect(state.board) : -1
   const active = reachable(state.board)
-  const altar = state.rush ? -1 : chamber(state.board, active)
+  const altar = chamber(state.board, active)
   if (!active.has(boss) && altar < 0) return ''
   return `<div class="triggers">${active.has(boss) ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small') : ''}${altar >= 0 ? button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card', 'small') : ''}</div>`
 }
@@ -1049,6 +1054,12 @@ function updatePanel() {
 }
 function renderHand(hand) {
   const redrawing = state.redraw > state.hand.length
+  const label = redrawing
+    ? hint(
+        'Room cards',
+        'Choose Solve now if you drew fewer. If you drew more, select Cards to add the rest.',
+      )
+    : 'Room cards'
   const cards = chips(
     state.hand,
     'remove',
@@ -1059,8 +1070,8 @@ function renderHand(hand) {
   )
   update(
     hand,
-    `<div class="row"><strong>Room cards <small>${state.hand.length}${state.redraw ? ' / ' + state.redraw : ''}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
-    <div class="chips">${cards || (redrawing ? '<span>Solves after the last card.</span>' : '<span>Tap a card for each copy you drew.</span>')}</div>`,
+    `<div class="row"><strong>${label} <small>${state.hand.length}${redrawing ? ' / ' + state.redraw : ''}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
+    <div class="chips">${cards || (redrawing ? '<span>Solves after ' + state.redraw + (state.redraw === 1 ? ' card.' : ' cards.') + '</span>' : '<span>Tap a card for each copy you drew.</span>')}</div>`,
   )
   for (const choice of document.querySelectorAll('.picker [data-act^="offer:"]')) {
     const id = choice.dataset.act.split(':')[1]
@@ -1077,7 +1088,10 @@ function renderHand(hand) {
   const solve = $('.controls [data-act="solve"]')
   if (solve)
     solve.disabled =
-      !state.hand.length && !state.inventory.length && !(state.rush && bossRoute(state.board).ready)
+      !state.redraw &&
+      !state.hand.length &&
+      !state.inventory.length &&
+      !(state.rush && bossRoute(state.board).ready)
 }
 function planning() {
   if (state.encounter || state.run) {
@@ -1088,14 +1102,15 @@ function planning() {
     )
   }
   const route = state.rush ? bossRoute(state.board) : null
+  const redrawing = state.redraw > state.hand.length
+  const label = redrawing ? ' Solve now' : state.rush ? ' Solve rush' : ' Solve turn'
   const solveButton =
     state.rush && !route.tiles.length
       ? button('edit', icon('edit') + ' Edit layout', 'primary')
-      : button('solve', icon('spark') + (state.rush ? ' Solve rush' : ' Solve turn'), 'primary')
-  const redrawing = state.redraw > state.hand.length
+      : button('solve', icon('spark') + label, 'primary')
   return `<h2>${redrawing ? 'Enter replacement cards' : 'Plan turn ' + state.turn}</h2>
     ${redrawing ? '' : planningHint()}
-    ${redrawing ? '' : encounterButtons()}
+    ${encounterButtons()}
     <div id="hand"></div>
     ${redrawing ? '' : inventory()}
     ${picker(
@@ -1104,7 +1119,7 @@ function planning() {
       ),
       'offer',
     )}
-    ${redrawing ? button('medals', icon('medal') + ' Medallions · ' + state.inventory.length + '/6', 'small tracker') : '<div class="cta">' + solveButton + '</div>'}`
+    <div class="cta pair">${redrawing ? button('medals', icon('medal') + ' Medallions', 'secondary') : ''}${solveButton}</div>`
 }
 function delta(before, after) {
   const rules = atlasRules(state)
@@ -1739,12 +1754,11 @@ function handAdd(c) {
   modal.close()
   if (c.id === 'sacrifice' && state.hand.some((card) => card.id === c.id))
     return notify('Only one Sacrificial Chamber fits.')
-  if (state.redraw && state.hand.length >= state.redraw) return notify('All replacement cards entered.')
   if (state.hand.length >= 12) return notify('Remove a card before adding more.')
   const hand = [...state.hand, c]
   if (hand.length === state.redraw && (!state.rush || bossRoute(state.board).tiles.length)) {
     enlarged = false
-    change({ hand, phase: 'review' })
+    change({ hand, phase: 'review', redraw: 0 })
     return reveal('.map')
   }
   change({ hand })
@@ -1954,6 +1968,10 @@ function act(action) {
   const [a, x, result] = action.split(':'),
     i = Number(x)
   switch (a) {
+    case 'keepArchitect':
+      if (state.board[i]?.id !== 'architect') return
+      modal.close()
+      return change({ board: editTile(state.board, i, state.board[i], atlasRules(state).cap) })
     case 'farm':
     case 'smithies':
     case 'rush':
@@ -2241,7 +2259,7 @@ function act(action) {
       return showMedals()
     case 'solve':
       enlarged = false
-      change({ phase: 'review' }, plan, running)
+      change({ phase: 'review', redraw: 0 }, plan, running)
       return reveal('.map')
     case 'used': {
       const { used } = projection
@@ -2255,7 +2273,7 @@ function act(action) {
       render()
       return reveal('.map')
     case 'back':
-      change({ phase: 'plan' })
+      change({ phase: 'plan', redraw: 0 })
       return reveal('.controls')
     case 'skipReroll':
       if (!plan?.reroll) return
@@ -2343,4 +2361,16 @@ document.addEventListener('keydown', (e) => {
     destination.focus()
   }
 })
+function checkArchitect() {
+  const chambers = state.board.flatMap((c, i) => (c?.id === 'architect' ? [i] : []))
+  if (chambers.length < 2) return
+  dialog(
+    'Where is the Architect?',
+    '<p>Your save has extra chambers. Keep the one shown in game.</p>' +
+      chambers
+        .map((i) => button('keepArchitect:' + i, glyph('architect') + ' Keep ' + coord(i), 'use'))
+        .join(''),
+  )
+}
 render()
+checkArchitect()

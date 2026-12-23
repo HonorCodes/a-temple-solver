@@ -128,6 +128,22 @@ test('a lone Path can buy a redraw or reconnect an isolated bonus room', () => {
   assert.deepEqual(recordPlan(s, bridge).inventory, ['reroll'])
 })
 
+test('recording a different replacement count still spends one Puhuarte and one turn', () => {
+  const s = { ...initial(), phase: 'review', hand: hand('path', 'path'), inventory: ['reroll'] }
+  const replacement = recordPlan(s, calculatePlan(s), true)
+  assert.equal(replacement.redraw, 2)
+  for (const cards of [[], hand('sacrifice'), hand('garrison', 'armoury', 'smithy')]) {
+    const next = reload({ ...s, ...replacement, hand: cards })
+    assert.equal(next.turn, 1)
+    assert.equal(next.hand.length, cards.length)
+    const done = recordPlan(next, calculatePlan(next))
+    assert.deepEqual(done.inventory, [])
+    assert.equal(done.pending.before, 0)
+    assert.equal(done.redraw, 0)
+    assert.equal(done.turn, 2)
+  }
+})
+
 test('a redraw defers room and Waystone spending until the new neighbors are known', () => {
   const s = {
     ...initial(),
@@ -261,6 +277,33 @@ test('a full bag suggests just one replaceable copy without silently deleting an
   assert.equal(spareMedallion(s).n, 4)
   s.inventory = ['lock', 'lock', 'lock', 'upgrade', 'upgrade', 'upgrade']
   assert.equal(spareMedallion(s, p), null)
+})
+
+const bridgeCards = ['alchemy', 'alchemy', 'thaumaturge', 'thaumaturge', 'corruption', 'armoury'].map(
+  (id) => 'add:' + id,
+)
+
+test('Full Temple saves the six Uromoti for H8 to H2 from the first turn', () => {
+  const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
+  assert.equal(spareMedallion(s), null)
+  assert.equal(spareMedallion(s, calculatePlan(s)), null)
+  s.board[70] = tile('architect')
+  assert.equal(spareMedallion(s), null)
+  s.board[70] = tile('alchemy')
+  assert.equal(spareMedallion(s)?.n, 1)
+  s.board[70] = null
+  s.board[61] = tile('thaumaturge')
+  assert.equal(spareMedallion(s)?.n, 3)
+})
+
+test('only the Full Temple chain saves both pairs, and a third copy is spare', () => {
+  const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
+  for (const mode of [{ rush: true }, { smithies: true }, { farm: { ...s.farm, target: 20 } }])
+    assert.equal(spareMedallion({ ...s, ...mode })?.n, 1)
+  for (const item of ['add:alchemy', 'add:thaumaturge']) {
+    const inventory = [...bridgeCards.slice(0, 5), item]
+    assert.equal(spareMedallion({ ...s, inventory })?.n, 5)
+  }
 })
 
 test('a fresh limit prompts once, an explicit Off survives reload and Rush can free a slot', () => {

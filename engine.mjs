@@ -228,6 +228,11 @@ export function recoveryPlan(board, farm = defaultFarm, rules = {}) {
   return { action: clear ? 'rush' : 'repair', paths, short, blocked }
 }
 
+function hasPathOpening(board, active) {
+  for (const i of active) if (pathAnchor(board[i]) && adj[i].some((j) => !board[j])) return true
+  return false
+}
+
 function priorities(board, active, farm, rules) {
   const { stage, count } = forecast(board, farm, active)
   const { lost, n, minutes, gain, lossRate } = pace(farm)
@@ -249,6 +254,12 @@ function priorities(board, active, farm, rules) {
     time,
     maintenance,
     expandPaths,
+    keepOpen:
+      expandPaths &&
+      !maintenance &&
+      !rules.smithies &&
+      !buildsChain(farm, rules) &&
+      hasPathOpening(board, active),
     seekConsole,
     pathLimit: count + Math.max(3, Math.ceil(count / 3)),
   }
@@ -786,6 +797,10 @@ function moves(state, cards, limit, farm) {
       const repair = join || (degree === 1 && end && upgrades > 0)
       const reserve = card.source ? (7 + policy.time + (repair ? 0 : policy.buffers ? 7 : 0)) * stored : 0
       const remainingCost = farm ? effort(next, access, farm, policy) : 0
+      const blocksPath =
+        policy?.keepOpen &&
+        !hasPathOpening(next, access) &&
+        (access.size <= farm.target || forecast(next, farm, access).count < farm.target)
       const opensAtziri =
         access.has(royal) && access.has(atziriDoor) && !(active.has(royal) && active.has(atziriDoor))
       const unlock = !active.has(boss) && access.has(boss)
@@ -814,7 +829,7 @@ function moves(state, cards, limit, farm) {
         stored,
         remainingCost,
         modifiers: score,
-        score: score + extra - remainingCost,
+        score: score + extra - remainingCost - (blocksPath ? 24 : 0),
       })
     }
   }
@@ -884,7 +899,7 @@ function searchStart(board, cards, farm, rules, goal = farm) {
     score: modifiers - remainingCost,
   }
 }
-function forgeBeam(choices, width) {
+function diverseHands(choices, width) {
   const hands = new Set()
   const leaders = []
   const rest = []
@@ -902,6 +917,7 @@ function forgeBeam(choices, width) {
 function search(board, cards, width, depth, farm, rules, goal = farm) {
   const route = !farm
   let best = searchStart(board, cards, farm, rules, goal)
+  const diversify = farm && (rules.smithies || best.policy.keepOpen)
   let beam = [best]
   for (let d = 0; d < depth; d++) {
     const next = beam.flatMap((s) => moves(s, cards, route ? 3 : 7, farm)).sort((a, b) => b.score - a.score)
@@ -913,9 +929,9 @@ function search(board, cards, width, depth, farm, rules, goal = farm) {
       if (seen.has(k)) continue
       seen.add(k)
       beam.push(s)
-      if (beam.length === (rules.smithies && farm ? width * 5 : width)) break
+      if (beam.length === (diversify ? width * 5 : width)) break
     }
-    if (rules.smithies && farm) beam = forgeBeam(beam, width)
+    if (diversify) beam = diverseHands(beam, width)
     const safe = next.find(
       (s) =>
         s.score > best.score &&

@@ -48,6 +48,12 @@ function supply(ids) {
   for (const id of ids) counts[id] = (counts[id] ?? 0) + 1
   return counts
 }
+function bridgeNeeds(missing) {
+  return supply(bridge.filter(missing).map((i) => route.get(i)))
+}
+export function bridgeReserve(chain) {
+  return chain && !chain.adaptive ? bridgeNeeds((i) => !chain.core.has(i)) : {}
+}
 function connectRoad(board, active, target) {
   const queue = new Map([[target, []]])
   for (const [i, trail] of queue) {
@@ -109,10 +115,7 @@ export function snakeProfile(board, active, farm, rules, cards = []) {
     (blockedRoad && approach && !detour.size && !active.has(10) && !relocating) ||
     board.some((c, i) => c?.id === 'sacrifice' && i !== 43)
   const spine = diverted ? existingChain(board, depth, boss) : core
-  const needs =
-    !diverted && (outer >= 12 || active.has(69))
-      ? supply(bridge.filter((i) => !board[i]).map((i) => route.get(i)))
-      : {}
+  const needs = !diverted && (outer >= 12 || active.has(69)) ? bridgeNeeds((i) => !board[i]) : {}
   const offered = supply(cards.map((c) => c.id))
   const bank = Object.keys(needs).length > 0
   const missing = {}

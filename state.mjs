@@ -1,5 +1,5 @@
 import { architect, restoreEncounter } from './encounters.mjs'
-import { anchor } from './snake.mjs'
+import { anchor, bridgeReserve } from './snake.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import {
   afterRun,
@@ -202,8 +202,7 @@ export function demo() {
 export function editTile(board, i, card, cap = 3) {
   const next = board.slice()
   if (card?.id === 'architect') {
-    const old = next.findIndex((c) => c?.id === 'architect')
-    if (old !== -1) next[old] = null
+    for (const [j, room] of next.entries()) if (room?.id === 'architect') next[j] = null
   }
   next[i] = card
   return adjustTiers(board, next, cap)
@@ -391,11 +390,11 @@ export function spareMedallion(state, plan) {
     return spare('reward', rush ? 'No help reaching the boss' : 'Save a slot for room cards')
   if (copies('extra') > 1 || (copies('extra') && board.some((c) => c?.id === 'architect' && c.extra)))
     return spare('extra', 'One per Architect')
-  const saved = chainFor(board, state)?.needs
+  const saved = rush ? {} : bridgeReserve(chainFor(board, state))
   const duplicate = ['add:garrison', 'add:armoury', ...inventory].find(
     (k) =>
       k.startsWith('add:') &&
-      copies(k) > Math.max(1, saved?.[k.slice(4)] ?? 0) &&
+      copies(k) > Math.max(1, saved[k.slice(4)] ?? 0) &&
       !(state.smithies && !rush && ['add:smithy', 'add:golem', 'add:generator'].includes(k)),
   )
   if (duplicate) return spare(duplicate, 'Duplicate room')
@@ -412,6 +411,8 @@ function restoreRun(state, saved) {
   run.architectDefeated = consoleUsed && (!saved || saved.architectDefeated === true)
   run.atziri = saved?.atziri === true
   run.sacrificed = saved?.sacrificed === true
+  const boss = architect(board)
+  let placed = boss >= 0 && !run.architectDefeated && !Object.hasOwn(saved?.edits ?? {}, boss)
   board.forEach((c, i) => {
     if (
       consoleUsed &&
@@ -422,6 +423,10 @@ function restoreRun(state, saved) {
     if (!Object.hasOwn(saved?.edits ?? {}, i)) return
     const edit = saved.edits[i]
     if (i === 76 && !(edit?.id === 'path' && edit.mask & 4)) return
+    if (edit?.id === 'architect') {
+      if (placed) return
+      placed = true
+    }
     run.edits[i] = edit === null ? null : cleanTile(edit)
   })
   return run
@@ -471,6 +476,10 @@ export function amendRun(run, board, i, card) {
 }
 
 export function restoreRunTile(state, i) {
+  if (state.board[i]?.id === 'architect') {
+    const { original, board } = runLayout(state)
+    return amendRun(state.run, board, i, original[i])
+  }
   const run = { ...state.run, edits: { ...state.run.edits } }
   delete run.edits[i]
   const { original, board } = runLayout({ ...state, run })
