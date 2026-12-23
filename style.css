@@ -965,6 +965,62 @@ footer {
   width: 14px;
   height: 14px;
 }
+#hand .row {
+  min-height: 36px;
+}
+.content > h2 + #hand {
+  margin-top: 16px;
+}
+#hand .chips {
+  align-items: center;
+  flex-wrap: nowrap;
+  margin: 0 -3px 6px;
+  padding: 3px;
+  height: 52px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+#hand .chip {
+  position: relative;
+  container-type: inline-size;
+  flex: 1;
+  min-width: 40px;
+  max-width: 192px;
+  height: 40px;
+  padding: 2px 5px;
+}
+#hand .glyph {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+}
+#hand .chipName {
+  line-height: 1.15;
+}
+#hand .chip b {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  padding: 1px 3px;
+  color: #241a0f;
+  background: var(--gold);
+  border-radius: 3px;
+  font-size: 11px;
+}
+@container (max-width: 145px) {
+  #hand .chipName {
+    display: none;
+  }
+}
+@container (max-width: 50px) {
+  #hand .chip .icon {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 11px;
+    height: 11px;
+  }
+}
 .switch {
   display: flex;
   margin-bottom: 18px;
@@ -1286,7 +1342,8 @@ dialog details ol {
   width: 100%;
   margin-top: 6px;
 }
-dialog .row:not(:first-child) {
+dialog .row:not(:first-child),
+#modifierList .row {
   margin: 8px 0;
   font-size: 14px;
 }
@@ -1792,11 +1849,17 @@ summary {
   width: 22px;
   height: 22px;
 }
+#strategyLabel {
+  margin: 0 0 5px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
 .content .strategy {
   display: grid;
   grid-template-columns: minmax(min-content, 1.1fr) minmax(min-content, 0.9fr) minmax(min-content, 1.1fr);
   container-type: inline-size;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .strategy button {
   min-height: 44px;
@@ -1893,6 +1956,16 @@ summary {
   background: #361e1d;
   border-color: #fa9289;
   color: #ffd5cc;
+}
+.rushNote.ready {
+  display: grid;
+  align-items: center;
+}
+.rushNote.ready strong {
+  grid-area: 1 / 1;
+}
+.rushNote.ready strong:first-child {
+  visibility: hidden;
 }
 .rushNote span {
   display: block;
@@ -2118,6 +2191,11 @@ button.instructionHint {
   .content .strategy button {
     font-size: 12px;
     padding-inline: 1px;
+  }
+}
+@media (max-width: 355px) {
+  #strategyLabel {
+    font-size: 11px;
   }
 }
 #instructionDetail {
