@@ -206,7 +206,7 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
           'apply',
           solve ? 'Apply &amp; solve' : state.run ? 'Review changes' : 'Apply screenshot',
           'primary',
-          next === state ? 'disabled' : '',
+          next === state ? 'disabled' : solve ? 'data-solve' : '',
         )
     show(
       'Check screenshot',
@@ -226,7 +226,6 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
         ${cta}
       </div>`,
     )
-    if (solve) next = { ...next, phase: 'review', redraw: 0 }
     modal.querySelector('.primary:enabled')?.focus({ preventScroll: true })
   }
   function position(key, i) {
@@ -392,7 +391,7 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
         case 'apply':
           if (!next || next === state) return
           modal.close()
-          apply(cmd === 'only' ? { ...next, phase: 'plan' } : next)
+          apply(hit.hasAttribute('data-solve') ? { ...next, phase: 'review', redraw: 0 } : next)
       }
     },
     { signal },

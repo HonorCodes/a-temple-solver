@@ -232,18 +232,20 @@ export function readLayout(image, geometry, templates, readGround, readTier) {
     const cx = x + (col - row) * dx,
       cy = y + (col + row) * dy
     if (cx < dx * 0.15 || cy < dy * 0.15 || cx >= image.w - dx * 0.15 || cy >= image.h - dy * 0.15) continue
+    const ground = readGround(image, cx, cy, dx, dy)
+    const marginX = (ground === undefined ? 0.12 : 0.6) * dx
+    const marginY = (ground === undefined ? 0.33 : 0.6) * dy
     if (
       covered &&
-      cx > covered.left - 0.12 * dx &&
-      cx < covered.right + 0.12 * dx &&
-      cy > covered.top - 0.33 * dy &&
-      cy < covered.bottom + 0.33 * dy
+      cx > covered.left - marginX &&
+      cx < covered.right + marginX &&
+      cy > covered.top - marginY &&
+      cy < covered.bottom + marginY
     ) {
       hidden.push(i)
       continue
     }
     const clipped = cx < dx * 0.6 || cy < dy * 0.6 || cx >= image.w - dx * 0.6 || cy >= image.h - dy * 0.6
-    const ground = readGround(image, cx, cy, dx, dy)
     if (ground !== undefined && (i !== 76 || ground?.mask & 4)) {
       board[i] = ground
       continue

@@ -152,3 +152,11 @@ test('a crop hiding both ends of a card column does not imply a complete hand', 
   assert.equal(result.hand.items.length, 4)
   assert.equal(result.hand.partial, true)
 })
+
+test('a full twelve-card hand includes both end cards', () => {
+  const image = frame(1280, 1100)
+  for (let i = -11; i <= 11; i += 2) card(image, 550 + i * 42, 1, null)
+  const result = readTrays(image, { ...board, y: 270 }, templates, () => ['Smithy', 0.86])
+  assert.equal(result.hand.items.length, 12)
+  assert.equal(result.hand.partial, false)
+})

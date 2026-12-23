@@ -84,7 +84,7 @@ function cardFrames(image, geometry) {
   const minX = Math.max(0, anchor.x - dx * 0.13)
   const maxX = Math.min(image.w - 1, anchor.x + dx * 0.13)
   const rows = []
-  for (let i = -10; i <= 10; i++) {
+  for (let i = -11; i <= 11; i++) {
     if ((i - anchor.i) % 2) continue
     const frame = i === anchor.i ? anchor : cardFrame(image, dx, center + i * 1.035 * dx, minX, maxX)
     if (frame) rows.push({ ...frame, i })

@@ -77,14 +77,15 @@ test('a tooltip leaves the covered cells alone without hiding the rest of the ro
       { w, h, g },
       { x: 200, y: 20, dx: 20, dy: 17 },
       [],
-      () => null,
+      (_, x) => (x === 240 ? { id: 'path', mask: 15 } : null),
       () => 1,
     )
-  for (let row = 120; row < 174; row++) g.fill(0, row * w + 80, row * w + 240)
+  for (let row = 120; row < 174; row++) g.fill(0, row * w + 80, row * w + 235)
   assert.equal(layout().board[40], null)
-  g.fill(75, 120 * w + 80, 120 * w + 240)
+  g.fill(75, 120 * w + 80, 120 * w + 235)
   const result = layout()
   assert.ok(result.hidden.includes(40))
+  assert.ok(result.hidden.includes(32))
   assert.equal(Object.hasOwn(result.board, 40), false)
   assert.equal(result.board[24], null)
   assert.equal(result.board[0], null)
