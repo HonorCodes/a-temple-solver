@@ -66,7 +66,7 @@ export const rooms = {
   ),
   surgeon: room(
     'Flesh Surgeon',
-    'Boosts unique monsters. A powered Synthflesh Lab raises it by two tiers.',
+    'Boosts unique monsters. Matches the highest adjacent Synthflesh Lab tier.',
     [{ uniqueEffect: 10 }, { uniqueEffect: 20 }, { uniqueEffect: 30 }, { uniqueEffect: 35 }],
     ['synth'],
     ['synth'],
@@ -86,7 +86,7 @@ export const rooms = {
   ),
   thaumaturge: room(
     'Thaumaturge',
-    'Boosts Corruption Chambers, Treasure Vaults and the Sacrificial Chamber.',
+    'Boosts Corruption Chambers, Treasure Vaults and the Sacrificial Chamber. Matches the adjacent Sacrificial Chamber’s tier.',
     [{ thaumEffect: 8 }, { thaumEffect: 15 }, { thaumEffect: 22 }, { thaumEffect: 25 }],
     ['alchemy', 'corruption', 'sacrifice', 'generator'],
     ['sacrifice'],

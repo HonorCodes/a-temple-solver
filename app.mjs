@@ -13,6 +13,8 @@ import {
   spareMedallion,
   waystoneSettings,
   recordPlan,
+  canRecordExposedRun,
+  recordExposedRun,
   runLayout,
   amendRun,
   restoreRunTile,
@@ -476,7 +478,7 @@ function modeSwitch() {
       'atziri',
       state.recovering
         ? 'Clear space, then resume farming.'
-        : 'Rush Atziri’s Vault for a chance at Zerphi’s Infamy. Grab nearby loot without delaying the fight.',
+        : 'Farm Atziri for Zerphi’s Infamy and Atziri’s Communion. Grab nearby loot without delaying the fight.',
     ],
   ]
   return `<div id="strategyLabel">Select Strategy:</div>
@@ -560,8 +562,13 @@ function rushAction(route, board) {
   )
 }
 function rushNote(board) {
-  if (royalAtRisk(board))
-    return '<div class="rushNote danger" role="alert"><strong>Do not run the temple.</strong> Connect E1 this turn or lose Royal Access.</div>'
+  if (royalAtRisk(board)) {
+    const risk = atlasRules(state).retention
+      ? 'Royal Prerogative gives Royal Access a 15% chance to survive. Reach E1 before opening the temple.'
+      : 'You can lose Royal Access on exit without reaching Atziri. Connect E1 before you open the temple.'
+    const record = canRecordExposedRun(state) ? button('exposedRun', 'Already ran?', 'small') : ''
+    return `<div class="rushNote danger" role="alert"><strong>Do not run yet.</strong> ${hint('Connect E1 first.', risk)} ${record}</div>`
+  }
   const route = bossRoute(board)
   if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
   const text = rushAction(route, board)
@@ -1894,8 +1901,8 @@ function showGuide() {
  <p>Mark the losses after each run. The solver returns to farming when there’s space or after Atziri. New temple only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>
- <p>Aim for more vault openings per hour. Zerphi’s Infamy can drop from Atziri’s Vault. No confirmed room bonus improves that roll. Start at level 75+.</p>
- <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Pick all offered cards and mark the highlighted tiles once. Follow <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> If you run too early, you lose the chamber.</li><li>Once both connect to the entrance, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
+ <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
+ <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Pick all offered cards and mark the highlighted tiles once. Follow <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
  <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
@@ -1911,7 +1918,7 @@ function showGuide() {
  ${button('prerogative', (state.prerogative ? '✓ ' : '') + 'Royal Prerogative · 15% survival', 'small', `aria-pressed="${state.prerogative}"`)}</details>`
  }
  <h3>2. Charge the console</h3>
- <p>Use three Temple Tablets when slots allow. Look for <strong>5–10% chance to gain an additional Crystal from Vaal Beacons</strong>. Favor higher rolls. Extra packs are optional. Clear every Beacon.</p>
+ <p>Fill your slots with Temple Tablets. Prioritize <strong>5–10% chance to gain an additional Crystal from Vaal Beacons</strong>. Clear every Beacon.</p>
  <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
  <h3>3. Build for loot</h3>
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Follow the numbers in game, then confirm. Unused cards expire.</p>
@@ -2247,6 +2254,19 @@ function act(action) {
         { skipReroll: true },
         finishPlacements(plan, state.inventory, state.farm, atlasRules(state)),
       )
+    case 'exposedRun':
+      return dialog(
+        'Record a completed run?',
+        `<p>Use the current board and keep your medallions. Unconfirmed cards will clear. Check which rooms survived next.</p>
+        <div class="pair">${button('close', 'Cancel', 'secondary')}${button('recordExposed', 'Record run', 'primary')}</div>`,
+      )
+    case 'recordExposed': {
+      const next = recordExposedRun(state)
+      if (!next) return
+      modal.close()
+      change(next)
+      return reveal(adjustment ? '.map' : '.controls')
+    }
     case 'confirm':
     case 'reroll':
       return commitTurn(a === 'reroll')

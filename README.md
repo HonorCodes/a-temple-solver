@@ -78,7 +78,7 @@ You can try a device in **After run** to see the cost before you use it. Only co
 
 ## Atziri Rush
 
-Select **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s Infamy can drop there. Boss kills increase destabilisation, so leave Rush off when you want to keep a long chain.
+Select **Atziri Rush** to farm Atziri for Zerphi’s Infamy and Atziri’s Communion. Boss kills increase destabilisation, so leave Rush off when you want to keep a long chain.
 
 1. In a level 75+ temple, mark the Architect where he appears in game. Add Royal Access only if it’s already on your board. Lock the layout and enter your cards.
 2. Watch the teal route as you add cards. Dashed tiles show gaps. When the hand can finish the route, the board shows the number of placements. Select **Solve rush** and follow the numbers.
@@ -86,11 +86,13 @@ Select **Atziri Rush** for repeated attempts at Atziri’s Vault. Zerphi’s Inf
 4. **Keep Royal Access separate until you can also reach E1.** You can reach E1 first or finish both routes in one turn. A vault can connect the two. Entering with only Royal Access connected risks losing the chamber on exit.
 5. When both connect to the entrance, complete the Royal Access ritual. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
+If you already ran with Royal Access connected and E1 out of reach, select **Already ran?** Review the rooms that survived. The solver clears unconfirmed cards and keeps your medallions.
+
 The Architect and console rewards can connect rooms already on the board. To build past them, you still need a Path or a compatible room beside the new tile.
 
 Rush favors the quickest route to another vault opening. It checks the route again after the Architect moves. It can use spare Paths to approach E1 before you have Royal Access. Rush runs stay out of the farming estimate.
 
-On equally fast routes, Rush favors nearby currency, gems and useful modifiers. It can use a spare card for loot without spending a medallion or delaying the fight. No confirmed temple bonus raises the chance of Zerphi’s Infamy in Atziri’s Vault.
+On equally fast routes, Rush favors nearby currency, gems and useful modifiers. It can use a spare card for loot without spending a medallion or delaying the fight. No confirmed room bonus raises the drop rate of either Lineage gem.
 
 ## Farm the temple
 
@@ -105,7 +107,9 @@ If you’re still earning points, open **Still earning points?** in the guide. M
 3. Finish the remaining city maps and boss kills. Take the small reduced destabilisation nodes early.
 4. Select **3 · Wealth** for Temple Currency from Atziri’s Vault. For a medallion instead, select **2 · Designs**. This choice only affects the Vault.
 
-Use three **Temple Tablets** when you have the slots. Look for a **5–10% chance to gain an additional Crystal from Vaal Beacons**. Clear each Beacon before leaving the map.
+Fill available slots with **Temple Tablets**. Look for a **5–10% chance to gain an additional Crystal from Vaal Beacons**. Clear each Beacon before leaving the map.
+
+In level 75+ City areas, **History of the Precursors** offers a fourth Tablet slot after the Burning Monolith. That choice reduces the effect of explicit Tablet modifiers by 25%.
 
 ### Choose what to farm
 
@@ -119,7 +123,7 @@ Use three **Temple Tablets** when you have the slots. Look for a **5–10% chanc
 
 Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Corruption Chambers, Treasure Vaults and Sacrificial Chambers.
 
-The first three copies of a bonus give full value. Later copies give less. With all 36 points, the totals include estimates for room variety and rooms with four neighbors.
+The estimate counts the three highest tiers of each room type at full value. Extra copies give less. With all 36 points, the totals include estimates for room variety and rooms with four neighbors.
 
 ### Build a Full Temple chain
 
@@ -204,7 +208,7 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 
 - **Skip devices you want to keep.** Leave the central Treasure Vault closed. Using the Soul Core Infuser, Gem Corrupter, Corruption Altar or Morphology Mechanism destabilises its room.
 - **Watch exposed Spymasters.** One can die to upgrade another. Check the marked rooms after the run. A lock can protect an exposed Spymaster.
-- **Apply room medallions before you enter.** The solver reserves each room for one medallion. If a room already has a Quipolatl upgrade, tap it in setup and mark **Quipolatl applied**. Clear the mark if you replace the room with a fresh copy.
+- **Apply room medallions before you enter.** The solver marks most tier IV rooms as upgraded. In setup, check **Quipolatl applied** against the room you have in game.
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
 - **Leave room for repairs.** Keep expendable branches and save room medallions for breaks in the chain. A long chain alone cannot protect the rooms inside it.
 - **Choose when to fight bosses.** Defeat the Architect for fresh offers or to move his room. Defeating either boss increases losses. Leave the Architect alive once he anchors your farm.
@@ -249,7 +253,7 @@ You can earn currency while you build. Include mapping and repairs when comparin
 <details>
 <summary><strong>How the solver compares moves</strong></summary>
 
-The solver tests placement orders and keeps a shortlist of promising boards after each move. It discounts repeated bonuses after the third copy. It weighs the time to replace lost rooms against bonuses, open branches and the cost of using stored cards.
+The solver tests placement orders and keeps a shortlist of promising boards after each move. It estimates Generator range and discounts extra copies of the same room type. It weighs the time to replace lost rooms against bonuses, open branches and the cost of using stored cards.
 
 **Puhuarte** replaces every unplaced ordinary card, including Paths. For example, if you place four of six cards, you draw two replacements. Placed rooms, restricted cards and unused Uromoti stay intact. Recording a reroll spends one Puhuarte and keeps you on the same turn.
 
@@ -279,3 +283,7 @@ Open [localhost:8000](http://localhost:8000/). Run the tests with a recent versi
 ```sh
 node --test
 ```
+
+## License
+
+The solver’s source code is available under the [Mozilla Public License 2.0](LICENSE). The license does not cover Path of Exile 2 artwork or game icons.
