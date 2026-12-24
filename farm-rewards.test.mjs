@@ -90,7 +90,7 @@ test('reroll a losing conversion and play a valuable one', () => {
 })
 
 test('use the console early and preserve a productive farm well before the room target', () => {
-  const state = { ...initial(), inventory: ['extra', 'waystone'], waystones: { active: 0, target: 1 } }
+  const state = { ...initial(), snake: false, inventory: ['extra', 'waystone'], waystones: { active: 0, target: 1 } }
   const board = start()
   board[58] = tile('architect')
   assert.equal(beginRun(board).step, 'update')

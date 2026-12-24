@@ -16,7 +16,7 @@
   · <a href="#farm-the-temple">Farming</a>
 </p>
 
-[![A solved turn with four numbered placements, a B7 upgrade, C8 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
+[![A solved turn with four numbered placements, a B4 upgrade, B6 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
 
 ## Pick a strategy
 
@@ -26,15 +26,17 @@
 | **Smithies** | Collect Vaal Infusers from tier III and IV Smithies. Sell them on the Currency Exchange without crafting. |
 | **Atziri Rush** | Reach Atziri’s Vault quickly. Collect nearby loot when it fits the boss route. |
 
+**Snake is on by default in Full Temple.** For a flexible layout, turn it off under **Menu → Settings**. The solver remembers your choice on this device.
+
 Hover, focus or tap a strategy for a short explanation. Switch strategies to compare plans for the same hand. Your layout stays in place.
 
 ## Try a turn
 
-In the example above, you draw six cards and play four. The Spymaster at **C7** converts the Garrison you place at **C8** into Legion Barracks.
+In the example above, you draw six cards and play four. The Spymaster at **C6** converts the Garrison you place at **B6** into Legion Barracks.
 
-1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/) and select **Full Temple**, then **Try example**.
+1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/). Choose **Full Temple** with Snake on, then **Try example**.
 2. Select **Lock layout**, then **Solve turn**.
-3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **B7** marks the Alchemy Lab to upgrade after placing the cards.
+3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **B4** marks the Alchemy Lab to upgrade after placing the cards.
 4. Open **Turn details** to see the two unused Paths and the room changes.
 5. Select **After run** and tap **Central vault · G4**. Opening it costs you the Treasure Vault and its rarity bonus. Tap again to leave it closed.
 
@@ -66,7 +68,7 @@ Screenshots stay on your device. A fresh screenshot can’t show which Paths use
 
 ### One plan for each stage
 
-The room target sets the pace. The solver weighs loot, upgrades and the cost of losing rooms. A smaller temple can be worth keeping.
+The room target sets the pace. Changing it keeps your Snake setting. The solver weighs loot, upgrades and the cost of losing rooms. A smaller temple can be worth keeping.
 
 | Stage      | What the solver favors                                                   |
 | ---------- | ------------------------------------------------------------------------ |
@@ -104,11 +106,11 @@ On equally fast routes, Rush favors nearby currency, gems and useful modifiers. 
 
 ## Farm the temple
 
-### Finish the Temple Atlas first
+### Set your Temple Atlas progress
 
-Select **Set your Temple Atlas progress** during setup or open **Quick guide**. If you have all 36 points, select **I have all 36 points**. This enables the full chain plan and tier IV upgrades.
+Aim for **36 Temple Atlas points**. Take reduced destabilisation early to help keep your rooms. Use **Atziri Rush** for the first boss kills, then build your Snake as you earn the remaining points.
 
-Earn all 36 Temple points before you invest in a long chain. Select **Atziri’s Assets** for the route and full allocation. Open **Still earning points?** to mark individual passives. Mark **Transcendent Progress** to unlock tier IV and **Royal Prerogative** for a 15% chance to keep each restricted room. Marking all 36 points enables both.
+Open **Quick guide** and select **Atziri’s Assets** to see the route. In **Still earning points?**, mark **Transcendent Progress** for tier IV rooms and **Royal Prerogative** for a 15% chance to keep each restricted room. Select **I have all 36 points** when you finish the Atlas. This enables both passives and the full Atlas bonus estimates.
 
 1. Clear maps in Lira Vaal, northeast of the Atlas start.
 2. Defeat the Architect to unlock medallions. Use Royal Access to reach Atziri in your own temple.
@@ -133,20 +135,17 @@ Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Gene
 
 The estimate counts the three highest tiers of each room type at full value. Extra copies give less. With all 36 points, the totals include estimates for room variety and rooms with four neighbors.
 
-### Build a Full Temple chain
+### Build a Snake in Full Temple
 
-Earn all 36 Temple points and aim for **50 rooms**. Set a target of at least 40 to use the long chain. Hover over the underlined step or tap it to see what to do next.
+Hover over the underlined step or tap it to see the next part of your route.
 
-Full Temple compares two routes in both directions. It weighs the rooms you can keep, monster and chest bonuses, Infusers, spare branches, and the time and medallions needed to finish. It uses your recent runs to estimate the cost of rebuilding. These estimates can guide a placement, but they cannot predict currency per hour.
+1. Use temporary Paths from **E9** through **E8** and **B8** to **B2**. Place an Armoury at **B1**.
+2. Build Smithies and Golem Works along one edge. Extend the other with Garrisons, a Spymaster and Commanders. Leave an opening for the Smithy at **A9**.
+3. When prompted to move the Architect, keep **F4** and the surrounding tiles clear. Check where he lands after each fight.
+4. Save two Alchemy Labs, two Thaumaturges, one Corruption Chamber and one Armoury on Uromoti. A Sacrificial Chamber completes the seven-room link from **H8** to **H2**. Keep both Labs below tier III when possible.
+5. As the temporary Paths disappear, build the inner section. Finish with an Alchemy Lab at **E4** beside the Architect at **F4**.
 
-| Opening | How to build |
-| --- | --- |
-| **Armoury** | Use temporary Paths to reach B2 or H2. Place the Armoury on the edge. Build Smithies and Golem Works on one side, Garrisons and Commanders on the other. |
-| **Generator** | Keep the Path at E8 with an exit toward the Generator. Extend temporary Paths up the middle. Alternate Smithies and Golem Works around the edge. Collect Infusers from tier III and IV Smithies. |
-
-For the Armoury route, save two Alchemy Labs, two Thaumaturges, one Corruption Chamber and one Armoury on Uromoti. When you draw a Sacrificial Chamber, use the seven cards to connect the next section. Keep the two Labs at tier II or lower if possible. A tier III Lab can force a fight that costs you the room.
-
-Follow the coordinates on your board. If the solver asks you to move the Architect, keep the indicated tile and its neighbors clear. Check where he lands after each fight. Mark temporary Paths as lost only when they disappear in game.
+**Already building a different chain?** Match the board you have. The solver can continue an established Generator or opposite-side opening and repair gaps in a long chain. Follow the coordinates on your board.
 
 Once the chain connects, **leave the Architect alive and skip Atziri**. Take Armoury and Smithy rewards. Add spare branches in the center to absorb losses. Opened Treasure Vaults and sacrificed Spymasters can disappear in addition to normal losses.
 

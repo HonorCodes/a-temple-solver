@@ -51,7 +51,7 @@ test('only a reachable Sacrificial Chamber below tier III can take a sacrifice',
 })
 
 test('declining Puhuarte still opens a route or collects nearby loot after reload', () => {
-  for (const mode of [{}, { smithies: true }, { rush: true }]) {
+  for (const mode of [{ snake: false }, { smithies: true }, { rush: true }]) {
     const state = { ...initial(), ...mode, phase: 'review', inventory: ['reroll'], hand: [tile('path')] }
     if (state.rush) {
       state.board[67] = tile('armoury')
@@ -119,7 +119,7 @@ test('converted barracks support a Commander in either placement order, with or 
 })
 
 test('an early Royal Access run can be reconciled without accepting any suggested moves', () => {
-  for (const mode of [{}, { smithies: true }, { rush: true }]) {
+  for (const mode of [{}, { snake: false }, { smithies: true }, { rush: true }]) {
     const state = { ...initial(), ...mode, phase: 'review', hand: [tile('garrison')], inventory: ['reroll'] }
     state.board[25] = tile('architect')
     state.board[58] = tile('access')
