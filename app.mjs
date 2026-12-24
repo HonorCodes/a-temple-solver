@@ -1,4 +1,4 @@
-import { bossRoute, calculatePlan } from './rush.mjs'
+import { bossRoute, calculatePlan, ritualNeedsRoom } from './rush.mjs'
 import { architect, chamber, canMark, newEncounter, pool, encounterPlan } from './encounters.mjs'
 import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
@@ -573,6 +573,11 @@ function rushNote(board) {
   }
   const route = bossRoute(board)
   if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
+  if (route.stage === 'atziri' && route.ready && ritualNeedsRoom(board)) {
+    const detail =
+      'The ritual asks for a completed room. Paths and restricted rooms aren’t enough, and rooms behind Royal Access can’t be reached in time.'
+    return `<div class="rushNote danger" role="alert"><strong>Connect a room before you open the temple.</strong> ${hint('Royal Access can’t be completed with Paths alone.', detail)}</div>`
+  }
   const text = rushAction(route, board)
   if (rushPreview()?.route.ready && !route.ready) {
     const target = route.stage === 'atziri' ? 'Atziri' : 'the Architect'
@@ -1973,7 +1978,7 @@ function showGuide() {
  </details>
  <h3>Atziri Rush</h3>
  <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
- <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Enter every card the console offers. Mark each highlighted tile once. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
+ <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Enter every card the console offers. Mark each highlighted tile once. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, along with at least one ordinary room, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
  <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>

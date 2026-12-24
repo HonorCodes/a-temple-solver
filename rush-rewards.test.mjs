@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { eligible, options, place, reachable, royalAtRisk, start, tile } from './engine.mjs'
-import { bossRoute, calculatePlan, rushPlan } from './rush.mjs'
+import { bossRoute, calculatePlan, ritualNeedsRoom, rushPlan } from './rush.mjs'
 
 function approach() {
   const board = start()
@@ -89,6 +89,7 @@ test('a spare card can bring a nearby currency chest into the same Atziri run', 
 test('a ready Rush can collect a chosen reward with one card but skips an unwanted vault or distant detour', () => {
   const board = approach()
   board[13] = tile('path')
+  board[50] = tile('commander')
   board[74] = tile('uniques')
   board[73] = tile('path')
   board[72] = tile('reward')
@@ -105,6 +106,7 @@ test('a ready Rush can collect a chosen reward with one card but skips an unwant
 test('a ready Rush can buff accessible chests without spending a stored card or filling unrelated slots', () => {
   const board = approach()
   board[13] = tile('path')
+  board[50] = tile('commander')
   const hand = [tile('synth'), tile('smithy'), tile('sacrifice')]
   assert.deepEqual(rushPlan(board, hand, []).moves, [])
   board[75] = tile('reward')
@@ -160,4 +162,41 @@ test('a side reward never takes a redraw or exposes Royal Access before E1', () 
   assert.ok(!reachable(unsafe.board).has(73))
   assert.ok(!reachable(unsafe.board).has(74))
   checkMoves(board, unsafe)
+})
+
+test('a Paths-only route to Atziri adds one room so the ritual can be completed', () => {
+  const board = start()
+  for (let i = 67; i >= 22; i -= 9) board[i] = tile('path')
+  board[3] = tile('access')
+  const hand = ['path', 'path', 'garrison', 'smithy', 'commander'].map((id) => tile(id))
+  const plan = rushPlan(board, hand, ['add:smithy'])
+  assert.equal(plan.route.ready, true)
+  assert.equal(plan.moves.length, 3)
+  assert.deepEqual(plan.spend, [])
+  assert.equal(ritualNeedsRoom(plan.board), false)
+  checkMoves(board, plan)
+
+  const stored = rushPlan(board, hand.slice(0, 2), ['add:smithy'])
+  assert.equal(stored.spend.length, 1)
+  assert.equal(ritualNeedsRoom(stored.board), false)
+
+  const paths = rushPlan(board, hand.slice(0, 2), [])
+  assert.equal(paths.route.ready, true)
+  assert.equal(ritualNeedsRoom(paths.board), true)
+})
+
+test('restricted rooms, the Architect and rooms behind Royal Access cannot start the ritual', () => {
+  const board = approach()
+  board[13] = tile('path')
+  assert.equal(ritualNeedsRoom(board), true)
+  board[3] = tile('augments')
+  board[21] = tile('architect')
+  assert.equal(ritualNeedsRoom(board), true)
+  board[3] = tile('garrison')
+  assert.equal(ritualNeedsRoom(board), true)
+  board[50] = tile('garrison')
+  assert.equal(ritualNeedsRoom(board), false)
+  board[4] = null
+  board[50] = null
+  assert.equal(ritualNeedsRoom(board), false)
 })
