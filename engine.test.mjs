@@ -831,7 +831,10 @@ test('Rush survives reload and never counts a boss run as farming progress', () 
   const state = demo()
   delete state.rush
   assert.equal(restore(JSON.stringify(state)).rush, false)
-  assert.deepEqual(calculatePlan(state), solve(state.board, state.hand, state.inventory, state.farm))
+  assert.deepEqual(
+    calculatePlan(state),
+    solve(state.board, state.hand, state.inventory, state.farm, atlasRules(state)),
+  )
   state.rush = true
   const plan = calculatePlan(state)
   assert.equal(plan.route.stage, 'architect')

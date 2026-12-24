@@ -100,6 +100,7 @@ test('an entered tier IV Smithy keeps its upgrade after a support disappears', (
 
 test('one or two spare Paths can be rerolled after a useful placement, across all exits', () => {
   for (const s of [initial(), demo()]) {
+    s.snake = false
     for (const mask of paths) {
       for (const count of [1, 2]) {
         s.inventory = ['reroll']
@@ -117,7 +118,7 @@ test('one or two spare Paths can be rerolled after a useful placement, across al
 })
 
 test('a lone Path can buy a redraw or reconnect an isolated bonus room', () => {
-  const s = { ...initial(), hand: hand('path'), inventory: ['reroll'] }
+  const s = { ...initial(), snake: false, hand: hand('path'), inventory: ['reroll'] }
   const redraw = calculatePlan(s)
   assert.deepEqual(redraw.moves, [])
   assert.ok(redraw.reroll)
@@ -129,7 +130,7 @@ test('a lone Path can buy a redraw or reconnect an isolated bonus room', () => {
 })
 
 test('recording a different replacement count still spends one Puhuarte and one turn', () => {
-  const s = { ...initial(), phase: 'review', hand: hand('path', 'path'), inventory: ['reroll'] }
+  const s = { ...initial(), snake: false, phase: 'review', hand: hand('path', 'path'), inventory: ['reroll'] }
   const replacement = recordPlan(s, calculatePlan(s), true)
   assert.equal(replacement.redraw, 2)
   for (const cards of [[], hand('sacrifice'), hand('garrison', 'armoury', 'smithy')]) {
@@ -147,6 +148,7 @@ test('recording a different replacement count still spends one Puhuarte and one 
 test('a redraw defers room and Waystone spending until the new neighbors are known', () => {
   const s = {
     ...initial(),
+    snake: false,
     phase: 'plan',
     hand: hand('alchemy', 'path', 'path'),
     inventory: ['reroll', 'upgrade', 'waystone'],
@@ -174,6 +176,7 @@ test('a redraw defers room and Waystone spending until the new neighbors are kno
 test('skipping the reroll keeps placements, then shows the final upgrade and Waystone cost', () => {
   const s = {
     ...initial(),
+    snake: false,
     hand: hand('alchemy', 'path'),
     inventory: ['reroll', 'upgrade', 'waystone', 'waystone', 'lock'],
     waystones: { active: 1, target: 2, remaining: 4 },
@@ -194,6 +197,7 @@ test('skipping the reroll keeps placements, then shows the final upgrade and Way
 test('Uromoti spends only the named copy used and does not reduce the Path redraw', () => {
   const s = {
     ...initial(),
+    snake: false,
     hand: hand('path', 'path'),
     inventory: ['reroll', 'reroll', 'add:alchemy', 'lock', 'waystone', 'upgrade'],
   }
@@ -243,6 +247,7 @@ test('Estazunti applies before the fight and cannot be reapplied to the same Arc
 test('Hayoxi records one visible result without retargeting a planned upgrade or touching Royal Access', () => {
   const s = {
     ...initial(),
+    snake: false,
     hand: hand('garrison'),
     inventory: ['reward', 'upgrade', 'add:alchemy', 'waystone', 'lock'],
   }
@@ -298,7 +303,7 @@ test('Full Temple saves the six Uromoti for H8 to H2 from the first turn', () =>
 
 test('only the Full Temple chain saves both pairs, and a third copy is spare', () => {
   const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
-  for (const mode of [{ rush: true }, { smithies: true }, { farm: { ...s.farm, target: 20 } }])
+  for (const mode of [{ rush: true }, { smithies: true }, { snake: false }])
     assert.equal(spareMedallion({ ...s, ...mode })?.n, 1)
   for (const item of ['add:alchemy', 'add:thaumaturge']) {
     const inventory = [...bridgeCards.slice(0, 5), item]
@@ -336,6 +341,7 @@ test('Try one lasts a single opening, even after refreshing the review', () => {
 test('a skipped reroll stays skipped after a reload and resets on a new hand', () => {
   const s = reload({
     ...initial(),
+    snake: false,
     phase: 'review',
     skipReroll: true,
     inventory: ['reroll', 'upgrade'],
