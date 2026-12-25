@@ -273,14 +273,3 @@ test('Smithies can keep extending the same power network across four hands', () 
     state.board = plan.board
   }
 })
-
-test('a fourth alternating forge room needs another placement connection', () => {
-  const board = start()
-  board[67] = tile('golem')
-  board[58] = tile('smithy')
-  board[49] = tile('golem')
-  const smithy = tile('smithy')
-  assert.equal(eligible(board, 40, smithy, [49]), false)
-  for (const i of [77, 68, 59, 50, 41]) board[i] = tile('path')
-  assert.equal(eligible(board, 40, smithy, options(board, reachable(board)).get(40)), true)
-})

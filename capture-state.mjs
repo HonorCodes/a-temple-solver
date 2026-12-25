@@ -1,6 +1,7 @@
 import { minimum, paths, recordedRoom, tile } from './engine.mjs'
 import { rooms, offered, medallionRooms } from './rooms.mjs'
 import { medallions, recordPlan, runLayout } from './state.mjs'
+import { chamber, newEncounter } from './encounters.mjs'
 
 const singleRooms = new Set(['architect', 'access', 'sacrifice'])
 const inventoryItems = new Set([
@@ -100,7 +101,9 @@ export function applyCapture(state, capture) {
   }
   if (hand != null) {
     if (!Array.isArray(hand) || hand.length > 12) return state
-    const cards = Array.from(hand, (card) => readTile(card))
+    const cards = Array.from(hand)
+      .filter((card) => card?.id !== 'sacrificial')
+      .map((card) => readTile(card))
     if (!cards.every((card) => offered.includes(card?.id))) return state
     const sacrifices = cards.filter((card) => card.id === 'sacrifice').length
     if (
@@ -110,6 +113,8 @@ export function applyCapture(state, capture) {
       return state
     next.hand = cards
     next.redraw = 0
+    if (cards.length < hand.length && !next.run && next.phase === 'plan' && chamber(next.board) >= 0)
+      next.encounter = newEncounter('altar', next.atlasReady)
   }
   return next
 }

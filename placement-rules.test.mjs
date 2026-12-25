@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   afterRun,
+  coord,
   eligible,
   growthTiles,
   linked,
@@ -154,24 +155,74 @@ test('a hand that reaches E1 rescues existing Royal Access through normal confir
   assert.equal(recordExposedRun({ ...state, board: plan.board }), null)
 })
 
-test('a fourth alternating room needs another anchor even when the chain turns', () => {
-  for (const [a, b] of [
-    ['garrison', 'armoury'],
-    ['armoury', 'garrison'],
-    ['smithy', 'golem'],
-    ['golem', 'smithy'],
-  ]) {
-    for (const tier of [1, 2, 3, 4]) {
-      const board = start()
-      board[67] = tile(a, tier)
-      board[58] = tile(b)
-      assert.ok(accepts(board, 49, tile(a)))
-      board[49] = tile(a, 2)
-      for (const i of [40, 48, 50]) assert.equal(accepts(board, i, tile(b)), false, a + ' to ' + b)
-      for (const i of [75, 66, 57]) board[i] = tile('path')
-      assert.ok(accepts(board, 48, tile(b)))
-    }
+function temple(layout) {
+  const board = start()
+  for (const entry of layout.trim().split(/\s+/)) {
+    const [cell, id, value] = entry.split(':')
+    const i = 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
+    board[i] = id === 'path' ? tile(id, 1, Number(value ?? 15)) : tile(id, Number(value ?? 1))
   }
+  return board
+}
+const legalTiles = (board, card) =>
+  board
+    .flatMap((_, i) => (accepts(board, i, card) ? [coord(i)] : []))
+    .sort()
+    .join(' ')
+
+test('rooms fit exactly the tiles the console lights up in three reported temples', () => {
+  const reports = [
+    [
+      'smithy',
+      `A1:tablets B1:reward F1:access H2:commander:2 I2:garrison:3 B3:architect D3:golem E3:path H3:garrison:3
+       I3:armoury E4:path F4:path:14 G4:path H4:path A5:reward E5:path H5:smithy:3 I5:golem A6:tablets E6:path
+       H6:armoury:2 C7:tablets E7:path C8:thaumaturge D8:corruption:2 E8:path F8:vault I8:extraction A9:augments
+       E9:path G9:tablets`,
+      'C3 D2 D4 D5 D6 D7 D9 E2 F3 F5 F6 F7 F9 G3 G5 I4 I6',
+    ],
+    [
+      'synth',
+      `B2:access E2:transcendent:2 F2:synth:2 F3:surgeon:2 H3:architect F4:path:13 F5:path:13 F6:path:5 F7:path
+       G7:armoury E8:path F8:path:11 D9:garrison E9:path`,
+      'C9 D8 E3 E4 E5 E6 E7 F9 G3 G4 G5 G6 G8',
+    ],
+    [
+      'golem',
+      `D2:alchemy:2 E2:armoury:2 H2:architect E3:garrison:3 F3:commander E4:path E5:path:13 E6:path E7:path
+       C8:smithy:3 D8:golem E8:path F8:vault E9:path`,
+      'D4 D5 D6 D7 D9 F4 F5 F6 F7 F9',
+    ],
+  ]
+  for (const [id, layout, lit] of reports) assert.equal(legalTiles(temple(layout), tile(id)), lit, id)
+})
+
+test('away from a Path, a room needs a neighbor that gains from it or raises it', () => {
+  const chain = (...ids) => {
+    const board = start()
+    ids.forEach((id, n) => (board[[67, 58, 49][n]] = tile(id)))
+    return board
+  }
+  for (const [ids, id] of [
+    [['smithy', 'armoury'], 'smithy'],
+    [['golem', 'smithy'], 'golem'],
+    [['garrison', 'armoury', 'garrison'], 'armoury'],
+    [['smithy', 'golem', 'smithy'], 'golem'],
+  ]) {
+    const board = chain(...ids)
+    const next = ids.length === 2 ? 49 : 40
+    assert.equal(accepts(board, next, tile(id)), false, ids + ' to ' + id)
+    board[next + 1] = tile('path')
+    board[77] = board[68] = board[59] = board[50] = tile('path')
+    if (next === 40) board[41] = tile('path')
+    assert.ok(accepts(board, next, tile(id)), 'beside a Path: ' + ids + ' to ' + id)
+  }
+  for (const [ids, id] of [
+    [['smithy', 'golem'], 'smithy'],
+    [['garrison', 'armoury'], 'garrison'],
+    [['golem', 'smithy', 'golem'], 'smithy'],
+    [['corruption', 'sacrifice'], 'thaumaturge'],
+  ])
+    assert.ok(accepts(chain(...ids), ids.length === 2 ? 49 : 40, tile(id)), ids + ' to ' + id)
 })
 
 test('the Barracks at E3 cannot support a Depot at E2 beside an isolated vault', () => {
@@ -337,25 +388,15 @@ function openCorner() {
   return { ...initial(), phase: 'review', atlasReady: true, board }
 }
 
-test('Full Temple leaves D9 open until a later hand can turn the corner at A9', () => {
+test('Full Temple uses the last edge room at once and can still turn the corner at A9 later', () => {
   const state = { ...openCorner(), hand: [tile('golem')] }
-  assert.ok(accepts(state.board, 75, tile('golem')))
-  const sealed = place(state.board, 75, tile('golem'), 4)
-  assert.equal(accepts(sealed, 72, tile('smithy')), false)
   const first = calculatePlan(state)
-  assert.equal(first.board[75], null)
+  assert.deepEqual(first.moves, [{ index: 0, i: 75 }])
   const run = { ...state, ...recordPlan(state, first) }
   const next = restore(JSON.stringify({ ...run, ...completeRun(run, runLayout(run).board) }))
   assert.equal(next.turn, 2)
-  assert.ok(accepts(next.board, 72, tile('smithy')))
-  const second = calculatePlan({ ...next, hand: [tile('golem'), tile('smithy')] })
-  assert.deepEqual(
-    second.moves.map((m) => [m.index, m.i]),
-    [
-      [1, 72],
-      [0, 75],
-    ],
-  )
+  const second = calculatePlan({ ...next, hand: [tile('smithy')] })
+  assert.deepEqual(second.moves, [{ index: 0, i: 72 }])
 })
 
 test('switching strategies on a saved temple changes the objective and preserves the hand', () => {
@@ -403,9 +444,7 @@ test('the outer rooms and the Sacrificial Chamber bridge can form one chain from
   extend([7, 8, 17, 26, 35, 44, 53, 62, 71, 80, 79, 78], 'commander', 'garrison')
   extend([69], 'armoury')
   extend([0, 9, 18, 27, 36, 45, 54, 63], 'smithy', 'golem')
-  assert.equal(accepts(board, 72, tile('smithy')), false)
-  extend([73, 74], 'golem', 'smithy')
-  extend([72, 75], 'smithy', 'golem')
+  extend([72, 73, 74, 75], 'smithy', 'golem')
   for (const i of road.reverse()) {
     board = afterRun(board, { edits: { [i]: null }, cap: 4 }).board
     assert.ok(reachable(board).has(69))

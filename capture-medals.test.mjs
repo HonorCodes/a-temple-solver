@@ -53,3 +53,34 @@ test('a clipped frame needs a recognizable symbol to complete the bag', () => {
   assert.deepEqual(cropped.items, ['add:commander', 'upgrade', 'upgrade'])
   assert.equal(cropped.partial, true)
 })
+
+test('a bright room on a medallion is not mistaken for Quipolatl, and an unclear room asks for a check', () => {
+  const rooms = [
+    { kind: 'room', name: 'Vault', id: 'vault' },
+    { kind: 'room', name: 'Smithy', id: 'smithy' },
+    { kind: 'room', name: 'LineageGems', id: 'gems' },
+    ...templates.filter((t) => t.kind === 'medal'),
+  ]
+  const read = (medal, best, next) => {
+    const image = { w: 1256, h: 616, g: new Float32Array(1256 * 616).fill(8) }
+    for (const y of [426, 509])
+      for (let j = -29; j <= 43; j++)
+        for (let i = -37; i < 37; i++) {
+          const offset = (y + j) * 1256 + 1151 + i
+          if (j === -29 || i === -37 || i === 36) image.g[offset] = 50
+          if (Math.abs(i) < 10 && Math.abs(j) < 10) image.g[offset] = 120
+        }
+    return readTrays(image, board, rooms, (_, types, x, y) => {
+      if (types[0].kind === 'medal') {
+        const inSlot = [426, 509].some((row) => Math.abs(y - row) < 12) && Math.abs(x - 1151) < 12
+        return [medal, inSlot ? 0.77 : 0]
+      }
+      assert.ok(types.every((t) => t.id !== 'gems'))
+      return ['Vault', best, x, y, 34, 'Smithy', next]
+    }).inventory?.items
+  }
+  assert.deepEqual(read('MLevelUpRoom', 0.9, 0.74), ['add:vault', 'add:vault'])
+  assert.deepEqual(read('MLevelUpRoom', 0.71, 0.7), ['upgrade', 'upgrade'])
+  assert.deepEqual(read('MBonusRoom', 0.9, 0.74), ['add:vault', 'add:vault'])
+  assert.equal(read('MBonusRoom', 0.7, 0.69), undefined)
+})

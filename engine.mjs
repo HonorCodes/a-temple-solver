@@ -520,15 +520,14 @@ function commanderInChain(b, i) {
   }
   return false
 }
-const alternatingLimits = { smithy: 'golem', golem: 'smithy', garrison: 'armoury', armoury: 'garrison' }
+const conversions = { garrison: ['spymaster', 'synth'], spymaster: ['garrison'], synth: ['garrison', 'legion'] }
+const upgradeSlots = { alchemy: 2 }
 
-function extendsAlternatingChain(board, from, id) {
+function gainsNothing(board, from, id) {
   const source = board[from].id
-  if (alternatingLimits[id] !== source) return false
-  return adj[from].some(
-    (middle) =>
-      board[middle]?.id === id && adj[middle].some((end) => end !== from && board[end]?.id === source),
-  )
+  if (source === 'path' || rooms[id].upgrades.includes(source) || conversions[id]?.includes(source)) return false
+  if (!rooms[source].upgrades.includes(id)) return true
+  return linked(board, from).filter((j) => board[j].id === id).length >= (upgradeSlots[source] ?? 1)
 }
 
 export function eligible(b, i, card, near, active) {
@@ -556,9 +555,7 @@ export function eligible(b, i, card, near, active) {
   }
   const supported = near.some((j) => {
     const source = b[j]
-    if (!canExtendFrom(source) || extendsAlternatingChain(b, j, id)) return false
-    if (id === 'spymaster' && source.id === 'legion') return false
-    return connects(card, source, i, j)
+    return canExtendFrom(source) && connects(card, source, i, j) && !gainsNothing(b, j, id)
   })
   if (!supported) return false
   const converted = barracksConversion(b, i, card)

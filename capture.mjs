@@ -187,6 +187,9 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
     const label = plan.reroll ? 'I rerolled in game' : 'I followed the plan and finished turn ' + state.turn
     return `<label class="capture-label"><input type="checkbox" id="shotFinished" ${base === finished ? 'checked' : ''}>${label}</label>`
   }
+  function cardsOnBoard(seen = {}) {
+    return saved.map((prior, i) => (Object.hasOwn(seen, i) ? seen[i] : prior))
+  }
   function preview() {
     check = []
     const patch = {}
@@ -207,13 +210,22 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
       next !== base &&
       !next.run &&
       next.phase === 'plan' &&
+      !next.encounter &&
       next.hand.length &&
       (!next.rush || bossRoute(next.board).tiles.length)
     const missing = keys
       .filter((k) => !result[k])
       .map((k) => headings[k])
       .join(' · ')
-    const issue = next === base && selected.size ? 'Check for duplicate chambers or invalid cards.' : ''
+    const twoChambers =
+      patch.hand?.some((c) => c?.id === 'sacrifice') &&
+      cardsOnBoard(patch.board).some((c) => c?.id === 'sacrifice')
+    const issue =
+      next !== base || !selected.size
+        ? ''
+        : twoChambers
+          ? 'You already have a Sacrificial Chamber. For the red card, choose Sacrifice Room.'
+          : 'Check for duplicate chambers or invalid cards.'
     const cta = check.length
       ? action('check', 'Check ' + check.length + (check.length === 1 ? ' slot' : ' slots'), 'primary')
       : action(
@@ -261,7 +273,7 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
         ? i === 76
           ? ['path']
           : Object.keys(rooms).filter((k) => k !== 'sacrificial')
-        : offered
+        : [...offered, 'sacrificial']
     const choices =
       key === 'inventory'
         ? [...Object.keys(medallions).filter((k) => k !== 'add'), ...medallionRooms.map((id) => 'add:' + id)]

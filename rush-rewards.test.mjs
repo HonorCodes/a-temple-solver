@@ -60,6 +60,7 @@ test('a single Path picks up currency on either side of an equally short Atziri 
     const board = start()
     for (const i of [75, 74, 73, 64, 55, 46, 37, 28, 19, 10, 1, 2, 3, 4]) board[i] = tile('path')
     board[68] = tile('access')
+    board[65] = tile('commander')
     board[vault] = tile('reward')
     const plan = rushPlan(board, [tile('path')], [])
     assert.deepEqual(plan.moves, [{ index: 0, i: gap }])
@@ -178,30 +179,64 @@ test('Rush keeps both draws when preparing a side route would rule out an E2 and
     assert.deepEqual(fallback.moves.map((m) => m.i), [23])
     assert.deepEqual(fallback.moves, rushPlan(board, hand, []).moves)
   }
+  board[50] = tile('commander')
   const finish = rushPlan(board, [tile('path'), tile('path')], ['reroll'])
   assert.equal(finish.route.ready, true)
   assert.equal(finish.reroll, false)
 })
 
-test('a Paths-only route to Atziri adds one room so the ritual can be completed', () => {
+test('Rush puts a room on a Paths-only route so the ritual can be completed', () => {
   const board = start()
   for (let i = 67; i >= 22; i -= 9) board[i] = tile('path')
   board[3] = tile('access')
   const hand = ['path', 'path', 'garrison', 'smithy', 'commander'].map((id) => tile(id))
   const plan = rushPlan(board, hand, ['add:smithy'])
   assert.equal(plan.route.ready, true)
-  assert.equal(plan.moves.length, 3)
+  assert.equal(plan.moves.length, 2)
   assert.deepEqual(plan.spend, [])
   assert.equal(ritualNeedsRoom(plan.board), false)
   checkMoves(board, plan)
 
   const stored = rushPlan(board, hand.slice(0, 2), ['add:smithy'])
+  assert.equal(stored.route.ready, true)
   assert.equal(stored.spend.length, 1)
   assert.equal(ritualNeedsRoom(stored.board), false)
+})
 
-  const paths = rushPlan(board, hand.slice(0, 2), [])
-  assert.equal(paths.route.ready, true)
-  assert.equal(ritualNeedsRoom(paths.board), true)
+test('Rush keeps Royal Access apart while there is no room to complete, then finishes with the next one', () => {
+  const board = start()
+  for (let i = 67; i >= 22; i -= 9) board[i] = tile('path')
+  for (const access of [12, 3]) {
+    const layout = board.slice()
+    layout[access] = tile('access')
+    const held = rushPlan(layout, [tile('path'), tile('path'), tile('path')], [])
+    assert.equal(held.route.ready, false)
+    assert.equal(reachable(held.board).has(access), false)
+    checkMoves(layout, held)
+    const next = rushPlan(held.board, [tile('path'), tile('vault'), tile('path')], [])
+    assert.equal(next.route.ready, true)
+    assert.equal(ritualNeedsRoom(next.board), false)
+    assert.equal(royalAtRisk(next.board), false)
+  }
+})
+
+test('a route that is already open gains a side room, or stays as it is when no room is left', () => {
+  const board = start()
+  for (let i = 67; i >= 4; i -= 9) board[i] = tile('path')
+  board[3] = tile('access')
+  const helped = rushPlan(board, [tile('smithy'), tile('path')], [])
+  assert.equal(helped.moves.length, 1)
+  assert.equal(ritualNeedsRoom(helped.board), false)
+  const rescued = board.slice()
+  rescued[4] = rescued[13] = null
+  rescued[12] = tile('path')
+  rescued[21] = tile('path')
+  const rescue = rushPlan(rescued, [tile('path'), tile('path'), tile('armoury')], [])
+  assert.equal(rescue.route.ready, true)
+  assert.equal(ritualNeedsRoom(rescue.board), false)
+  const stuck = rushPlan(board, [tile('path')], [])
+  assert.equal(stuck.route.ready, true)
+  assert.equal(ritualNeedsRoom(stuck.board), true)
 })
 
 test('restricted rooms, the Architect and rooms behind Royal Access cannot start the ritual', () => {
