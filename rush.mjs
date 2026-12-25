@@ -15,6 +15,7 @@ import {
   reachable,
   tile,
   turnCards,
+  farmingReserve,
   possibleDraws,
   solve,
   future,
@@ -334,7 +335,7 @@ function slowsRoute(next, current) {
 }
 
 export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
-  const cards = turnCards(hand, inventory)
+  const cards = turnCards(hand, inventory, rules.reserve)
   const active = reachable(board)
   const start = {
     board,
@@ -382,9 +383,10 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
         return count >= s.route.gaps.length && rushReroll(s, count, cap)
       }) ?? best
   }
-  prepareDoor(best, cards, cap)
   const reroll = canReroll && rushReroll(best, redrawCount(best), cap)
-  if (!reroll) best = ritualRoom(nearbyLoot(best, cards, cap), cards, cap)
+  if (!reroll && (!rules.recovering || best.route.stage === 'atziri')) prepareDoor(best, cards, cap)
+  if (!reroll && !rules.recovering) best = nearbyLoot(best, cards, cap)
+  if (!reroll) best = ritualRoom(best, cards, cap)
   const result = best.board.slice()
   const spend = []
   for (const { index, i } of best.moves) {
@@ -409,6 +411,10 @@ export function calculatePlan(state) {
   if (!hand)
     return future(board, farm, { ...rules, used: state.used, architectDefeated: state.architectDefeated })
   if (state.skipReroll) rules.skipReroll = true
+  if (rush && state.recovering) {
+    rules.recovering = true
+    if (!royalAtRisk(board)) rules.reserve = farmingReserve(board, state)
+  }
   return rush || royalAtRisk(board)
     ? rushPlan(board, hand, inventory, rules.cap, rules)
     : solve(board, hand, inventory, farm, rules)

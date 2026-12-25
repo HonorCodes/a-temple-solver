@@ -165,6 +165,7 @@ strong {
   filter: drop-shadow(0 2px 2px #0009);
 }
 header,
+.banner,
 main,
 footer {
   max-width: 1140px;
@@ -231,6 +232,53 @@ nav .tool {
 }
 nav .tool {
   width: 44px;
+}
+.banner {
+  color: #e7dcca;
+  background: #2b241d;
+  border: 1px solid #705638;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  padding: 3px 4px 3px 16px;
+}
+.banner p {
+  color: inherit;
+  font-size: 14px;
+  margin: 7px 0;
+}
+#snakeBanner strong,
+#snakeBanner [data-act='bannerSettings'] {
+  color: var(--bright);
+}
+#snakeBanner [data-act='bannerSettings'] {
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.banner .tool {
+  flex: none;
+  align-self: flex-start;
+  font-size: 22px;
+}
+#updateBanner {
+  color: #ffe2dc;
+  background: #42191b;
+  border-color: #aa4847;
+  border-left: 4px solid #f07269;
+}
+#updateBanner strong,
+#updateBanner a,
+#updateBanner .tool {
+  color: #ffafa5;
+}
+#updateBanner a {
+  white-space: nowrap;
+  text-underline-offset: 3px;
+}
+#updateBanner a:hover {
+  color: white;
 }
 main {
   display: grid;
@@ -1535,6 +1583,7 @@ dialog .row:first-child {
       65% top;
   }
   header,
+  .banner,
   main,
   footer {
     max-width: 550px;
@@ -1876,11 +1925,23 @@ summary {
   width: 22px;
   height: 22px;
 }
-#strategyLabel {
+.strategyHeading {
   margin: 0 0 5px 2px;
+}
+#strategyLabel {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+}
+.strategyHeading .snakeStatus {
+  margin: -5px 0 -3px;
+  min-height: 30px;
+  padding: 2px 6px;
+  font-size: 13px;
+}
+.snakeStatus .icon {
+  width: 14px;
+  height: 14px;
 }
 .content .strategy {
   display: grid;
@@ -1967,6 +2028,15 @@ summary {
 }
 .rushSwitch.medProgress {
   margin: 0 0 10px;
+  font-size: 14px;
+}
+.rushSwitch.snakeSwitch {
+  margin: 18px 0 0;
+  min-height: 52px;
+}
+#snakeDetail {
+  margin: 8px 0 0;
+  color: var(--muted);
   font-size: 14px;
 }
 .rushNote {

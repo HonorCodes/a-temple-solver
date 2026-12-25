@@ -1,5 +1,5 @@
 import { bossRoute, calculatePlan, ritualNeedsRoom } from './rush.mjs'
-import { architect, chamber, canMark, newEncounter, pool, encounterPlan } from './encounters.mjs'
+import { architect, chamber, canMark, newEncounter, pool, planEncounter } from './encounters.mjs'
 import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal } from './icons.mjs'
@@ -57,6 +57,7 @@ const $ = (s) => document.querySelector(s)
 const app = $('#app'),
   modal = $('#modal')
 const storageKey = 'temple-solver-v1'
+const updateKey = 'temple-solver-update-snake-v1'
 const undo = [],
   redo = []
 const mobile = () => matchMedia('(max-width:800px)').matches
@@ -169,7 +170,7 @@ function change(patch, nextPlan = null, pendingPlan = null) {
 function historyStep(from, to) {
   if (!from.length) return
   to.push(state)
-  state = from.pop()
+  state = { ...from.pop(), snake: state.snake, bannerDismissed: state.bannerDismissed }
   brush = plan = goal = projection = runTool = null
   view = 'plan'
   save()
@@ -466,7 +467,9 @@ function modeSwitch() {
       'farm',
       'Full Temple',
       'vault',
-      'Build a long chain for monster drops, chests and Infusers. The route adapts to your rooms. Leave the Architect alive once connected.',
+      state.snake
+        ? 'Build one long chain for monster drops, chests and Infusers. Leave the Architect alive once connected.'
+        : 'Pick rooms for loot and bonuses without following a fixed route. Turn Snake on in Settings to build a long chain.',
     ],
     [
       'smithies',
@@ -479,11 +482,14 @@ function modeSwitch() {
       'Atziri Rush',
       'atziri',
       state.recovering
-        ? 'Boss kills can free up tiles. You’ll return to farming once there’s room or you defeat Atziri.'
+        ? 'Boss kills can free up tiles. You’ll return to farming when the board has room. Switch back sooner if you prefer.'
         : 'Reach Atziri quickly for Zerphi’s Infamy and Atziri’s Communion. Pick up loot along the way.',
     ],
   ]
-  return `<div id="strategyLabel">Select Strategy:</div>
+  const setting = selected === 'farm'
+    ? button('settings', 'Snake ' + (state.snake ? 'on' : 'off') + icon('edit'), 'small snakeStatus')
+    : ''
+  return `<div class="row strategyHeading"><span id="strategyLabel">Select Strategy:</span>${setting}</div>
     <div class="switch strategy" role="group" aria-labelledby="strategyLabel">${modes
       .map(([id, label, room, detail]) =>
         button(
@@ -496,22 +502,27 @@ function modeSwitch() {
       .join('')}</div>`
 }
 
-function recoveryHint() {
+function recoveryHint(reviewing = false) {
   const advice = recoveryPlan(state.board, state.farm, atlasRules(state))
-  if (!advice) return ''
+  if (!advice || (reviewing && advice.action !== 'rush')) return ''
   if (advice.action === 'goal') return button('forecast', 'Lower the room target ' + icon('edit'), 'small')
-  const reason = advice.short
-    ? `${advice.short} ${advice.short === 1 ? 'tile' : 'tiles'} short of your goal`
-    : advice.blocked
-      ? 'No space to extend'
-      : 'Few bonus rooms'
-  if (advice.action === 'repair')
-    return `<div class="rushNote"><strong>Keep building</strong><span>${reason}. Check losses after a normal run.</span></div>`
+  if (advice.action === 'repair') {
+    if (advice.blocked)
+      return '<div class="rushNote"><strong>Run for space</strong><span>No room fits. Check what clears when you close the temple.</span></div>'
+    if (advice.reconnect && state.snake && !state.smithies) return chainHint(state.board)
+    return '<div class="rushNote"><strong>Keep your farm</strong><span>Skip the bosses. Check what clears after a normal run.</span></div>'
+  }
   const route = bossRoute(state.board)
   if (route.stage !== 'missing' && !route.tiles.length)
     return `<div class="rushNote"><strong>Boss route blocked</strong><span>Check the layout or run for space.</span></div>`
-  return `<div class="rushNote recovery"><strong>${advice.paths} Paths · ${reason}</strong>
-    <span>Boss kills can clear Paths. You may lose valuable rooms too.</span>
+  const cells = advice.conflicts.map(coord)
+  const reason = cells.length > 3
+    ? hint(cells.length + ' Paths block the Snake', cells.join(' · ') + '. Only mark losses you see in game.')
+    : cells.length
+      ? 'Paths block the Snake at ' + cells.join(' · ')
+      : advice.paths + ' Paths crowd your temple'
+  return `<div class="rushNote recovery"><strong>${reason}</strong>
+    <span>Boss kills can clear Paths. You may lose rooms too.</span>
     ${button('recover', glyph('atziri') + ' Rush to clear space', 'small')}</div>`
 }
 function chainHint(board, inventory = state.inventory) {
@@ -629,7 +640,8 @@ function renderSummary(board, active) {
         finish.moves.length +
         (finish.moves.length === 1 ? ' placement' : ' placements')
       : route && routeStatus(route)
-  const bonuses = `<div class="row"><h3>${heading}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
+  const title = hint(heading, 'The three highest tiers of each room type count in full. We estimate half the bonus for the fourth copy, a quarter for the fifth and so on.')
+  const bonuses = `<div class="row"><h3>${title}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
     <dl class="bonuses">${cells}</dl>`
   update(
     $('.summary'),
@@ -793,14 +805,7 @@ function encounterButtons() {
 }
 
 function currentRewards() {
-  return encounterPlan(
-    state.board,
-    state.encounter,
-    state.atlasReady,
-    state.rush,
-    atlasRules(state),
-    state.farm,
-  )
+  return planEncounter(state)
 }
 
 function rewardLabel(card, index) {
@@ -1474,7 +1479,8 @@ function review() {
       : reroll
         ? ''
         : architectAdvice(plan.board) || chainHint(plan.board, keep)
-  return `<h2>Turn ${state.turn}</h2>
+  const recovery = state.rush || unsafe || boss ? '' : recoveryHint(true)
+  return `<h2>Turn ${state.turn}</h2>${recovery}
     <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in this order</h3>' + moves : ''}
     ${spend}
     ${waystoneRow(waystone)}
@@ -1591,6 +1597,7 @@ async function capture(file) {
     if (modal.open && !modal.querySelector('.capture')) return
     openCapture({
       state,
+      plan,
       file,
       modal,
       dialog,
@@ -1822,8 +1829,8 @@ function updateModifiers() {
 }
 function showStats() {
   dialog(
-    'Temple modifiers',
-    `<p>Connected rooms only. Matching rooms give less after the third copy.</p>${state.atlasReady ? '<p>Includes estimated Atlas bonuses for variety and rooms with four neighbors.</p>' : ''}<div id="modifierList" aria-live="polite"></div><p>Monster rarity and chest rarity apply to separate loot. Neither predicts Atziri’s gem odds.</p>`,
+    'Estimated modifiers',
+    `<p>Only connected rooms count. With four or more copies, check the Temple Console for exact values.</p>${state.atlasReady ? '<p>Includes estimated Atlas bonuses for variety and rooms with four neighbors.</p>' : ''}<div id="modifierList" aria-live="polite"></div><p>Monster rarity and chest rarity apply to separate loot. Neither predicts Atziri’s gem odds.</p>`,
   )
   updateModifiers()
 }
@@ -1922,7 +1929,7 @@ function medallionGuide() {
     add: 'Keep missing links for repairs or a shorter boss route.',
     reroll: 'Place numbered rooms first. Reroll all orange cards, including Paths. Enter the new draw.',
     upgrade: 'Use one per blue tile. Favor III → IV with Transcendent Progress.',
-    lock: 'Protect a valuable room for one run. Pick one without Quipolatl.',
+    lock: 'Prevent a room’s next destabilisation. Pick one without Quipolatl.',
     extra: 'Apply to the Architect before opening. Mark all highlighted slots after the fight.',
     reward: 'Reroll a placed reward before opening. Keep Royal Access.',
     waystone:
@@ -1935,6 +1942,27 @@ function medallionGuide() {
       .join('')}
     <p>Use room medallions before opening. Check Turn details for saved copies. If you discard a spare in game, select <strong>Discarded it</strong> here.</p>
   </details>`
+}
+
+function showSettings() {
+  const atlas = state.atlasReady
+    ? 'All 36 Temple Atlas points are marked in Quick guide.'
+    : 'Aim for <strong>all 36 Temple Atlas points</strong> as you build. Take reduced destabilisation first to keep more rooms.'
+  const snake = button(
+    'snake',
+    glyph('armoury') + ' Snake strategy<span></span>',
+    'rushSwitch snakeSwitch',
+    `role="switch" aria-checked="${state.snake}" aria-describedby="snakeDetail"`,
+  )
+  dialog(
+    'Settings',
+    `<p>${atlas}</p>
+    ${snake}
+    <p id="snakeDetail">${state.snake
+      ? 'Full Temple builds one long chain. Turn Snake off for a flexible layout.'
+      : 'Full Temple picks rooms for loot without following a fixed route.'}</p>
+    <div class="pair">${button('guide', 'Quick guide', 'secondary')}${button('close', 'Done', 'primary')}</div>`,
+  )
 }
 
 function showGuide() {
@@ -1959,13 +1987,15 @@ function showGuide() {
  <p><strong>Rarity.</strong> Alchemy Labs and Treasure Vaults boost monster item rarity. Smithies raise chest rarity. Sacrificial Chambers add rare chests. Tier IV Alchemy bosses drop extra Soul Cores, but the encounter can cost the Lab.</p>
  <p><strong>Restricted vaults.</strong> Loot Kishara’s Vault for currency and the Vault of Reverence for a random Lineage gem. Once connected, these vaults usually disappear on exit. No extra losses elsewhere are confirmed for opening them.</p>
  <p><strong>Room bonuses.</strong> Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Treasure Vaults, Corruption Chambers and Sacrificial Chambers.</p>
+ <p><strong>Repeated rooms.</strong> Different tiers still count as the same room. We estimate full value for your best three copies, then 50%, 25% and so on. Check the Temple Console for exact totals.</p>
  <p><strong>Room loss.</strong> Each run can remove random rooms. Boss kills increase losses. An ordinary Treasure Vault has one tier. Leave its central vault closed for a chance to keep the rarity bonus.</p>
  <p><strong>Architect.</strong> Defeat him for new offers or to move his room. Once you finish the chain, leave him alive to limit losses.</p>
  </details>
- <details class="medGuide"><summary>Build a Full Temple chain</summary>
- <p>Earn all 36 Temple points and aim for 50 rooms. Follow the underlined step for your board. Either route can start on the left or right.</p>
- <p><strong>Armoury start.</strong> Use temporary Paths to reach the edge. Build out from the Armoury in both directions. Save two Alchemy Labs, two Thaumaturges, a Corruption Chamber and an Armoury on Uromoti. A Sacrificial Chamber completes the link.</p>
- <p><strong>Generator start.</strong> Keep the Path at E8. Build Smithies and Golem Works around the edge. Take Infusers from tier III and IV Smithies.</p>
+ <details class="medGuide"><summary>Build a Snake in Full Temple</summary>
+ <p>Snake is on by default. To build without a fixed route, turn it off in Settings.</p>
+ <p><strong>New temple.</strong> Use temporary Paths to reach B2. Place an Armoury at B1 and build along both edges. Save two Alchemy Labs, two Thaumaturges, a Corruption Chamber and an Armoury on Uromoti. A Sacrificial Chamber completes the link.</p>
+ <p><strong>More rare monsters.</strong> When the plan pairs a Spymaster with a Garrison, place both this turn. The Garrison becomes Legion Barracks. An exposed Spymaster can disappear when you close the temple.</p>
+ <p><strong>Existing chain.</strong> Follow the coordinates on your board. If you already have a Generator chain, keep the Path at E8 and build Smithies and Golem Works around the edge.</p>
  <p><strong>Temporary Paths.</strong> Only mark losses you see in game. The solver fills gaps as they open. Keep Alchemy Labs on the chain below tier III when possible.</p>
  <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Add spare branches to absorb losses. Repair gaps first.</p>
  </details>
@@ -1973,15 +2003,16 @@ function showGuide() {
  <details class="medGuide"><summary>Too many Paths?</summary>
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
  <p>If a room became a Path, tap it and turn on <strong>Used to be a room</strong>. It still connects rooms, but new Paths and Generators need an original Path. The solver remembers conversions you record after a run.</p>
- <p>Keep a strong farm and let normal runs open space. If Paths crowd out your goal, tap <strong>Rush to clear space</strong>. The Architect can clear some Paths. Atziri usually clears more. Both can cost valuable rooms.</p>
- <p>Mark the losses after each run. The solver returns to farming when there’s space or after Atziri. <strong>Start over</strong> only resets this planner.</p>
+ <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. If you draw <strong>Sacrifice Room</strong>, mark the tiles the game offers. The solver checks which cuts keep the rest connected.</p>
+ <p>If Paths block your Snake, <strong>Rush to clear space</strong> starts a temporary boss rush. Boss kills put more tiles at risk, including rooms you want to keep. Match the survivors after each run.</p>
+ <p>The solver returns to farming once there’s space. You can switch back sooner. <strong>Start over</strong> only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>
  <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
  <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Enter every card the console offers. Mark each highlighted tile once. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, along with at least one ordinary room, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
  <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
- <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
+ <p>Clear Lira Vaal maps northeast of the Atlas start. Use Atziri Rush for your first kills. Defeat the Architect to unlock medallions, then open Royal Access and defeat Atziri in your own temple. Switch back to Full Temple to build while you earn the remaining points.</p>
  ${button('atlas', 'Atziri’s Assets · 3 Wealth ' + icon('guide'), 'secondary atlas-link')}
  <p>Take the small reduced destabilisation nodes first. Prioritize Stolen Authority for medallions, Power Relays for room bonuses and Riches of the Empire for Temple Currency.</p>
  <p>While collecting room medallions, consider saving The Lost Architect for last. It adds Zantipi to the drop pool.</p>
@@ -2027,7 +2058,8 @@ function act(action) {
     case 'recover': {
       const missing = bossRoute(state.board).stage === 'missing'
       if (missing) brush = tile('architect')
-      change({ rush: true, recovering: true, phase: missing ? 'setup' : 'plan' })
+      const phase = missing ? 'setup' : state.phase
+      change({ rush: true, recovering: true, phase, skipReroll: false })
       if (missing) notify('Tap the Architect’s current tile, even if he stayed put.')
       return reveal(missing ? '.map' : '.controls')
     }
@@ -2043,8 +2075,35 @@ function act(action) {
     case 'menu':
       return dialog(
         'Temple menu',
-        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('demo', icon('example') + ' Try example')}${button('reset', icon('reset') + ' Start over')}</div>`,
+        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('settings', icon('edit') + ' Settings')}${button('demo', icon('example') + ' Try example')}${button('reset', icon('reset') + ' Start over')}</div>`,
       )
+    case 'dismissUpdate':
+      $('#updateBanner').hidden = true
+      $('#snakeBanner').hidden = state.bannerDismissed
+      try {
+        localStorage.setItem(updateKey, '1')
+      } catch {
+        notify('Could not save this dismissal. The update may appear again.')
+      }
+      return
+    case 'dismissBanner':
+      state.bannerDismissed = true
+      $('#snakeBanner').hidden = true
+      if (!storageError) save()
+      return
+    case 'bannerSettings':
+    case 'settings':
+      return showSettings()
+    case 'snake':
+      state = { ...state, snake: !state.snake }
+      if (strategy() === 'farm') {
+        state.skipReroll = false
+        plan = goal = projection = null
+        view = 'plan'
+      }
+      if (!storageError) save()
+      render()
+      return showSettings()
     case 'close':
       return modal.close()
     case 'atlas':
@@ -2094,6 +2153,8 @@ function act(action) {
       enlarged = false
       change({
         ...(x === 'demo' ? demo() : initial()),
+        snake: state.snake,
+        bannerDismissed: state.bannerDismissed,
         atlasReady: state.atlasReady,
         progress: state.progress,
         prerogative: state.prerogative,
@@ -2420,5 +2481,11 @@ function checkArchitect() {
         .join(''),
   )
 }
+try {
+  $('#updateBanner').hidden = localStorage.getItem(updateKey) === '1'
+} catch {
+  $('#updateBanner').hidden = false
+}
+$('#snakeBanner').hidden = !$('#updateBanner').hidden || state.bannerDismissed
 render()
 checkArchitect()

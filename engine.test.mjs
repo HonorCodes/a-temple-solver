@@ -96,15 +96,26 @@ test('Spymaster and Armoury convert a Garrison to Legion III', () => {
   next[75] = tile('golem')
   assert.ok(Math.abs(totals(next).rare - 37.8) < 1e-8)
 })
-test('a fourth equal bonus contributes 90 percent and isolated rooms do not contribute', () => {
+test('the fourth copy contributes half its bonus and isolated rooms do not contribute', () => {
   const b = start()
   for (const i of [67, 58, 49, 40]) {
     b[i] = tile('path')
     b[i - 1] = tile('garrison')
   }
   b[0] = tile('garrison', 4)
-  assert.equal(totals(b).packs, 31.2)
+  assert.equal(totals(b).packs, 28)
   assert.equal(reachable(b).size, 9)
+})
+test('different Armoury tiers share one count with the strongest three at full value', () => {
+  const board = start()
+  for (const i of [67, 58, 49, 40, 31]) board[i] = tile('path')
+  for (const i of [66, 57, 48, 39]) board[i] = tile('armoury', i === 66 ? 2 : 3)
+  assert.equal(totals(board).humanoidEffect, 117.5)
+  board[30] = tile('armoury', 1)
+  assert.equal(totals(board).humanoidEffect, 120)
+  assert.equal(totals(board, new Set([...reachable(board)].reverse())).humanoidEffect, 120)
+  board[30] = tile('armoury', 4)
+  assert.equal(totals(board).humanoidEffect, 133.75)
 })
 test('medallions respect the tier cap and protect individual rooms', () => {
   const b = start()
@@ -832,7 +843,10 @@ test('Rush survives reload and never counts a boss run as farming progress', () 
   const state = demo()
   delete state.rush
   assert.equal(restore(JSON.stringify(state)).rush, false)
-  assert.deepEqual(calculatePlan(state), solve(state.board, state.hand, state.inventory, state.farm))
+  assert.deepEqual(
+    calculatePlan(state),
+    solve(state.board, state.hand, state.inventory, state.farm, atlasRules(state)),
+  )
   state.rush = true
   const plan = calculatePlan(state)
   assert.equal(plan.route.stage, 'architect')

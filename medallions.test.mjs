@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { afterRun, tile, paths, place } from './engine.mjs'
 import { calculatePlan } from './rush.mjs'
+import { biomes } from './rooms.mjs'
 import {
   initial,
   editTile,
@@ -100,6 +101,7 @@ test('an entered tier IV Smithy keeps its upgrade after a support disappears', (
 
 test('one or two spare Paths can be rerolled after a useful placement, across all exits', () => {
   for (const s of [initial(), demo()]) {
+    s.snake = false
     for (const mask of paths) {
       for (const count of [1, 2]) {
         s.inventory = ['reroll']
@@ -117,7 +119,7 @@ test('one or two spare Paths can be rerolled after a useful placement, across al
 })
 
 test('a lone Path can buy a redraw or reconnect an isolated bonus room', () => {
-  const s = { ...initial(), hand: hand('path'), inventory: ['reroll'] }
+  const s = { ...initial(), snake: false, hand: hand('path'), inventory: ['reroll'] }
   const redraw = calculatePlan(s)
   assert.deepEqual(redraw.moves, [])
   assert.ok(redraw.reroll)
@@ -129,7 +131,7 @@ test('a lone Path can buy a redraw or reconnect an isolated bonus room', () => {
 })
 
 test('recording a different replacement count still spends one Puhuarte and one turn', () => {
-  const s = { ...initial(), phase: 'review', hand: hand('path', 'path'), inventory: ['reroll'] }
+  const s = { ...initial(), snake: false, phase: 'review', hand: hand('path', 'path'), inventory: ['reroll'] }
   const replacement = recordPlan(s, calculatePlan(s), true)
   assert.equal(replacement.redraw, 2)
   for (const cards of [[], hand('sacrifice'), hand('garrison', 'armoury', 'smithy')]) {
@@ -147,6 +149,7 @@ test('recording a different replacement count still spends one Puhuarte and one 
 test('a redraw defers room and Waystone spending until the new neighbors are known', () => {
   const s = {
     ...initial(),
+    snake: false,
     phase: 'plan',
     hand: hand('alchemy', 'path', 'path'),
     inventory: ['reroll', 'upgrade', 'waystone'],
@@ -174,6 +177,7 @@ test('a redraw defers room and Waystone spending until the new neighbors are kno
 test('skipping the reroll keeps placements, then shows the final upgrade and Waystone cost', () => {
   const s = {
     ...initial(),
+    snake: false,
     hand: hand('alchemy', 'path'),
     inventory: ['reroll', 'upgrade', 'waystone', 'waystone', 'lock'],
     waystones: { active: 1, target: 2, remaining: 4 },
@@ -191,20 +195,33 @@ test('skipping the reroll keeps placements, then shows the final upgrade and Way
   assert.deepEqual(run.waystones, { active: 2, target: 2, remaining: 3 })
 })
 
-test('Uromoti spends only the named copy used and does not reduce the Path redraw', () => {
+test('a full redraw saves Uromoti until the replacement cards are known', () => {
   const s = {
     ...initial(),
+    snake: false,
     hand: hand('path', 'path'),
     inventory: ['reroll', 'reroll', 'add:alchemy', 'lock', 'waystone', 'upgrade'],
   }
   const p = calculatePlan(s)
-  assert.deepEqual(p.spend, [{ n: 2, i: 67 }])
+  assert.deepEqual(p.spend, [])
+  assert.deepEqual(p.moves, [])
   assert.deepEqual(p.skipped, [0, 1])
   const result = recordPlan(s, p, true)
-  assert.deepEqual(result.inventory, ['reroll', 'lock', 'waystone', 'upgrade'])
+  assert.deepEqual(result.inventory, ['reroll', 'add:alchemy', 'lock', 'waystone', 'upgrade'])
   assert.equal(result.redraw, 2)
-  assert.equal(result.board[67].id, 'alchemy')
+  assert.equal(result.board[67], null)
   assert.equal(spareMedallion(s, p), null)
+  const keep = calculatePlan({ ...s, skipReroll: true })
+  assert.equal(keep.board[67].id, 'alchemy')
+  assert.ok(keep.spend.some((m) => m.n === 2))
+
+  const partial = { ...s, hand: hand('thaumaturge', 'path', 'path') }
+  const linked = calculatePlan(partial)
+  assert.deepEqual(linked.spend, [{ n: 2, i: 67 }])
+  const redraw = recordPlan(partial, linked, true)
+  assert.deepEqual(redraw.inventory, ['reroll', 'lock', 'waystone', 'upgrade'])
+  assert.equal(redraw.redraw, 2)
+  assert.equal(redraw.board[58].id, 'thaumaturge')
 })
 
 test('Rush can redraw a misaligned Path but saves copies when the route opens', () => {
@@ -243,6 +260,7 @@ test('Estazunti applies before the fight and cannot be reapplied to the same Arc
 test('Hayoxi records one visible result without retargeting a planned upgrade or touching Royal Access', () => {
   const s = {
     ...initial(),
+    snake: false,
     hand: hand('garrison'),
     inventory: ['reward', 'upgrade', 'add:alchemy', 'waystone', 'lock'],
   }
@@ -264,6 +282,21 @@ test('Hayoxi records one visible result without retargeting a planned upgrade or
     'lock',
   ])
   assert.deepEqual(roomMedallions({ ...s, run: {} }, p), [])
+})
+
+test('Hayoxi can replace an unwanted Extraction or Terraforming room without rerolling a chosen reward', () => {
+  const s = { ...initial(), inventory: ['reward', 'lock', 'lock', 'upgrade', 'upgrade', 'extra'] }
+  for (const id of ['extraction', ...biomes]) {
+    s.board[67] = tile(id)
+    assert.deepEqual(roomMedallions(s, calculatePlan(s)), [{ item: 'reward', i: 67 }])
+    assert.equal(spareMedallion(s), null)
+    s.board[67].wanted = true
+    assert.deepEqual(roomMedallions(s, calculatePlan(s)), [])
+  }
+  for (const id of ['reward', 'access', 'gems']) {
+    s.board[67] = tile(id)
+    assert.deepEqual(roomMedallions(s, calculatePlan(s)), [])
+  }
 })
 
 test('a full bag suggests just one replaceable copy without silently deleting any', () => {
@@ -298,7 +331,7 @@ test('Full Temple saves the six Uromoti for H8 to H2 from the first turn', () =>
 
 test('only the Full Temple chain saves both pairs, and a third copy is spare', () => {
   const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
-  for (const mode of [{ rush: true }, { smithies: true }, { farm: { ...s.farm, target: 20 } }])
+  for (const mode of [{ rush: true }, { smithies: true }, { snake: false }])
     assert.equal(spareMedallion({ ...s, ...mode })?.n, 1)
   for (const item of ['add:alchemy', 'add:thaumaturge']) {
     const inventory = [...bridgeCards.slice(0, 5), item]
@@ -336,6 +369,7 @@ test('Try one lasts a single opening, even after refreshing the review', () => {
 test('a skipped reroll stays skipped after a reload and resets on a new hand', () => {
   const s = reload({
     ...initial(),
+    snake: false,
     phase: 'review',
     skipReroll: true,
     inventory: ['reroll', 'upgrade'],
@@ -347,4 +381,16 @@ test('a skipped reroll stays skipped after a reload and resets on a new hand', (
   const result = recordPlan(s, p)
   assert.equal(result.skipReroll, false)
   assert.deepEqual(result.inventory, ['reroll'])
+})
+
+test('a migrated hand gets a fresh reroll decision while an unchanged review keeps its choices', () => {
+  const review = {
+    ...initial(), phase: 'review', snake: false, hand: hand('alchemy', 'path'),
+    inventory: ['reroll', 'upgrade'], skipReroll: true, tryOne: true,
+  }
+  assert.equal(calculatePlan(reload(review)).reroll, false)
+  const migrated = reload({ ...review, hand: [...review.hand, tile('access')] })
+  assert.equal(migrated.phase, 'plan')
+  assert.equal(migrated.tryOne, false)
+  assert.equal(calculatePlan(migrated).reroll, true)
 })

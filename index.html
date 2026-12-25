@@ -24,6 +24,21 @@
       </div>
       <nav id="nav" aria-label="Tools"></nav>
     </header>
+    <aside id="updateBanner" class="row banner" aria-label="Solver update" hidden>
+      <p>
+        Stacking more than three of the same room now gives weaker bonuses, so <strong>we revised our strategy based on the Snake framework</strong>.
+        In our simulations, the new version is only 16% less efficient than the old one was before the nerf, and Temple is still a strong farm.
+        <a href="https://pathofexile2.com/en/community/post/26966" target="_blank" rel="noopener noreferrer">Patch notes &amp; discussion</a>
+      </p>
+      <button type="button" class="tool" data-act="dismissUpdate" aria-label="Dismiss Full Temple update">×</button>
+    </aside>
+    <aside id="snakeBanner" class="row banner" aria-label="Snake strategy" hidden>
+      <p>
+        <strong>Snake is on by default.</strong> Get all 36 Temple Atlas points before you build the full chain.
+        You can turn it off in <button type="button" data-act="bannerSettings">Settings</button>.
+      </p>
+      <button type="button" class="tool" data-act="dismissBanner" aria-label="Dismiss Snake tip">×</button>
+    </aside>
     <main id="app"></main>
     <footer>
       <span id="save"></span>

@@ -1,5 +1,4 @@
 import { architect, restoreEncounter } from './encounters.mjs'
-import { bridgeReserve } from './snake.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import {
   afterRun,
@@ -18,12 +17,13 @@ import {
   forecast,
   recoveryPlan,
   chainFor,
+  farmingReserve,
   valuableFarm,
   roomCount,
 } from './engine.mjs'
 export { minimum }
 export const medallions = {
-  lock: ['Juatalotli', 'Protects one room for one run.'],
+  lock: ['Juatalotli', 'Prevents a room’s next destabilisation.'],
   upgrade: ['Quipolatl', 'Raises a room by one tier. Once per room'],
   reroll: ['Puhuarte', 'Rerolls all unplaced normal cards, including Paths.'],
   add: ['Uromoti', 'Add the room named on this medallion.'],
@@ -50,6 +50,8 @@ export const initial = () => ({
   waystones: waystoneSettings(),
   turn: 1,
   phase: 'setup',
+  snake: true,
+  bannerDismissed: false,
   atlasReady: false,
   progress: false,
   prerogative: false,
@@ -95,6 +97,8 @@ export function restore(raw) {
     waystones,
     turn,
     phase,
+    snake,
+    bannerDismissed,
     atlasReady,
     progress,
     prerogative,
@@ -154,6 +158,8 @@ export function restore(raw) {
         : null,
     phase: migrated && phase === 'review' ? 'plan' : phase,
     farm: settings(farm),
+    snake: snake !== false,
+    bannerDismissed: bannerDismissed === true,
     atlasReady: atlasReady === true,
     progress: progress === true,
     prerogative: prerogative === true,
@@ -167,12 +173,16 @@ export function restore(raw) {
     turnStart: roomCount(turnStart) ? turnStart : null,
     redraw: roomCount(turnStart) && roomCount(redraw) && redraw <= 12 ? redraw : 0,
     limitSet: limitSet === true,
-    tryOne: phase === 'review' && tryOne === true,
-    skipReroll: phase === 'review' && skipReroll === true,
+    tryOne: false,
+    skipReroll: false,
     run: null,
   }
   if (phase === 'plan' && (run || (state.pending && !cards.length))) state.run = restoreRun(state, run)
   if (!state.run && (layout[76]?.id !== 'path' || !(layout[76].mask & 4))) state.phase = 'setup'
+  if (state.phase === 'review') {
+    state.tryOne = tryOne === true
+    state.skipReroll = skipReroll === true
+  }
   return state
 }
 export function demo() {
@@ -251,7 +261,7 @@ export function skipFight(board, state, step) {
   if (step === 'atziri' && (!state.atlasReady || key?.wanted)) return false
   const chain = chainFor(board, state)
   if (chain) {
-    if (step === 'architect' && chain.relocating) return false
+    if (step === 'architect' && !chain.adaptive) return !chain.relocating
     if (chain.anchored || chain.boss === chain.plan.anchor) return true
   }
   return valuableFarm(board, state.farm, atlasRules(state))
@@ -328,7 +338,8 @@ export function recordPlan(state, plan, reroll = false) {
   }
 }
 
-const canRerollReward = (c) => ['augments', 'tablets', 'uniques'].includes(c?.id) && !c.locked && !c.wanted
+const canRerollReward = (c) =>
+  restricted.includes(c?.id) && !['access', 'reward', 'gems'].includes(c.id) && !c.locked && !c.wanted
 
 export function roomMedallions(state, plan) {
   if (state.run || state.encounter || plan.reroll) return []
@@ -374,7 +385,7 @@ export function spareMedallion(state, plan) {
   )
     return null
   const board = plan?.board ?? state.board
-  const rush = state.rush || !!plan?.route
+  const rush = !state.recovering && (state.rush || !!plan?.route)
   const copies = (item) => inventory.filter((k) => k === item).length
   const spare = (item, reason) => ({ item, reason, n: inventory.lastIndexOf(item) })
   if (copies('waystone')) {
@@ -390,17 +401,14 @@ export function spareMedallion(state, plan) {
     return spare('reward', rush ? 'No help reaching the boss' : 'Save a slot for room cards')
   if (copies('extra') > 1 || (copies('extra') && board.some((c) => c?.id === 'architect' && c.extra)))
     return spare('extra', 'One per Architect')
-  const saved = rush ? {} : bridgeReserve(chainFor(board, state))
+  const saved = rush ? {} : farmingReserve(board, state)
   const duplicate = ['add:garrison', 'add:armoury', ...inventory].find(
-    (k) =>
-      k.startsWith('add:') &&
-      copies(k) > Math.max(1, saved[k.slice(4)] ?? 0) &&
-      !(state.smithies && !rush && ['add:smithy', 'add:golem', 'add:generator'].includes(k)),
+    (k) => k.startsWith('add:') && copies(k) > Math.max(1, saved[k.slice(4)] ?? 0),
   )
   if (duplicate) return spare(duplicate, 'Duplicate room')
   if (copies('reroll') > 2) return spare('reroll', 'Keep two rerolls')
-  if (state.rush && copies('upgrade') > 1) return spare('upgrade', 'Make room for a reroll')
-  if (state.rush && copies('lock') > 1) return spare('lock', 'Keep one for the boss route')
+  if (rush && copies('upgrade') > 1) return spare('upgrade', 'Make room for a reroll')
+  if (rush && copies('lock') > 1) return spare('lock', 'Keep one for the boss route')
   return null
 }
 
@@ -489,8 +497,8 @@ export function restoreRunTile(state, i) {
 export function completeRun(state, board) {
   const finished =
     state.recovering &&
-    (state.run.atziri ||
-      recoveryPlan(board, state.farm, atlasRules({ ...state, rush: false }))?.action !== 'rush')
+    !royalAtRisk(board) &&
+    recoveryPlan(board, state.farm, atlasRules({ ...state, rush: false }))?.action !== 'rush'
   return {
     ...finishRun({ ...state, board }),
     ...(finished ? { recovering: false, rush: false } : {}),
