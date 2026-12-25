@@ -165,7 +165,7 @@ strong {
   filter: drop-shadow(0 2px 2px #0009);
 }
 header,
-#snakeBanner,
+.banner,
 main,
 footer {
   max-width: 1140px;
@@ -233,7 +233,7 @@ nav .tool {
 nav .tool {
   width: 44px;
 }
-#snakeBanner {
+.banner {
   color: #e7dcca;
   background: #2b241d;
   border: 1px solid #705638;
@@ -241,7 +241,7 @@ nav .tool {
   margin-bottom: 14px;
   padding: 3px 4px 3px 16px;
 }
-#snakeBanner p {
+.banner p {
   color: inherit;
   font-size: 14px;
   margin: 7px 0;
@@ -257,10 +257,28 @@ nav .tool {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-#snakeBanner .tool {
+.banner .tool {
   flex: none;
   align-self: flex-start;
   font-size: 22px;
+}
+#updateBanner {
+  color: #ffe2dc;
+  background: #42191b;
+  border-color: #aa4847;
+  border-left: 4px solid #f07269;
+}
+#updateBanner strong,
+#updateBanner a,
+#updateBanner .tool {
+  color: #ffafa5;
+}
+#updateBanner a {
+  white-space: nowrap;
+  text-underline-offset: 3px;
+}
+#updateBanner a:hover {
+  color: white;
 }
 main {
   display: grid;
@@ -1565,7 +1583,7 @@ dialog .row:first-child {
       65% top;
   }
   header,
-  #snakeBanner,
+  .banner,
   main,
   footer {
     max-width: 550px;

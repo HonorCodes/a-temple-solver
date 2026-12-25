@@ -433,3 +433,20 @@ test('a skipped unique cannot strand Royal Access on either side of the Architec
     }
   }
 })
+
+test('a second copy of an Architect reward never replaces the first copy in the same slot', () => {
+  const board = start()
+  board[67] = tile('architect')
+  for (const id of ['reward', 'gems']) {
+    const event = {
+      ...newEncounter('console', true),
+      cards: [{ id }, { id }, { id: 'uniques' }],
+      tiles: [75],
+    }
+    const plan = encounterPlan(board, event, true)
+    assert.deepEqual(plan.moves.map((m) => m.card.id), [id])
+    assert.deepEqual(plan.optional.map((m) => m.card.id), ['uniques'])
+    event.tiles.push(77)
+    assert.equal(encounterPlan(board, event, true).moves.length, 2)
+  }
+})

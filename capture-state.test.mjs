@@ -3,7 +3,7 @@ import test from 'node:test'
 import { tile, coord } from './engine.mjs'
 import { calculatePlan } from './rush.mjs'
 import { initial, demo, beginRun, runLayout, completeRun, restore } from './state.mjs'
-import { applyCapture } from './capture-state.mjs'
+import { applyCapture, confirmedTurn } from './capture-state.mjs'
 
 const reload = (state) => restore(JSON.stringify(state))
 const update = (state) => ({
@@ -206,4 +206,74 @@ test('a new crop can restore a surviving room without losing its upgrade history
   const corrected = applyCapture(removed, { board: { 67: tile('garrison', 3) } })
   assert.deepEqual(runLayout(corrected).board[67], state.board[67])
   assert.equal(runLayout(reload(corrected)).board[67].upgraded, true)
+})
+
+test('correcting a misread Smithy tier after a run restores the original upgrade history', () => {
+  for (const upgraded of [true, false]) {
+    const state = update({ ...initial(), atlasReady: true, smithies: true, inventory: ['upgrade'] })
+    state.board[67] = tile('smithy', 3)
+    state.board[58] = tile('golem')
+    if (upgraded) state.board[67].upgraded = true
+    else state.board[75] = tile('generator')
+    const scan = (s, t) => applyCapture(s, { board: { 67: tile('smithy', t) } })
+    for (const before of [state, reload(scan(state, upgraded ? 1 : 4))]) {
+      const corrected = scan(before, 3)
+      const done = reload({ ...corrected, ...completeRun(corrected, runLayout(corrected).board) })
+      assert.equal(!!done.board[67].upgraded, upgraded)
+      assert.deepEqual(calculatePlan(done).spend, upgraded ? [] : [{ i: 67, n: 0 }])
+    }
+  }
+})
+
+test('a screenshot Path correction applies only to the board and survives another capture', () => {
+  const path = { ...tile('path', 1, 14), converted: true }
+  const first = applyCapture(initial(), { board: { 13: path, 76: path }, hand: [path] })
+  assert.ok(first.board[13].converted)
+  assert.ok(!first.board[76].converted)
+  assert.ok(!first.hand[0].converted)
+  const again = applyCapture(reload(first), { board: { 13: tile('path', 1, 7) } })
+  assert.ok(again.board[13].converted)
+  const corrected = applyCapture(update(again), { board: { 13: { ...path, converted: false } } })
+  const result = runLayout(reload(corrected)).board[13]
+  assert.equal(result.converted, false)
+  assert.equal(result.mask, 14)
+})
+
+test('a confirmed turn from Review carries upgrades and Waystone costs into the next screenshot once', () => {
+  const state = {
+    ...initial(), phase: 'review', snake: false, inventory: ['upgrade', 'waystone'],
+    hand: [tile('alchemy')], waystones: { active: 0, target: 1, remaining: 10 },
+  }
+  const capture = { board: { 67: tile('alchemy', 2) }, hand: [tile('path')], inventory: ['upgrade'] }
+  const correction = applyCapture(state, capture)
+  assert.equal(correction.turn, 1)
+  assert.equal(correction.board[67].upgraded, undefined)
+  assert.equal(correction.waystones.active, 0)
+  const entered = confirmedTurn(state, calculatePlan(state))
+  const saved = reload(applyCapture(entered, capture))
+  assert.equal(saved.run.step, 'update')
+  assert.equal(confirmedTurn(saved, calculatePlan(saved)), null)
+  const done = { ...saved, ...completeRun(saved, runLayout(saved).board) }
+  assert.equal(done.turn, 2)
+  assert.deepEqual(done.waystones, { active: 1, target: 1, remaining: 9 })
+  assert.equal(done.board[67].upgraded, true)
+  assert.deepEqual(done.hand.map((c) => [c.id, c.mask]), [['path', 15]])
+  assert.deepEqual(done.inventory, ['upgrade'])
+  assert.deepEqual(calculatePlan(done).spend, [])
+})
+
+test('screenshot confirmation can record a redraw but cannot skip a boss prompt', () => {
+  const state = {
+    ...initial(), phase: 'review', snake: false, inventory: ['reroll', 'upgrade'],
+    hand: [tile('path'), tile('path')],
+  }
+  const rerolled = confirmedTurn(state, calculatePlan(state))
+  const next = applyCapture(rerolled, { hand: [tile('garrison'), tile('armoury')] })
+  assert.equal(next.redraw, 0)
+  assert.equal(next.turn, 1)
+  assert.deepEqual(next.inventory, ['upgrade'])
+  assert.deepEqual(next.run, null)
+  state.board[67] = tile('architect')
+  state.hand = []
+  assert.equal(confirmedTurn(state, calculatePlan(state)), null)
 })

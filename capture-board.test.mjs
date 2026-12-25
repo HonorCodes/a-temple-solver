@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { locateBoard, readGround, readTier } from './capture-board.mjs'
+import { locateBoard, pathConflicts, readGround, readTier } from './capture-board.mjs'
 
 function frame(w, h, level = 7) {
   const g = new Float32Array(w * h).fill(level)
@@ -13,6 +13,34 @@ function frame(w, h, level = 7) {
   }
   return { w, h, g, pixels, point }
 }
+
+test('a selected Path only flags missing green placements with a single visible source', () => {
+  const image = frame(460, 430)
+  const geometry = { x: 230, y: 25, dx: 22, dy: 19 }
+  const hand = { items: [{ id: 'path', mask: 15 }], positions: [{ x: 40, y: 70, size: 48 }] }
+  const board = Array(81).fill(null)
+  for (const i of [76, 67, 58]) board[i] = { id: 'path', mask: 15 }
+  const check = () => pathConflicts(image, geometry, board, hand)
+  function paint(x, y, size, rgb) {
+    for (let row = y - size; row <= y + size; row++)
+      for (let col = x - size; col <= x + size; col++) image.pixels.set(rgb, (row * image.w + col) * 4)
+  }
+  paint(40, 70, 25, [220, 180, 50])
+  assert.deepEqual(check(), {})
+  for (const i of [75, 77, 66, 68, 57, 59]) {
+    const row = Math.floor(i / 9)
+    paint(230 + ((i % 9) - row) * 22, 25 + ((i % 9) + row) * 19, 6, [0, 32, 0])
+  }
+  assert.deepEqual(check(), { 58: 49 })
+  delete board[49]
+  assert.deepEqual(check(), {})
+  board[49] = null
+  hand.partial = true
+  assert.deepEqual(check(), {})
+  hand.partial = false
+  paint(40, 70, 25, [0, 0, 0])
+  assert.deepEqual(check(), {})
+})
 
 function grid(w, h, x, y, dx, dy) {
   const image = frame(w, h)
