@@ -20,7 +20,7 @@ import {
   solve,
   future,
 } from './engine.mjs'
-import { offered } from './rooms.mjs'
+import { offered, restricted } from './rooms.mjs'
 
 const entrance = 76
 const gapCost = 10000
@@ -96,6 +96,17 @@ export function bossRoute(board) {
   const gaps = tiles.filter((i) => !board[i])
   const detour = gaps.length === 1 && !canFinishAt(board, gaps[0], target, access >= 0)
   return { stage, target, tiles, gaps, ready: !gaps.length, cost, detour }
+}
+
+// The ritual asks for a completed room, which has to be reachable without crossing Royal Access.
+export function ritualNeedsRoom(board) {
+  const access = board.findIndex((c) => c?.id === 'access')
+  if (access < 0 || !reachable(board).has(access)) return false
+  const before = board.slice()
+  before[access] = null
+  return ![...reachable(before)].some(
+    (i) => !['path', 'architect'].includes(before[i].id) && !restricted.includes(before[i].id),
+  )
 }
 
 function bonuses(state) {
@@ -306,6 +317,19 @@ function nearbyLoot(state, cards, cap) {
   return best ?? state
 }
 
+function ritualRoom(state, cards, cap) {
+  const { board, active, route } = state
+  if (!route.ready || !ritualNeedsRoom(board)) return state
+  let best
+  for (const next of placements(state, cards, cap, options(board, active))) {
+    if (next.exposed || ritualNeedsRoom(next.board)) continue
+    next.route = bossRoute(next.board)
+    if (slowsRoute(next.route, route)) continue
+    if (!best || comparePlans(next, best) < 0) best = next
+  }
+  return best ?? state
+}
+
 function slowsRoute(next, current) {
   return !next.tiles.length || next.cost > current.cost || (next.detour && !current.detour)
 }
@@ -362,6 +386,7 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
   const reroll = canReroll && rushReroll(best, redrawCount(best), cap)
   if (!reroll && (!rules.recovering || best.route.stage === 'atziri')) prepareDoor(best, cards, cap)
   if (!reroll && !rules.recovering) best = nearbyLoot(best, cards, cap)
+  if (!reroll) best = ritualRoom(best, cards, cap)
   const result = best.board.slice()
   const spend = []
   for (const { index, i } of best.moves) {

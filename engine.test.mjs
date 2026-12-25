@@ -792,6 +792,7 @@ test('Atziri requires both Royal Access and E1, even if the Architect is reachab
   const board = start()
   board[75] = tile('architect')
   board[77] = tile('access')
+  board[50] = tile('commander')
   assert.equal(bossRoute(board).ready, false)
   for (const i of [67, 58, 49, 40, 31, 22, 13]) board[i] = tile('path')
   const plan = rushPlan(board, [tile('path', 1, 5), tile('armoury')], [])
