@@ -7,8 +7,10 @@ import {
   coord,
   defaultFarm,
   eligible,
+  forecast,
   future,
   linked,
+  lootValue,
   options,
   paths,
   place,
@@ -19,11 +21,13 @@ import {
   solve,
   start,
   tile,
+  totals,
   turnCards,
 } from './engine.mjs'
-import { initial, restore, skipFight, spareMedallion } from './state.mjs'
+import { completeRun, initial, recordPlan, restore, runLayout, skipFight, spareMedallion } from './state.mjs'
+import { applyCapture } from './capture-state.mjs'
 import { calculatePlan } from './rush.mjs'
-import { encounterPlan, newEncounter, canMark } from './encounters.mjs'
+import { encounterPlan, newEncounter, canMark, planEncounter } from './encounters.mjs'
 
 const state = { ...initial(), atlasReady: true }
 const rules = atlasRules(state)
@@ -115,22 +119,29 @@ function play(board, cards, inventory = []) {
   assert.ok(!royalAtRisk(current))
   return plan
 }
-function outerChain() {
-  let board = start()
-  board[32] = tile('architect')
+function openingChain(board = start(), opening = [Array(5).fill('path'), Array(5).fill('path')]) {
+  if (!board.some((c) => c?.id === 'architect')) board[32] = tile('architect')
   for (const ids of [
-    Array(5).fill('path'),
-    Array(5).fill('path'),
+    ...opening,
     ['armoury', 'garrison', 'spymaster', 'garrison', 'armoury', 'garrison'],
     ...Array(2).fill(['smithy', 'golem', 'smithy', 'golem', 'smithy', 'golem']),
-    ...Array(2).fill(['commander', 'garrison', 'commander', 'garrison', 'commander', 'garrison']),
-    ['armoury'],
   ]) {
     const plan = play(board, hand(...ids))
     assert.deepEqual(plan.skipped, [])
     board = afterRun(plan.board, rules).board
   }
   return board
+}
+function outerChain(board, opening) {
+  board = openingChain(board, opening)
+  for (let i = 0; i < 2; i++) {
+    const plan = play(board, hand('commander', 'garrison', 'commander', 'garrison', 'commander', 'garrison'))
+    assert.deepEqual(plan.skipped, [])
+    board = afterRun(plan.board, rules).board
+  }
+  const plan = play(board, hand('armoury'))
+  assert.deepEqual(plan.skipped, [])
+  return afterRun(plan.board, rules).board
 }
 function removeRoad(board) {
   for (const i of road.toReversed()) {
@@ -147,6 +158,70 @@ const finished = play(
   turn.board,
   hand('thaumaturge', 'alchemy', 'thaumaturge', 'alchemy', 'thaumaturge', 'alchemy'),
 ).board
+
+test('the second Spymaster needs a follow-up and cannot reuse its Garrison at the next bend', () => {
+  const opening = openingChain()
+  for (const board of [opening, flip(opening)]) {
+    const solo = play(board, hand('spymaster'))
+    assert.equal(solo.moves.length, 0)
+    const cards = hand('spymaster', 'garrison', 'armoury', 'garrison', 'commander', 'garrison')
+    for (const plan of [play(board, cards), play(board, cards.slice(0, 5), ['add:garrison'])]) {
+      const expected = board === opening ? [7, 8, 17, 26, 35, 44] : [1, 0, 9, 18, 27, 36]
+      assert.deepEqual(plan.moves.map((m) => m.i), expected)
+      assert.deepEqual(expected.map((i) => plan.board[i].id), [
+        'spymaster', 'legion', 'armoury', 'garrison', 'commander', 'garrison',
+      ])
+      assert.deepEqual(afterRun(plan.board, rules).spies, [])
+    }
+  }
+})
+
+test('the three-Spymaster Snake trades some rarity for more rares and preserves the final approach', () => {
+  let board = openingChain()
+  function turn(cards, inventory) {
+    const plan = play(board, cards, inventory)
+    assert.deepEqual(plan.skipped, [])
+    const closed = afterRun(plan.board, rules)
+    assert.deepEqual(closed.spies, [])
+    assert.deepEqual(closed.changes, [])
+    board = closed.board
+  }
+  turn(hand('spymaster', 'garrison', 'armoury', 'garrison', 'spymaster', 'garrison'))
+  turn(hand('armoury', 'garrison', 'commander', 'garrison', 'commander', 'garrison'))
+  turn(hand('armoury'))
+  board = removeRoad(board)
+  turn(hand('sacrifice'), supply)
+  turn(hand('garrison', 'commander', 'garrison', 'commander', 'garrison', 'armoury'))
+  turn(hand('alchemy', 'thaumaturge', 'alchemy', 'thaumaturge', 'alchemy'))
+  assert.equal(board.filter((c) => c?.id === 'legion').length, 6)
+  assert.equal(board[31].id, 'alchemy')
+  assert.equal(distance(board, 32), 50)
+  const before = totals(finished, reachable(finished), rules)
+  const now = totals(board, reachable(board), rules)
+  assert.ok(now.rare > 200 && now.rare > before.rare)
+  assert.ok(now.rarity < before.rarity)
+  assert.ok(lootValue(now) > 1.2 * lootValue(before))
+  const core = reachable(board)
+  for (const i of core) {
+    if (i === 32 || i === 76) continue
+    const broken = afterRun(board, { ...rules, edits: { [i]: null } }).board
+    const id = board[i].id === 'legion' ? 'garrison' : board[i].id
+    const repair = play(broken, hand(id, 'path', 'path'))
+    const closed = afterRun(repair.board, rules)
+    assert.deepEqual(closed.spies, [], coord(i))
+    assert.ok(reachable(closed.board).has(32), coord(i))
+  }
+  for (const cards of [
+    hand('garrison', 'garrison', 'commander', 'commander', 'armoury', 'armoury'),
+    hand('garrison', 'armoury', 'commander', 'alchemy', 'smithy', 'thaumaturge'),
+    hand('golem', 'garrison', 'armoury', 'garrison', 'alchemy', 'smithy'),
+  ]) {
+    board = play(board, cards).board
+    assert.equal(distance(board, 32), 50)
+    assert.deepEqual(linked(board, 32), [31])
+  }
+  assert.ok([...reachable(board)].filter((i) => !core.has(i) && linked(board, i).length === 1).length >= 7)
+})
 
 test('the connection hint counts cards in hand, medallions and rooms already in place', () => {
   const saved = { ...state, inventory: supply, phase: 'plan' }
@@ -225,7 +300,7 @@ test('a finished chain keeps its full entrance-to-Architect distance in plans an
   for (const i of [70, 25]) assert.equal(plan.board[i].t, 2)
   assert.deepEqual(board, finished)
 })
-test('all single breaks in a 49-room chain recover with a replacement and two four-way Paths', () => {
+test('all single breaks in a 49-room chain reconnect with a replacement and two four-way Paths', () => {
   const cut = finished.flatMap((c, i) => (c && ![32, 76].includes(i) ? [i] : []))
   assert.equal(cut.length, 49)
   for (const i of cut) {
@@ -653,4 +728,302 @@ test('a missing Golem Works leaves a legal opening for the corner Smithy', () =>
   assert.equal(open.board[74], null)
   const turn = play(open.board, hand('golem', 'smithy', 'smithy'))
   assert.deepEqual(turn.moves.map((m) => coord(m.i)), ['B9', 'A9', 'C9'])
+})
+
+function centerRoad() {
+  const board = start()
+  for (const [i, mask] of [[67, 15], [58, 15], [49, 7], [40, 13], [31, 15], [22, 15], [13, 15]])
+    board[i] = tile('path', 1, mask)
+  board[28] = tile('architect')
+  return board
+}
+
+function crossRoads() {
+  const board = centerRoad()
+  for (const i of [4, 36, 37, 38, 39, 40, 41, 42, 43, 44]) board[i] = tile('path')
+  return board
+}
+
+function afterBoss(board, lost, boss = 28, atziri = false) {
+  const saved = { ...state, board, phase: 'plan', rush: true, recovering: true, hand: hand('path') }
+  const plan = calculatePlan(saved)
+  assert.equal(plan.route.ready, true)
+  const entered = { ...saved, ...recordPlan(saved, plan) }
+  assert.equal(entered.run.step, atziri ? 'atziri' : 'architect')
+  entered.run = { ...entered.run, step: 'update', architectDefeated: !atziri, atziri }
+  const edits = Object.fromEntries(lost.map((i) => [i, null]))
+  if (!atziri) edits[boss] = tile('architect')
+  const matched = applyCapture(entered, { board: edits })
+  const result = runLayout(matched)
+  assert.equal(result.needsArchitect, false)
+  for (const i of lost) assert.equal(result.board[i], null)
+  return restore(JSON.stringify({ ...matched, ...completeRun(matched, result.board) }))
+}
+
+test('Snake spots the blocked center road and keeps the B1 approach open', () => {
+  const board = centerRoad()
+  board[73] = tile('reward')
+  board[12] = tile('thaumaturge')
+  board[4] = tile('commander', 2)
+  board[5] = tile('transcendent', 2)
+  board[6] = tile('synth')
+  for (const atlasReady of [false, true]) {
+    const saved = { ...state, board, atlasReady, phase: 'plan' }
+    const advice = recoveryPlan(board, saved.farm, atlasRules(saved))
+    assert.equal(advice?.action, 'rush')
+    assert.deepEqual(advice.conflicts.map(coord), ['E2', 'E4'])
+    const cards = hand('path', 'garrison', 'armoury', 'smithy')
+    const plan = calculatePlan({ ...saved, hand: cards })
+    assert.equal(plan.board[66]?.id, 'path')
+    for (const i of [65, 64]) assert.equal(plan.board[i], null)
+    const rush = calculatePlan({
+      ...saved, rush: true, recovering: true,
+      hand: hand('garrison', 'commander', 'alchemy', 'vault', 'armoury'),
+      inventory: ['add:garrison', 'add:garrison', 'upgrade'],
+    })
+    assert.deepEqual(rush.moves.map((m) => coord(m.i)), ['D4', 'C4'])
+    assert.ok(reachable(rush.board).has(28))
+    const gap = board.slice()
+    gap[13] = null
+    const repaired = calculatePlan({ ...saved, board: gap, hand: hand('path', 'alchemy') })
+    assert.ok(reachable(repaired.board).has(6))
+    assert.ok(reachable(repaired.board).has(12))
+    gap[4] = gap[5] = gap[6] = null
+    const compatible = calculatePlan({ ...saved, board: gap, hand: hand('path', 'alchemy') })
+    assert.equal(compatible.board[13].id, 'alchemy')
+    assert.ok(reachable(compatible.board).has(12))
+  }
+})
+
+test('Snake keeps a single misplaced Path until it actually clears', () => {
+  const board = centerRoad()
+  board[13] = board[22] = board[28] = null
+  board[30] = tile('architect')
+  const plan = play(board, hand('path', 'garrison', 'armoury', 'smithy'))
+  assert.equal(plan.board[66]?.id, 'path')
+  assert.equal(afterRun(plan.board, rules).board[31].id, 'path')
+  assert.equal(recoveryPlan(board, defaultFarm, rules), null)
+  assert.equal(snakeGuide(board, state).label, 'Build toward B1')
+  const smithy = plan.board.findIndex((c) => c?.id === 'smithy')
+  assert.ok(smithy >= 0)
+  for (const change of [null, { ...tile('path'), converted: true }]) {
+    const lost = afterRun(plan.board, { ...rules, edits: { [smithy]: change } }).board
+    const next = play(lost, hand('path', 'garrison', 'armoury', 'smithy'))
+    assert.equal(next.board[31].id, 'path')
+    assert.equal(next.board[65].id, 'path')
+    if (change) assert.ok(next.board[smithy].converted)
+  }
+})
+
+test('Snake chooses an offered blocking Path over a spare and rejects a cut that strands a room', () => {
+  const board = centerRoad()
+  board[13] = board[22] = null
+  board[68] = tile('sacrifice')
+  board[77] = tile('path')
+  const event = { ...newEncounter('altar', true), tiles: [77, 31] }
+  const solve = () => encounterPlan(board, event, true, false, rules)
+  assert.deepEqual(solve().moves.map((m) => coord(m.i)), ['E4'])
+  board[22] = tile('garrison')
+  assert.deepEqual(solve().moves.map((m) => coord(m.i)), ['F9'])
+  event.tiles = [31]
+  assert.deepEqual(solve().moves, [])
+})
+
+test('a long road to the Architect does not count as a long chain of rooms', () => {
+  const board = start()
+  const road = [75, 74, 73, 72, 63, 54, 55, 56, 57, 58, 59, 60, 61, 62, 53, 44,
+    43, 42, 41, 40, 39, 38, 37, 36, 27, 18, 19, 20, 21, 22, 23, 24]
+  for (const i of road) board[i] = tile('path')
+  board[25] = tile('architect')
+  assert.equal(distance(board, 25), 33)
+  assert.equal(skipFight(board, state, 'architect'), false)
+  assert.equal(recoveryPlan(board, defaultFarm, rules)?.action, 'rush')
+})
+
+function* pathLosses(paths, limit, from = 0, lost = []) {
+  yield lost
+  if (lost.length === limit) return
+  for (let j = from; j < paths.length; j++) yield* pathLosses(paths, limit, j + 1, [...lost, paths[j]])
+}
+
+test('temporary Rush does not refill a cleared slot unless the boss route needs it', () => {
+  const cross = crossRoads()
+  const dense = start()
+  for (let i = 27; i <= 62; i++) dense[i] = tile('path')
+  dense[67] = tile('path')
+  dense[30] = tile('architect')
+  for (const [board, limit] of [[cross, 4], [dense, 2]]) {
+    assert.equal(recoveryPlan(board, defaultFarm, rules)?.action, 'rush')
+    const boss = board.findIndex((c) => c?.id === 'architect')
+    const paths = board.flatMap((c, i) => i !== 76 && c?.id === 'path' ? [i] : [])
+    for (const lost of pathLosses(paths, limit)) {
+      const label = lost.map(coord).join(', ') || 'No loss'
+      const saved = afterBoss(board, lost, boss)
+      assert.ok(saved.rush && saved.recovering, label)
+      const next = calculatePlan({ ...saved, hand: hand('path') })
+      const active = reachable(saved.board)
+      assert.equal(next.moves.length, active.has(boss) ? 0 : 1, label)
+      if (!active.has(boss)) {
+        const { i } = next.moves[0]
+        const near = options(saved.board, active).get(i)
+        assert.ok(near && eligible(saved.board, i, tile('path'), near, active), label)
+        assert.ok(reachable(next.board).has(i), label)
+      }
+      if (lost.length === 1) assert.ok(reachable(next.board).has(boss), label)
+    }
+  }
+  const saved = afterBoss(cross, [13])
+  const manual = calculatePlan({ ...saved, recovering: false, hand: hand('path') })
+  assert.equal(manual.board[13]?.id, 'path')
+  cross[21] = tile('access')
+  assert.ok(afterBoss(cross, [36], 28, true).recovering)
+  assert.equal(afterBoss(cross, [4, 13, 22, 31, 36, 43, 44], 28, true).rush, false)
+})
+
+test('Snake keeps an isolated stray Path out of the route through three road-building turns', () => {
+  let saved = afterBoss(crossRoads(), [4, 13, 31, 36, 43, 44], 32)
+  for (let turn = 0; turn < 3; turn++) {
+    assert.equal(saved.rush, false)
+    saved.hand = hand('path', 'path', 'path')
+    const plan = calculatePlan(saved)
+    assert.ok(plan.moves.length)
+    assert.equal(plan.board[31], null)
+    const entered = { ...saved, ...recordPlan(saved, plan) }
+    saved = { ...entered, ...completeRun(entered, runLayout(entered).board) }
+  }
+  assert.equal(recoveryPlan(saved.board, saved.farm, rules), null)
+  assert.equal(play(saved.board, hand('armoury')).board[1]?.id, 'armoury')
+})
+
+test('a crowded cross can return to a 50-step Snake given specific losses, draws and a new Architect', () => {
+  const saved = afterBoss(crossRoads(), [4, 13, 22, 31, 41, 42, 43, 44], 32)
+  assert.equal(saved.rush, false)
+  assert.equal(saved.recovering, false)
+  let board = saved.board
+  for (const n of [5, 3]) board = play(board, Array(n).fill(tile('path'))).board
+  for (const i of road) assert.equal(board[i]?.id, 'path')
+  function lose(i) {
+    const before = reachable(board)
+    assert.equal(board[i].id, 'path')
+    board = afterRun(board, { ...rules, edits: { [i]: null } }).board
+    const remaining = reachable(board)
+    assert.ok([...before].every((j) => j === i || remaining.has(j)), coord(i))
+  }
+  lose(36)
+  board = outerChain(board, [])
+  for (const i of [38, 39, 40, 49, 58, ...road.toReversed()]) lose(i)
+  board = play(board, hand('sacrifice'), supply).board
+  board = play(board, hand('smithy', 'armoury', 'alchemy', 'thaumaturge', 'alchemy')).board
+  board = play(board, hand('thaumaturge', 'alchemy', 'thaumaturge', 'alchemy', 'thaumaturge', 'alchemy')).board
+  assert.equal(distance(board, 32), 50)
+  assert.equal(forecast(board).count, 49)
+  assert.equal(board.filter((c) => c?.id === 'path').length, 1)
+  assert.deepEqual(board.map((c) => c?.id), finished.map((c) => c?.id))
+  assert.equal(snakeGuide(board, saved).label, 'Keep the Architect alive')
+})
+
+test('side rooms and normal losses do not redirect a road already heading for B1', () => {
+  for (const losses of [[], [51, 74]]) {
+    let saved = { ...state, board: start(), phase: 'plan' }
+    for (const i of [67, 58, 49, 40, 31]) saved.board[i] = tile('path')
+    saved.board[30] = tile('architect')
+    for (let n = 0; n < 2; n++) {
+      saved.hand = hand('path', 'garrison', 'armoury', 'smithy')
+      const plan = calculatePlan(saved)
+      const entered = { ...saved, ...recordPlan(saved, plan) }
+      if (losses.length) {
+        assert.ok(entered.board[losses[n]])
+        entered.run.edits[losses[n]] = null
+      }
+      saved = restore(JSON.stringify({ ...entered, ...completeRun(entered, runLayout(entered).board) }))
+    }
+    assert.equal(saved.board[65]?.id, 'path')
+    const mixed = hand('path', 'commander', 'garrison', 'armoury', 'smithy', 'golem')
+    const step = calculatePlan({ ...saved, hand: mixed })
+    assert.equal(step.board[64]?.id, 'path')
+    for (const i of road.slice(4)) assert.ok(!step.board[i] || step.board[i].id === 'path', coord(i))
+    let board = saved.board
+    for (const count of [3, 3, 1]) board = play(board, Array(count).fill(tile('path'))).board
+    assert.ok(reachable(board).has(10))
+    assert.equal(play(board, hand('armoury')).board[1]?.id, 'armoury')
+  }
+})
+
+test('an offered shortcut can restore the long chain without losing rooms in either offer order', () => {
+  const board = finished.slice()
+  for (const i of [67, 68, 58]) board[i] = tile('path')
+  assert.equal(distance(board, 32), 22)
+  for (const tiles of [[58, 68], [68, 58]]) {
+    const cut = encounterPlan(board, { ...newEncounter('altar', true), tiles }, true, false, rules)
+    assert.equal(cut.moves[0]?.i, 68)
+    assert.equal(distance(cut.board, 32), 50)
+    assert.equal(forecast(cut.board).count, 49)
+  }
+  assert.doesNotMatch(snakeGuide(board, state).label, /Reach the Architect/)
+})
+
+test('a stray Path or exposed Royal Access cannot end a temporary Rush on a crowded board', () => {
+  for (const flags of [{}, { smithies: true }, { snake: false }]) {
+    const saved = { ...state, ...flags, rush: true, recovering: true }
+    const board = start()
+    for (const i of [67, 58, 49, 40, 31, 22, 66, 65, 64, 55, 46, 37, 28, 19, 10, 68, 39, 30, 21])
+      board[i] = tile('path')
+    const finish = b => ({ ...saved, ...completeRun(saved, b) })
+    assert.equal(finish(board).recovering, true)
+    board[80] = tile('path')
+    assert.equal(finish(board).rush, true)
+    board[80] = tile('garrison')
+    assert.equal(finish(board).rush, true)
+    board[80] = tile('smithy', 3)
+    assert.equal(finish(board).rush, false)
+    board[80] = null
+    board[75] = tile('access')
+    assert.equal(finish(board).rush, true)
+    assert.equal(finish(start()).rush, false)
+  }
+})
+
+test('temporary Rush keeps the farming supplies and can spend surplus copies by their original slot', () => {
+  const board = centerRoad()
+  const saved = { ...state, board, rush: true, recovering: true, hand: hand('garrison'), inventory: supply }
+  const manual = { ...saved, recovering: false }
+  assert.equal(calculatePlan(manual).route.ready, true)
+  assert.equal(calculatePlan(manual).spend.length, 1)
+  assert.equal(spareMedallion(saved), null)
+  assert.deepEqual(calculatePlan(saved).spend, [])
+  const surplus = { ...saved, inventory: [...supply.slice(0, 4), 'add:armoury', 'add:armoury'] }
+  assert.deepEqual(calculatePlan(surplus).spend, [{ n: 5, i: 29 }])
+  const smithies = {
+    ...saved, smithies: true, inventory: ['add:smithy', 'add:smithy', 'add:golem', 'add:golem', 'lock', 'lock'],
+  }
+  assert.equal(spareMedallion(smithies), null)
+  assert.deepEqual(calculatePlan(smithies).spend, [])
+})
+
+test('Sacrifice Room still clears Snake blockers during temporary Rush', () => {
+  const board = start()
+  for (const i of [67, 58, 49, 40, 31, 68, 59]) board[i] = tile('path')
+  board[75] = tile('sacrifice')
+  const encounter = { ...newEncounter('altar', true), tiles: [59, 31], review: true }
+  function sacrifice(rush, recovering) {
+    return planEncounter({ ...state, board, encounter, rush, recovering }).moves.map((m) => coord(m.i))
+  }
+  assert.deepEqual(sacrifice(false, false), ['E4'])
+  assert.deepEqual(sacrifice(true, true), ['E4'])
+  assert.deepEqual(sacrifice(true, false), ['F7'])
+})
+
+test('seven losses on the same cross can call for different strategies with the Architect at F4', () => {
+  const open = afterBoss(crossRoads(), [4, 13, 22, 31, 42, 43, 44], 32)
+  const blocked = afterBoss(crossRoads(), [36, 37, 38, 39, 42, 43, 44], 32)
+  for (const result of [open, blocked]) {
+    assert.equal(reachable(result.board).size, 11)
+    assert.equal(result.board[32].id, 'architect')
+  }
+  assert.equal(open.rush, false)
+  assert.equal(open.recovering, false)
+  assert.equal(blocked.rush, true)
+  assert.equal(blocked.recovering, true)
+  const advice = recoveryPlan(blocked.board, blocked.farm, rules)
+  assert.deepEqual(advice.conflicts.map(coord).sort(), ['E1', 'E2', 'E4'])
 })

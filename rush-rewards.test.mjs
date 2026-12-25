@@ -161,3 +161,22 @@ test('a side reward never takes a redraw or exposes Royal Access before E1', () 
   assert.ok(!reachable(unsafe.board).has(74))
   checkMoves(board, unsafe)
 })
+
+test('Rush keeps both draws when preparing a side route would rule out an E2 and E1 finish', () => {
+  const board = approach()
+  board[4] = null
+  board[12] = tile('access')
+  for (const other of [tile('garrison'), tile('path', 1, 10)]) {
+    const hand = [tile('path', 1, 10), other]
+    const plan = rushPlan(board, hand, ['reroll'])
+    assert.equal(plan.reroll, true)
+    assert.deepEqual(plan.skipped, [0, 1])
+    assert.deepEqual(plan.moves, [])
+    const fallback = rushPlan(board, hand, ['reroll'], 3, { skipReroll: true })
+    assert.deepEqual(fallback.moves.map((m) => m.i), [23])
+    assert.deepEqual(fallback.moves, rushPlan(board, hand, []).moves)
+  }
+  const finish = rushPlan(board, [tile('path'), tile('path')], ['reroll'])
+  assert.equal(finish.route.ready, true)
+  assert.equal(finish.reroll, false)
+})
