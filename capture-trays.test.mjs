@@ -160,3 +160,14 @@ test('a full twelve-card hand includes both end cards', () => {
   assert.equal(result.hand.items.length, 12)
   assert.equal(result.hand.partial, false)
 })
+
+test('a Sacrifice Room card is read as its own card', () => {
+  const image = frame()
+  for (const y of [320, 404, 488]) card(image, y, 1)
+  const cards = [...templates, { kind: 'room', name: 'SacrificeRoom', id: 'sacrificial' }]
+  const { hand } = readTrays(image, board, cards, (_, __, x, y) => [y < 360 ? 'SacrificeRoom' : 'Smithy', 0.65])
+  assert.deepEqual(
+    hand.items.map((c) => c.id),
+    ['sacrificial', 'smithy', 'smithy'],
+  )
+})

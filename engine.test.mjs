@@ -817,7 +817,7 @@ test('Royal Access at E1 counts each missing tile once and needs no extra door c
   assert.equal(route.gaps.length, 7)
   const plan = rushPlan(
     board,
-    Array.from({ length: 7 }, () => tile('path', 1, 5)),
+    [tile('commander'), ...Array.from({ length: 6 }, () => tile('path', 1, 5))],
     [],
   )
   assert.equal(plan.route.ready, true)
@@ -907,11 +907,7 @@ test('a fresh Rush goes through the Architect console before routing to Atziri',
   const placement = encounterPlan(first.board, console, false, true)
   assert.equal(placement.board[4].id, 'access')
   const afterRun = editTile(placement.board, 0, tile('architect'))
-  const next = rushPlan(
-    afterRun,
-    Array.from({ length: 6 }, () => tile('path')),
-    [],
-  )
+  const next = rushPlan(afterRun, [...Array.from({ length: 5 }, () => tile('path')), tile('garrison')], [])
   assert.equal(next.route.stage, 'atziri')
   assert.equal(next.route.ready, true)
   assert.ok(reachable(next.board).has(4))
@@ -968,11 +964,11 @@ test('Royal Access cannot start a placement at E1 but a second approach can fini
   assert.equal(bossRoute(board).gaps.length, 2)
   const complete = rushPlan(board, hand, ['add:garrison'])
   assert.deepEqual(
-    complete.moves.map((m) => coord(m.i)),
-    ['E3', 'E1'],
+    complete.moves.map((m) => coord(m.i)).sort(),
+    ['E1', 'E3'],
   )
   assert.ok(complete.route.ready)
-  assert.deepEqual(complete.spend, [{ n: 0, i: 4 }])
+  assert.deepEqual(complete.spend, [{ n: 0, i: 22 }])
 })
 
 test('an occupied but isolated E1 does not make a Royal Access slot safe', () => {
@@ -1092,11 +1088,13 @@ test('short Path hands can detour around Royal Access without opening it early',
     const plan = rushPlan(board, hand, [])
     assert.ok(plan.moves.length)
     board = plan.board
-    if (reachable(board).has(58)) break
+    if (reachable(board).has(4)) break
   }
-  const active = reachable(board)
-  assert.ok(active.has(4))
-  assert.ok(active.has(58))
+  assert.ok(reachable(board).has(4))
+  assert.equal(reachable(board).has(58), false)
+  const finish = rushPlan(board, [tile('garrison')], [])
+  assert.ok(finish.route.ready)
+  assert.ok(reachable(finish.board).has(58))
 })
 
 test('console rewards can swap slots to keep Royal Access disconnected', () => {

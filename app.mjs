@@ -1,4 +1,4 @@
-import { bossRoute, calculatePlan, ritualNeedsRoom } from './rush.mjs'
+import { bossRoute, calculatePlan, hasRitualRoom, ritualNeedsRoom } from './rush.mjs'
 import { architect, chamber, canMark, newEncounter, pool, planEncounter } from './encounters.mjs'
 import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
@@ -549,7 +549,7 @@ function routeStatus(route) {
 function keepAccess(label) {
   return hint(
     label,
-    'Royal Access can disappear after one run. Connect Atziri’s door at E1 first, or reach both this turn.',
+    'Royal Access can disappear after one run. Its ritual needs Atziri’s door at E1 and one completed room, so connect it only when you have both.',
   )
 }
 function rushAction(route, board) {
@@ -563,9 +563,15 @@ function rushAction(route, board) {
       : 'Connect the Architect at ' + at + ' in a level 75+ temple.'
   if (!route.ready) {
     const active = reachable(board)
-    if (active.has(atziriDoor)) return 'E1 connected. Royal Access at ' + at + ' is next.'
+    const roomReady = hasRitualRoom(board)
+    if (active.has(atziriDoor))
+      return roomReady
+        ? 'E1 connected. Royal Access at ' + at + ' is next.'
+        : keepAccess('E1 connected. Place a room before you connect Royal Access at ' + at + '.')
     if (route.target === atziriDoor) return 'Connect Royal Access at E1.'
-    return keepAccess('Don’t connect Royal Access at ' + at + ' until you can reach E1.')
+    return keepAccess(
+      'Don’t connect Royal Access at ' + at + ' until you can reach E1' + (roomReady ? '.' : ' and have a room.'),
+    )
   }
   return (
     'Complete the ritual at ' +
@@ -586,7 +592,7 @@ function rushNote(board) {
   if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
   if (route.stage === 'atziri' && route.ready && ritualNeedsRoom(board)) {
     const detail =
-      'The ritual asks for a completed room. Paths and restricted rooms aren’t enough, and rooms behind Royal Access can’t be reached in time.'
+      'The ritual needs one completed room first. Paths, vaults from the console and rooms behind Royal Access don’t count.'
     return `<div class="rushNote danger" role="alert"><strong>Connect a room before you open the temple.</strong> ${hint('Royal Access can’t be completed with Paths alone.', detail)}</div>`
   }
   const text = rushAction(route, board)
@@ -1609,7 +1615,7 @@ async function capture(file) {
         brush = null
         enlarged = false
         change(next)
-        reveal(next.phase === 'plan' && !next.run ? '.controls' : '.map')
+        reveal(next.phase === 'plan' && !next.run && !next.encounter ? '.controls' : '.map')
       },
     })
   } catch {
@@ -1736,8 +1742,13 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
+}
+function spentUpgrade(i) {
+  const saved = state.board[i]
+  if (state.run || state.encounter || saved?.id !== preview()[i].id || saved.t <= minimum(saved.id)) return ''
+  return button('spentUpgrade:' + i, 'Already used Quipolatl here', 'secondary')
 }
 function editControls(c) {
   if (editing === 76) return ''
@@ -2026,7 +2037,7 @@ function showGuide() {
  <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>
  <p>For a Sacrifice Room card, tap only eligible rooms.</p>
  <p>Leave rewards off the route to save them. Once the entrance reaches a restricted room, visit it that run. Skipping its reward won’t protect it.</p>
- <p>Use one Quipolatl per blue tile before entering. Turn on <strong>Transcendent Progress</strong> if you’ve unlocked tier IV. Mark earlier upgrades in setup.</p>
+ <p>Use one Quipolatl per blue tile before entering. Turn on <strong>Transcendent Progress</strong> if you’ve unlocked tier IV. If the game refuses an upgrade, tap it here and select <strong>Already used Quipolatl here</strong>.</p>
  <p>Check <strong>After run</strong> for likely losses. Using a listed device can cost you the room. A vulnerable Spymaster can die to upgrade another.</p>
  <p>Leave expendable side branches. Save room medallions for repairs. Boss kills increase losses. A room can become a Path even in the middle of a chain.</p>
  <p>Tap lost rooms or tap a red × to restore one. Tiers and bonuses update automatically. Use <strong>Path</strong> for new exits or <strong>Edit</strong> to correct a tier.</p>
@@ -2250,6 +2261,12 @@ function act(action) {
       return inspect(i)
     case 'markUpgrade':
       return assign(editing, { ...preview()[editing], upgraded: !preview()[editing].upgraded })
+    case 'spentUpgrade': {
+      const board = state.board.slice()
+      board[i] = { ...board[i], upgraded: true }
+      modal.close()
+      return change({ board })
+    }
     case 'pathSource': {
       const c = editablePath(i)
       if (!c) return

@@ -721,13 +721,14 @@ test('spare rooms leave the seven-card link and final approach playable', () => 
   assert.equal(distance(end.board, 32), 50)
 })
 
-test('a missing Golem Works leaves a legal opening for the corner Smithy', () => {
+test('a Smithy fills the A9 corner at once and the rest of the gap closes on the next hand', () => {
   const board = outer.slice()
   for (const i of [72, 73, 74]) board[i] = null
-  const open = play(board, hand('smithy'))
-  assert.equal(open.board[74], null)
-  const turn = play(open.board, hand('golem', 'smithy', 'smithy'))
-  assert.deepEqual(turn.moves.map((m) => coord(m.i)), ['B9', 'A9', 'C9'])
+  const first = play(board, hand('smithy'))
+  assert.deepEqual(first.moves.map((m) => coord(m.i)), ['A9'])
+  const second = play(first.board, hand('golem', 'smithy'))
+  assert.deepEqual(second.moves.map((m) => coord(m.i)), ['B9', 'C9'])
+  assert.deepEqual([72, 73, 74].map((i) => second.board[i].id), ['smithy', 'golem', 'smithy'])
 })
 
 function centerRoad() {

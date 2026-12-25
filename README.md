@@ -68,7 +68,7 @@ Open the Temple Console with your cards and medallions visible. Paste a screensh
 
 Check the preview, tap any highlighted slots, then choose **Apply & solve**. **Apply only** lets you edit first. Cropped lists stay unchecked and hidden panels keep their saved contents. Use **Undo** to revert the import.
 
-**One screenshot per turn is enough.** After a run, wait for the next hand. Paste the new board and cards together, then confirm the changes. Finish any boss prompts first.
+**One screenshot per turn is enough.** After a run, wait for the next hand. Paste the new board and cards together, then confirm the changes. Finish any boss prompts first. If your hand includes a red **Sacrifice Room** card, the solver opens that step before the rest of your cards.
 
 Still on **Review**? Check **I followed the plan** if you finished the turn in game. This records the planned upgrades and Waystone modifiers once. Leave it unchecked to correct the current turn.
 
@@ -102,7 +102,7 @@ Select **Atziri Rush** to farm Atziri for Zerphi’s Infamy and Atziri’s Commu
 2. Watch the teal route as you add cards. Dashed tiles show gaps. When the hand can finish the route, the board shows the number of placements. Select **Solve rush** and follow the numbers.
 3. Select **Architect defeated** after the fight. Enter all the cards you see, including Royal Access if offered. Mark the highlighted tiles once and select **Solve rewards**. Rush can use another reward to close a gap.
 4. **Keep Royal Access separate until you can also reach E1.** You can reach E1 first or finish both routes in one turn. A vault can connect the two. Entering with only Royal Access connected risks losing the chamber on exit.
-5. When both connect to the entrance, complete the Royal Access ritual. It asks for a completed room, so Rush adds one if the route has only Paths. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
+5. When both connect to the entrance, complete the Royal Access ritual. It needs one completed room first, so Rush puts a room on the route. With no room to place, it keeps Royal Access apart until your next hand. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
 If you already ran with Royal Access connected and E1 out of reach, select **Already ran?** Review the rooms that survived. The solver clears unconfirmed cards and keeps your medallions.
 
@@ -148,7 +148,7 @@ Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Gene
 Hover over the underlined step or tap it to see the next part of your route.
 
 1. Use temporary Paths from **E9** through **E8** and **B8** to **B2**. Place an Armoury at **B1**.
-2. Alternate Smithies and Golem Works along one edge. Leave an opening for the Smithy at **A9**. On the other edge, place Spymasters before Commanders. When the solver pairs a Spymaster with a Garrison, play both this turn.
+2. Alternate Smithies and Golem Works along one edge. On the other edge, place Spymasters before Commanders. When the solver pairs a Spymaster with a Garrison, play both this turn.
 3. When prompted to move the Architect, keep **F4** and the surrounding tiles clear. Check where he lands after each fight.
 4. Save two Alchemy Labs, two Thaumaturges, one Corruption Chamber and one Armoury on Uromoti. A Sacrificial Chamber completes the seven-room link from **H8** to **H2**. Keep both Labs below tier III when possible.
 5. When temporary Paths clear, use those spaces for the inner chain. On this route, finish with an Alchemy Lab at **E4** beside the Architect at **F4**.
@@ -161,7 +161,7 @@ Once the chain connects, **leave the Architect alive and skip Atziri**. Take Arm
 
 Keep the temporary road while you need it to place rooms. The [recovery example](#recover-a-crowded-temple) shows when to keep a Path and when to let it go.
 
-**Depot** is a tier I Armoury. **Barracks** is a tier II Garrison. When these two room types alternate, the planner looks for another connection before placing the fourth room, even around a corner. It uses the same check for Smithies and Golem Works.
+**Depot** is a tier I Armoury. **Barracks** is a tier II Garrison. Away from a Path, a room can only join another room if one of them gains from it. One Armoury already gives a Garrison its bonus, so a second Armoury there needs a Path beside it. The same goes for a second Golem Works on a Smithy, or a second Smithy on an Armoury.
 
 ### Build a Smithy farm
 
@@ -231,7 +231,7 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Leave the central vault closed if you want to keep a Treasure Vault.** You can clear the monsters. The room can still disappear at random.
 - **Skip devices in rooms you want to keep.** Using the Soul Core Infuser, Gem Corrupter, Corruption Altar or Morphology Mechanism destabilises its room.
 - **Watch exposed Spymasters.** One can die to upgrade another. Check the marked rooms after the run. A lock can protect an exposed Spymaster.
-- **Apply room medallions before you enter.** The solver marks most tier IV rooms as upgraded. In setup, check **Already used Quipolatl here** against the room you have in game.
+- **Apply room medallions before you enter.** The solver marks most tier IV rooms as upgraded. If the game refuses a blue upgrade, tap it and select **Already used Quipolatl here**. The solver then picks another room.
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
 - **Leave room for repairs.** Keep spare rooms with a single connection. The solver uses your last three runs to estimate how many you need. Save room medallions for breaks in the chain. You can still lose rooms along the route.
 - **Choose when to fight bosses.** Defeat the Architect for fresh offers or to move his room. Defeating either boss increases losses. Leave the Architect alive once he anchors your farm.

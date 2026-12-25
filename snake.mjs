@@ -332,7 +332,7 @@ export function snakeFit(p, b, active, card, i, end, near, join) {
     if (p.plan.route.has(i)) return p.plan.route.get(i) === id ? 85 : -Infinity
   }
   if (!adaptive) {
-    const { at, route, road, landing, corner, bridge, inner, military, forges } = p.plan
+    const { at, route, road, landing, bridge, inner, military, forges } = p.plan
     const desired = route.get(i),
       correct = desired === id
     if (forges) {
@@ -349,8 +349,6 @@ export function snakeFit(p, b, active, card, i, end, near, join) {
       const n = military.indexOf(i)
       if (n > 0 && !active.has(military[n - 1]) && !join && !b[military[n - 1]]) return -Infinity
       if (bridge.includes(i) && !active.has(at.G8) && !p.partial && !join) return -Infinity
-      if (!b[at.A9] && corner.includes(i) && corner.every((j) => j === i || matches(p.plan, b, j)))
-        return -Infinity
       if (bridge.includes(i) && bank && !ready && !p.partial && !join) return -Infinity
       if (i === at.D1 && b.some((c) => c?.id === 'spymaster') && !join) return -Infinity
       const previous = inner[inner.indexOf(i) - 1] ?? at.H2

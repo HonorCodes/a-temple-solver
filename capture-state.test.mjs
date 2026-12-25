@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { tile, coord } from './engine.mjs'
 import { calculatePlan } from './rush.mjs'
-import { initial, demo, beginRun, runLayout, completeRun, restore } from './state.mjs'
+import { initial, demo, applyEncounter, beginRun, runLayout, completeRun, restore } from './state.mjs'
+import { planEncounter } from './encounters.mjs'
 import { applyCapture, confirmedTurn } from './capture-state.mjs'
 
 const reload = (state) => restore(JSON.stringify(state))
@@ -276,4 +277,36 @@ test('screenshot confirmation can record a redraw but cannot skip a boss prompt'
   state.board[67] = tile('architect')
   state.hand = []
   assert.equal(confirmedTurn(state, calculatePlan(state)), null)
+})
+
+test('a Sacrifice Room card opens its own step and never joins the cards to place', () => {
+  const state = { ...initial(), phase: 'plan' }
+  const board = { 76: tile('path'), 67: tile('sacrifice'), 58: tile('corruption') }
+  const hand = [tile('path'), tile('sacrificial'), tile('spymaster')]
+  const next = applyCapture(state, { board, hand })
+  assert.deepEqual(next.hand.map((c) => c.id), ['path', 'spymaster'])
+  assert.equal(next.encounter.kind, 'altar')
+  assert.deepEqual(reload(next).encounter, next.encounter)
+  assert.deepEqual(reload(next).hand.map((c) => c.id), ['path', 'spymaster'])
+
+  for (const chamber of [tile('sacrifice', 3), null]) {
+    const spent = applyCapture(state, { board: { ...board, 67: chamber ?? tile('path') }, hand })
+    assert.equal(spent.encounter ?? null, null)
+    assert.equal(spent.hand.length, 2)
+  }
+  const marked = { ...next, encounter: { ...next.encounter, tiles: [58], review: true } }
+  const { board: upgraded } = planEncounter(marked)
+  const finished = { ...marked, ...applyEncounter(marked, upgraded) }
+  assert.equal(finished.encounter, null)
+  assert.deepEqual(finished.hand.map((c) => c.id), ['path', 'spymaster'])
+  assert.equal(finished.phase, 'plan')
+  const only = applyCapture(state, { board, hand: [tile('sacrificial')] })
+  assert.equal(only.encounter.kind, 'altar')
+  assert.deepEqual(only.hand, [])
+
+  const closing = update({ ...state, board: Object.assign(state.board.slice(), board) })
+  const after = applyCapture(closing, { hand })
+  assert.equal(after.encounter ?? null, null)
+  assert.equal(after.run.step, 'update')
+  assert.deepEqual(after.hand.map((c) => c.id), ['path', 'spymaster'])
 })
