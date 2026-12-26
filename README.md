@@ -6,7 +6,8 @@
 
 <p align="center">
   Plan your next Vaal Temple run in Path of Exile&nbsp;2.<br>
-  Enter your cards or paste a screenshot to see which rooms to place, in order.
+  Enter your cards or paste a screenshot to see which rooms to place, in order.<br>
+  Follow our strategies or build your own layout.
 </p>
 
 <p align="center">
@@ -14,6 +15,7 @@
   · <a href="#try-a-turn">Example</a>
   · <a href="#recover-a-crowded-temple">Too many Paths?</a>
   · <a href="#paste-a-screenshot">Screenshots</a>
+  · <a href="#build-your-own-layout">Custom layouts</a>
   · <a href="#atziri-rush">Rush</a>
   · <a href="#farm-the-temple">Farming</a>
 </p>
@@ -27,6 +29,7 @@
 | **Full Temple** · Default | Build a long chain to the Architect. Leave him alive and clear the rooms each run for currency, gold and gear. |
 | **Smithies** | Collect Vaal Infusers from tier III and IV Smithies. Sell them on the Currency Exchange without crafting. |
 | **Atziri Rush** | Reach Atziri’s Vault quickly. Collect nearby loot when it fits the boss route. |
+| **Custom** | Follow a layout you [built yourself](#build-your-own-layout) or got from another player. |
 
 **Full Temple starts with Snake on.** Collect all 36 Temple Atlas points before committing to a long chain. For a flexible layout, turn Snake off in **Menu → Settings**. The solver remembers your choice on this device.
 
@@ -93,6 +96,21 @@ The room target controls the time estimate and helps the solver weigh new rooms 
 **Current** shows your saved board. **This turn** shows the numbered placements. **After run** estimates what stays. **Future route** builds on that estimate with a possible set of later cards.
 
 You can try a device in **After run** to see the cost before you use it. Only confirmed placements change your saved board. Match the actual losses after you close the temple.
+
+## Build your own layout
+
+[![A custom layout in the builder with green tiles for the next room and its layout code on the right](docs/images/layout.jpg)](https://honorcodes.github.io/a-temple-solver/#build)
+
+1. Select **Build a Layout**. Pick a room and tap a green tile. Only legal tiles light up, so anything you finish here can be built in game.
+2. Tap a placed room to replace or remove it. The bonuses update as you go.
+3. Select **Copy** at any point to save or share the **layout code**. Select **Use this layout** to follow it right away.
+4. Got a code from someone else? Choose **Custom** and paste it.
+
+Your layout shows faintly on the board and fills in as you place rooms. Each hand, the solver plays the cards your layout needs and uses spare Paths to reach the next tiles. Spare rooms go around the outside to absorb losses.
+
+**Want the Architect in a certain spot?** Mark it in the builder. The solver keeps that tile and the ones around it open and tells you when to fight him. He may take a few tries to land there.
+
+You won’t always draw the right cards, and every run can cost you rooms, so expect detours and repairs. The builder keeps your draft on this device and never changes your temple.
 
 ## Atziri Rush
 
