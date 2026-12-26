@@ -1,5 +1,7 @@
 import { architect, restoreEncounter } from './encounters.mjs'
+import { encodeLayout, layoutOf, layoutStatus, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
+import { calculatePlan } from './rush.mjs'
 import {
   afterRun,
   adjustTiers,
@@ -57,6 +59,8 @@ export const initial = () => ({
   prerogative: false,
   rush: false,
   smithies: false,
+  custom: false,
+  layout: '',
   recovering: false,
   consoleUsed: false,
   encounter: null,
@@ -104,6 +108,8 @@ export function restore(raw) {
     prerogative,
     rush,
     smithies,
+    custom,
+    layout: savedLayout,
     recovering,
     pending,
     turnStart,
@@ -144,6 +150,7 @@ export function restore(raw) {
     throw Error()
   const layout = board.map((c) => (c === null ? null : cleanTile(c)))
   if (layout[76]) delete layout[76].converted
+  const { cells: target } = readCode(savedLayout)
   const migrated = cards.length !== hand.length || items.length !== inventory.length
   const state = {
     board: layout,
@@ -165,6 +172,8 @@ export function restore(raw) {
     prerogative: prerogative === true,
     rush: rush === true,
     smithies: smithies === true,
+    custom: custom === true,
+    layout: target ? encodeLayout(target) : '',
     recovering: rush === true && recovering === true,
     pending:
       roomCount(pending?.before) && roomCount(pending.sent)
@@ -254,9 +263,18 @@ export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
   return { step, rewards: [], edits: {}, atziri: false, architectDefeated: false, sacrificed: false }
 }
 
+export const followsLayout = (state) => !!layoutOf(state) && (!state.hand || !royalAtRisk(state.board))
+
+export async function planTurn(state) {
+  if (!followsLayout(state)) return calculatePlan(state)
+  const { calculateCustom } = await import('./custom.mjs')
+  return calculateCustom(state)
+}
+
 export function skipFight(board, state, step) {
   if (state.rush || step === 'update') return false
   const key = board.find((c) => c?.id === 'access')
+  if (step === 'architect' && followsLayout(state)) return !layoutStatus(board, layoutOf(state)).moveBoss
   if (step === 'architect' && (key || (state.smithies && state.atlasReady))) return true
   if (step === 'atziri' && (!state.atlasReady || key?.wanted)) return false
   const chain = chainFor(board, state)

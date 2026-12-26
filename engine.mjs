@@ -12,6 +12,7 @@ import {
   needsConnection,
 } from './connections.mjs'
 import { chooseLayout } from './layouts.mjs'
+import { isMatch, layoutOf, layoutSupply } from './target.mjs'
 import {
   bridgeReserve,
   profileFor,
@@ -42,8 +43,8 @@ export const atziriDoor = 4
 export function royalAtRisk(board, active = reachable(board)) {
   return !active.has(atziriDoor) && active.has(board.findIndex((c) => c?.id === 'access'))
 }
-export const atlasRules = ({ atlasReady, progress, prerogative, smithies, rush, snake } = {}) => ({
-  ...(snake && !smithies && !rush ? { snake: true } : {}),
+export const atlasRules = ({ atlasReady, progress, prerogative, smithies, rush, snake, custom } = {}) => ({
+  ...(snake && !smithies && !rush && !custom ? { snake: true } : {}),
   ...(smithies && !rush ? { smithies: true } : {}),
   fullAtlas: !!atlasReady,
   cap: atlasReady || progress ? 4 : 3,
@@ -229,6 +230,7 @@ export function snakeGuide(board, state) {
 
 export function farmingReserve(board, state) {
   if (state.smithies) return { smithy: Infinity, golem: Infinity, generator: Infinity }
+  if (state.custom) return layoutSupply(board, layoutOf(state) ?? [])
   return bridgeReserve(chainFor(board, { ...state, rush: false }))
 }
 
@@ -1029,6 +1031,7 @@ function upgradeTarget(board, active, rules, spies, chain) {
     const c = board[i]
     if (c.upgraded || c.locked || spies.includes(i) || c.t >= Math.min(cap, rooms[c.id].max)) continue
     if (rules.smithies && c.id === 'smithy' && c.t < 3) continue
+    if (rules.layout && !isMatch(rules.layout[i], c)) continue
     if (chain && c.id === 'alchemy' && c.t === 2 && (chain.core.has(i) || linked(board, i).length > 1))
       continue
     const next = applyUpgrade(board, i, cap)
@@ -1154,7 +1157,7 @@ export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasR
   return plan.reroll ? plan : finishPlacements(plan, inventory, farm, rules)
 }
 
-function finishPlacements(plan, inventory, farm, rules) {
+export function finishPlacements(plan, inventory, farm, rules) {
   const placed = plan.board.slice()
   const active = reachable(placed)
   const policy = priorities(placed, active, farm, rules)
@@ -1170,6 +1173,7 @@ function finishPlacements(plan, inventory, farm, rules) {
     for (const i of active) {
       const c = boardAfter[i]
       if (utility.has(c.id) || c.locked || c.upgraded) continue
+      if (rules.layout && !isMatch(rules.layout[i], c)) continue
       const protection = linked(boardAfter, i).length === 1 && policy.buffers ? 1.6 : 1
       const removed = boardAfter.slice()
       resolveLosses(removed, [i])
@@ -1233,7 +1237,7 @@ export function sacrificePlan(board, targets, cap = 3, rules = {}, farm = defaul
     if (!c || c.locked || i === 76 || (utility.has(c.id) && (c.id !== 'path' || c.converted)) || i === altar)
       continue
     const retire = obsoletePath(chain, i)
-    if (chain?.core.has(i) && !chain.adaptive) continue
+    if ((chain?.core.has(i) && !chain.adaptive) || isMatch(rules.layout?.[i], c)) continue
     if (c.id === 'path' && !retire && (chain?.helper.has(i) || chain?.toBoss.has(i))) continue
     const copy = board.slice()
     copy[i] = null
@@ -1245,9 +1249,9 @@ export function sacrificePlan(board, targets, cap = 3, rules = {}, farm = defaul
       royalAtRisk(next, connected)
     )
       continue
-    const clearsRoute = c.id === 'path' && (
+    const clearsRoute = rules.layout?.[i] || (c.id === 'path' && (
       retire || chain?.pathBlocks.includes(i) || extendChain(chain, next, connected)?.restored
-    )
+    ))
     const gain = farmValue(next, connected, rules) + (clearsRoute ? 20 : 0)
     if (gain > score) {
       best = { board: next, moves: [{ i, card: tile('sacrificial'), index: 0 }] }
