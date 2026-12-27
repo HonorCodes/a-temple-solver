@@ -41,7 +41,7 @@ Hover, focus or tap a strategy for a short explanation. Switch strategies to com
 
 In the example above, you draw six cards and play five. The Path at **F9** opens the way for the first three rooms of the Snake at **G9**, **G8** and **H8**.
 
-1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/). Choose **Full Temple** with Snake on, then **Try example**.
+1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/). Choose **Full Temple** with Snake on, then **Try example** and **Load example**.
 2. Select **Lock layout**, then **Solve turn**.
 3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **H8** marks the Alchemy Lab to upgrade after placing the cards.
 4. Open **Turn details** to see the unused Spymaster and the room changes.
@@ -165,7 +165,7 @@ Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Gene
 
 Hover over the underlined step or tap it to see the next part of your route.
 
-1. Follow the numbers from **E9**. The solver fills the route from several sides, so your first rooms can land anywhere on it or right beside it. The hint shows how many of the 49 rooms are in place.
+1. Place your cards in the numbered order. The solver fills the route from several sides, so your first rooms can land anywhere on it or right beside it. The hint shows how many of the 49 rooms are in place.
 2. Spare Paths open the way to the next tiles. Leave them where they are. When they clear, the solver uses the space for the chain.
 3. Spare rooms go beside the chain and take some of the losses. When the solver pairs a Spymaster with a Garrison, play both this turn.
 4. If the Architect blocks your way early on, the solver asks you to move him. Later it leaves him alone, because every kill costs you more rooms.
@@ -177,7 +177,7 @@ Hover over the underlined step or tap it to see the next part of your route.
 
 Once the chain connects, **leave the Architect alive and skip Atziri**. Take Armoury and Smithy rewards. Add spare branches in the center to absorb losses. Opened Treasure Vaults and sacrificed Spymasters can disappear in addition to normal losses.
 
-Keep temporary Paths while you need them to place rooms. The [recovery example](#recover-a-crowded-temple) shows when to keep a Path and when to let it go.
+Keep temporary Paths while you need them to place rooms. If you already have a lot of them, see [Recover a crowded temple](#recover-a-crowded-temple).
 
 **Depot** is a tier I Armoury. **Barracks** is a tier II Garrison. Away from a Path, a room can only join another room if one of them gains from it. One Armoury already gives a Garrison its bonus, so a second Armoury there needs a Path beside it. The same goes for a second Golem Works on a Smithy, or a second Smithy on an Armoury. A Synthflesh Lab only converts a tier I Garrison, so place it before the Commander or Armoury.
 
@@ -261,7 +261,7 @@ Confirm the changes to start your next hand. The layout stays locked between run
 
 ### Recover a crowded temple
 
-**Keep the board you have.** The Snake grows around Paths, even after an Atziri Rush up the middle. You don’t need to clear them first. Smithies and flexible layouts need more open space, so they can still suggest a rush.
+**Keep the board you have.** The Snake grows around Paths, even after an Atziri Rush up the middle. You don’t need to clear them first. Smithies, Full Temple with Snake off and temples with a different chain need more open space, so the solver can still suggest a rush there.
 
 | What you see | What to do |
 | --- | --- |
@@ -269,7 +269,7 @@ Confirm the changes to start your next hand. The layout stays locked between run
 | **Reconnect the chain** | Connect the rooms cut off from the entrance. Check the suggested card and its exits. |
 | **Run for space** | No card fits right now. Do a normal run and check what clears. |
 | **Keep your farm** | Skip the bosses. Run the rooms you have and check which spaces open up. |
-| **Rush to clear space** | For Smithies and flexible layouts. Choose this if you can afford to lose rooms. Boss kills put more tiles at risk. |
+| **Rush to clear space** | Not for the Snake. Choose this if you can afford to lose rooms. Boss kills put more tiles at risk. |
 
 **How Paths disappear.** The game picks about a tenth of your tiles when you enter and removes them when you close the temple. You can lose a Path or a room. Loose tiles go first, the ones nothing else depends on. That’s why side rooms protect your chain. If there aren’t enough of them, a room inside the chain turns into a Path.
 
@@ -288,7 +288,7 @@ If you get a **Sacrifice Room** card, mark only the tiles the game offers. The s
 
 These screenshots show a typical test game with random cards and losses. Yours can go faster or slower.
 
-If you play Smithies or a flexible layout and select **Rush to clear space**, the switch is temporary. The solver saves the Uromoti you need and returns to farming once there’s space to build. If Royal Access is exposed, it keeps you on the boss route. You can switch back sooner. Your farming history, room target and Snake setting stay intact. **Start over** only clears the planner.
+If you select **Rush to clear space** in one of the other strategies, the switch is temporary. The solver saves the Uromoti you need and returns to farming once there’s space to build. If Royal Access is exposed, it keeps you on the boss route. You can switch back sooner. Your farming history, room target and Snake setting stay intact. **Start over** only clears the planner.
 
 <details>
 <summary><strong>Why the game might reject a Path</strong></summary>

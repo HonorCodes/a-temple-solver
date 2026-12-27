@@ -2189,7 +2189,7 @@ function showGuide() {
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
  <p>If a room became a Path, tap it and turn on <strong>Used to be a room</strong>. It still connects rooms, but new Paths and Generators need an original Path. The solver remembers conversions you record after a run.</p>
  <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. If you draw <strong>Sacrifice Room</strong>, mark the tiles the game offers. The solver checks which cuts keep the rest connected.</p>
- <p>Your Snake grows around Paths, so you don’t need to clear them. In Smithies and flexible layouts, <strong>Rush to clear space</strong> can start a temporary boss rush. Boss kills put more tiles at risk, including rooms you want to keep. The solver returns to farming once there’s space. You can switch back sooner.</p>
+ <p>Your Snake grows around Paths, so you don’t need to clear them. In Smithies, with Snake off or with a different chain, <strong>Rush to clear space</strong> can start a temporary boss rush. Boss kills put more tiles at risk, including rooms you want to keep. The solver returns to farming once there’s space. You can switch back sooner.</p>
  <p><strong>Start over</strong> only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>

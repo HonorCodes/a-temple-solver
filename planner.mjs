@@ -23,6 +23,7 @@ const readyWorth = [11, 6, 3, 1.5]
 const roomWorth = 110
 const lostLab = 130
 const sealedTile = 60
+const cutOff = 20
 const [freePaths, pathCost] = [16, 5]
 const lossRate = 1 / 8
 const [shortlist, width] = [40, 9]
@@ -117,9 +118,22 @@ function tiersBlockingLab(b, cells, i) {
 }
 
 function sealedOff(b, { cells, feeds }, i) {
-  if (cells[i] === 'path' || feeds.get(i).some((j) => !b[j])) return false
-  const near = adj[i].filter((j) => b[j])
-  return near.length > 0 && !eligible(b, i, tile(cells[i]), near, new Set(near))
+  if (cells[i] === 'path') return false
+  const fits = (board) => {
+    const near = adj[i].filter((j) => board[j])
+    return !near.length || eligible(board, i, tile(cells[i]), near, new Set(near))
+  }
+  const open = feeds.get(i).filter((j) => !b[j])
+  if (open.length > 1 || fits(b)) return false
+  if (!open.length) return true
+  const next = b.slice()
+  next[open[0]] = tile(cells[open[0]])
+  return !fits(next)
+}
+
+function wayBack(b, road, cut) {
+  const gaps = cut.flatMap((i) => adj[i].flatMap((j) => (b[j] ? [] : [road[j]])))
+  return steps[Math.min(13, Math.round(Math.min(...gaps, 13)))]
 }
 
 function appraise(state, goal) {
@@ -128,12 +142,13 @@ function appraise(state, goal) {
   const { reach, road, missing } = reachCosts(b, active, goal)
   const ready = {}
   const extraPaths = b.filter((c, i) => c?.id === 'path' && cells[i] !== 'path').length
+  const cut = wanted.filter((i) => !active.has(i) && isMatch(cells[i], b[i]))
   let score = -26 * state.stored - pathCost * Math.max(0, extraPaths - freePaths)
+  if (cut.length) score += cutOff * cut.length * (1 + wayBack(b, road, cut))
   for (const i of wanted) {
     const c = b[i]
-    if (!c) continue
+    if (!c || cut.includes(i)) continue
     if (!isMatch(cells[i], c)) score -= c.id === 'path' ? 7 : 30
-    else if (!active.has(i)) score += 60
     else score += 90 + (adj[i].some((j) => cells[j] && isMatch(cells[j], b[j]) && connects(c, b[j], i, j)) ? 10 : 0)
   }
   for (const i of missing) {
@@ -150,6 +165,7 @@ function appraise(state, goal) {
   else if (boss >= 0 && active.has(boss) && boss !== goal.home) score -= 25
   state.reach = reach
   state.road = road
+  state.cut = cut
   return score
 }
 
@@ -158,6 +174,7 @@ function grow(state, card, index, i, goal, cap) {
   const active = reachable(b)
   if (!active.has(i) || royalAtRisk(b, active)) return null
   for (const j of state.active) if (!active.has(j)) return null
+  if (state.active.has(goal.boss) && stepsTo(b, goal.boss) < stepsTo(state.b, goal.boss)) return null
   const next = {
     b,
     active,
@@ -169,18 +186,18 @@ function grow(state, card, index, i, goal, cap) {
   return next
 }
 
-function brokenAt({ b, active }, cells, i, near) {
-  const cut = adj[i].some((j) => !active.has(j) && isMatch(cells[j], b[j]))
-  return cut && !eligible(b, i, tile(cells[i]), near, active)
+function brokenAt({ b, active, cut }, cells, i, near) {
+  return adj[i].some((j) => cut.includes(j)) && !eligible(b, i, tile(cells[i]), near, active)
 }
 
 function targetMoves(state, cards, goal, cap) {
-  const { b, active, reach, road } = state
+  const { b, active, reach, road, cut } = state
   const { cells, later, exits, wanted } = goal
   const seen = new Set()
   const next = []
   const frontier = options(b, active)
-  const needs = wanted.filter((i) => !b[i] && !later(i) && reach[i] > 0 && Number.isFinite(reach[i]))
+  const missing = wanted.filter((i) => !b[i] && !later(i) && reach[i] > 0 && Number.isFinite(reach[i]))
+  const needs = missing.concat(cut)
   for (const index of state.remaining) {
     const card = cards[index]
     const key = card.id + card.mask
@@ -190,7 +207,7 @@ function targetMoves(state, cards, goal, cap) {
     for (const [i, near] of frontier) {
       const wants = cells[i]
       const standsIn = wants && wants !== card.id && card.id !== 'path'
-      if (later(i) || goal.aside(i) || (standsIn && !brokenAt(state, cells, i, near))) continue
+      if (later(i) || (goal.aside(i) && !cut.length) || (standsIn && !brokenAt(state, cells, i, near))) continue
       if (wants === card.id) {
         const exit = exits.get(i) ?? 0
         if ((card.mask & exit) === exit && eligible(b, i, card, near, active)) spots.push([i, -100])
@@ -237,15 +254,16 @@ function looseTiles(b, active) {
   return [...active].filter((i) => i !== entrance && b[i].id !== 'architect' && !cuts.has(i) && !b[i].locked)
 }
 
-function expectedLoss({ b, active }, { cells }) {
-  const loose = looseTiles(b, active)
-  const own = loose.filter((i) => isMatch(cells[i], b[i])).length
-  const lost = active.size * lossRate
-  return own * Math.min(1, lost / loose.length) + Math.max(0, lost - loose.length)
-}
-
-function outlook(state, goal) {
-  return (state.outlook ??= state.score - roomWorth * expectedLoss(state, goal))
+function outlook(state, { cells }) {
+  if (state.outlook === undefined) {
+    const { b, active, score } = state
+    const loose = looseTiles(b, active)
+    const own = loose.filter((i) => isMatch(cells[i], b[i])).length
+    const lost = active.size * lossRate
+    state.outlook = score - roomWorth * own * Math.min(1, lost / loose.length)
+    state.unshielded = Math.max(0, lost - loose.length)
+  }
+  return state.outlook
 }
 
 function exposesSpy({ b, active, moves }, cap) {
@@ -275,19 +293,18 @@ function stepsTo(b, to) {
 }
 
 function addSpares(state, cards, goal, cap, rules) {
-  const away = stepsTo(state.b, goal.boss)
-  const worth = (s) => outlook(s, goal) + lootValue(totals(s.b, s.active, rules))
+  const worth = (s) => outlook(s, goal) - roomWorth * s.unshielded + lootValue(totals(s.b, s.active, rules))
   function add(best, indexes) {
     let most = worth(best)
     let pick
     for (const index of indexes)
       for (const [i, near] of options(best.b, best.active)) {
-        if (goal.cells[i] || goal.landing.has(i) || goal.aside(i)) continue
+        if (goal.cells[i] || goal.landing.has(i) || (goal.aside(i) && !best.cut.length)) continue
         if (!eligible(best.b, i, cards[index], near, best.active)) continue
         const next = grow(best, cards[index], index, i, goal, cap)
         if (!next || next.score < best.score - 1 || endangersLab(best.b, next)) continue
         const total = worth(next)
-        if (total <= most || stepsTo(next.b, goal.boss) < away) continue
+        if (total <= most) continue
         most = total
         pick = next
       }
@@ -340,7 +357,7 @@ function search(board, cards, playable, goal, cap) {
   return { ...safe, remaining: safe.remaining.concat(spies) }
 }
 
-export function layoutPlan(board, hand, inventory, layout, farm, rules) {
+function layoutPlan(board, hand, inventory, layout, farm, rules) {
   const cards = turnCards(hand, inventory)
   const goal = goalFor(board, layout)
   const playable = cards.flatMap((c, i) => (offered.includes(c.id) ? [i] : []))

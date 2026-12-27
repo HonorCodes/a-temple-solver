@@ -574,6 +574,30 @@ test('a room that fits once a side room opened its tile is not left in hand', ()
   assert.equal(plan.board[69]?.id, 'armoury')
 })
 
+test('the solver never cuts the way to a connected Architect short', () => {
+  const mixed = [tile('path', 1, 3), tile('smithy'), tile('path', 1, 11), tile('synth'), tile('golem'), tile('thaumaturge')]
+  for (const [board, boss] of [[finished, 32], [flip(finished), 30]])
+    for (const cards of [mixed, hand('path', 'path', 'path', 'garrison')])
+      assert.equal(distance(play(board, cards).board, boss), 50)
+})
+
+test('Paths lead back to a part of the chain that is cut off', () => {
+  for (const cell of [10, 13, 25, 34]) {
+    const broken = finished.slice()
+    broken[cell] = null
+    assert.ok(!reachable(broken).has(32), coord(cell))
+    assert.ok(reachable(play(broken, hand('path', 'path', 'path', 'path')).board).has(32), coord(cell))
+  }
+})
+
+test('the right room goes in even when the tile beside it can no longer be filled', () => {
+  const board = finished.slice()
+  board[36] = board[27] = null
+  const plan = play(board, hand('smithy', 'golem', 'path', 'path'))
+  assert.equal(plan.board[36]?.id, 'smithy')
+  assert.ok(reachable(plan.board).has(32))
+})
+
 test('a stored Royal Access does not keep the Architect in the way', () => {
   const board = start()
   board[67] = tile('architect')
