@@ -48,6 +48,7 @@ import {
   atziriDoor,
   displayedTotals,
   forecast,
+  levelsOffAt,
   recoveryPlan,
   snakeGuide,
   pace,
@@ -463,8 +464,11 @@ const priorities = ['rarity', 'packs', 'rare', 'chestRarity', 'rareChests', 'rar
 function estimateText({ runs, maps, rebuild }, farm = state.farm) {
   if (rebuild) return 'Rebuild needed'
   if (runs === 0) return 'Room target met'
-  if (runs === null)
+  if (runs === null) {
+    const level = levelsOffAt(farm)
+    if (level) return 'Levels off near ' + level + (level === 1 ? ' room' : ' rooms')
     return farm.history.length < 3 ? 'Map estimate · ' + farm.history.length + '/3 runs' : 'Growth stalled'
+  }
   return `≈ ${maps} ${maps === 1 ? 'map' : 'maps'} · ${runs} ${runs === 1 ? 'run' : 'runs'}`
 }
 function strategy() {
@@ -753,7 +757,9 @@ function showForecast() {
         : n < 3
           ? 'After each run, update the board or select Nothing changed.'
           : f.runs === null
-            ? 'At this pace losses catch up before your goal. Rebuild side branches or lower the target.'
+            ? levelsOffAt(farm)
+              ? 'At that size you lose as many rooms as you add. Side rooms help, boss kills hurt. You can also lower the target.'
+              : 'Your last runs didn’t leave you with more rooms. Normal runs free up tiles for new ones.'
             : 'These totals cover the remaining runs and maps.'
     hint.textContent =
       advice + ' Ten runs cost 60 crystals, about ' + tenMaps + ' ' + (tenMaps === 1 ? 'map.' : 'maps.')

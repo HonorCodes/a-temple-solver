@@ -305,7 +305,7 @@ Tap the row below your bonuses. Set your goal, crystals per map and clear times.
 
 After three recorded runs, the solver estimates your remaining runs, maps and time. It uses up to six recent runs to measure how many rooms you add and what fraction you lose. Paths, the Architect and utility rooms do not count toward the goal.
 
-**Growth stalled** means the estimated losses catch up with growth before the goal. Improve upkeep or set a smaller goal. **Rebuild needed** means there are too few spaces left.
+**Levels off near 23 rooms** means that at that size you lose as many rooms as you add, so you won’t reach the goal at this pace. Keep more side rooms, skip the bosses or set a smaller goal. **Growth stalled** means your last runs didn’t leave you with more rooms. **Rebuild needed** means there are too few spaces left.
 
 | Crystals per map | Maps for ten runs from an empty bank |
 | ---------------: | -----------------------------------: |
