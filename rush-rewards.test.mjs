@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { eligible, options, place, reachable, royalAtRisk, start, tile } from './engine.mjs'
 import { bossRoute, calculatePlan, doorsNeed, rushPlan } from './rush.mjs'
+import { initial } from './state.mjs'
 
 function approach() {
   const board = start()
@@ -239,11 +240,13 @@ test('a route that is already open gains a side room, or stays as it is when no 
   assert.ok(doorsNeed(stuck.board) > 0)
 })
 
+const cellAt = (name) => 'ABCDEFGHI'.indexOf(name[0]) + 9 * (Number(name[1]) - 1)
+
 function temple(layout) {
   const board = start()
   for (const entry of layout.trim().split(/\s+/)) {
     const [cells, id, value] = entry.split(':')
-    const [first, last = first] = cells.split('-').map((c) => 'ABCDEFGHI'.indexOf(c[0]) + 9 * (Number(c[1]) - 1))
+    const [first, last = first] = cells.split('-').map(cellAt)
     for (let i = first; i <= last; i += 9)
       board[i] = id === 'path' ? tile(id, 1, Number(value ?? 15)) : tile(id, Number(value ?? 1))
   }
@@ -324,4 +327,56 @@ test('Rush adds rooms in front of the Architect when his chamber hides the rest 
   assert.equal(doorsNeed(plan.board), 0)
   assert.equal(plan.route.stage, 'architect')
   checkMoves(board, plan)
+})
+
+function wornTemple(layout, formerRooms) {
+  const board = temple(layout)
+  for (const name of formerRooms.split(' ')) board[cellAt(name)] = { ...tile('path'), converted: true }
+  return board
+}
+
+function turnsToAtziri(board, hand, limit = 12) {
+  for (let turn = 1; turn <= limit; turn++) {
+    const plan = calculatePlan({ ...initial(), rush: true, board, hand })
+    checkMoves(board, plan)
+    board = plan.board
+    if (plan.route.stage === 'atziri' && plan.route.ready && !doorsNeed(board)) return turn
+  }
+  return Infinity
+}
+
+test('Rush builds a road with Paths instead of waiting for rooms that match the shorter way', () => {
+  const board = wornTemple('E7-E8:path F7:path D7:path C7:path B6-B7:path D3:spymaster C3:architect C1:access', 'D4 D5 D6')
+  const paths = [15, 13, 7].map((mask) => tile('path', 1, mask))
+  const first = calculatePlan({ ...initial(), rush: true, board, hand: paths })
+  assert.equal(first.moves.length, 3)
+  assert.ok(turnsToAtziri(board, [...paths, tile('vault')]) <= 4)
+})
+
+test('Rush walks around Royal Access when the hand cannot pass it and reach E1 in one turn', () => {
+  const board = wornTemple('E8:path D6-D8:path E6:path F7-F8:path G7:path D3:architect F5:access', 'D4 D5')
+  const paths = [15, 15].map((mask) => tile('path', 1, mask))
+  assert.ok(calculatePlan({ ...initial(), rush: true, board, hand: paths }).moves.length)
+  assert.ok(turnsToAtziri(board, [...paths, tile('vault'), tile('garrison')]) <= 6)
+})
+
+test('Rush keeps rooms off the road until one of them can finish it', () => {
+  const far = temple('E3:architect')
+  const hand = ['garrison', 'commander', 'garrison', 'armoury'].map((id) => tile(id))
+  const step = calculatePlan({ ...initial(), rush: true, board: far, hand: [tile('path', 1, 5), ...hand.slice(0, 2)] })
+  assert.deepEqual(step.moves.map((m) => step.cards[m.index].id), ['path'])
+  const near = temple('E5-E8:path E3:architect')
+  const last = calculatePlan({ ...initial(), rush: true, board: near, hand })
+  assert.equal(last.route.ready, true)
+  checkMoves(near, last)
+})
+
+test('a finish that opens both boss doors beats a shorter one that leaves them shut', () => {
+  const board = temple('E5-E8:path E3:path E2:access E4:architect')
+  const ids = ['synth', 'path', 'thaumaturge', 'surgeon', 'garrison', 'sacrifice', 'generator', 'corruption']
+  const plan = calculatePlan({ ...initial(), rush: true, board, hand: ids.map((id) => tile(id)) })
+  assert.equal(plan.route.ready, true)
+  assert.equal(doorsNeed(plan.board), 0)
+  const shut = temple('E1-E8:path D1:access')
+  assert.deepEqual(calculatePlan({ ...initial(), rush: true, board: shut, hand: [tile('path')] }).moves, [])
 })

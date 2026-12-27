@@ -124,7 +124,7 @@ function rushRewards(board, projected, cards, open) {
     }
     choices.sort(
       (a, b) =>
-        a.route.gaps.length - b.route.gaps.length ||
+        a.route.steps - b.route.steps ||
         Number(a.route.detour) - Number(b.route.detour) ||
         a.moves.length - b.moves.length ||
         a.route.cost - b.route.cost ||

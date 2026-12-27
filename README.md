@@ -126,7 +126,7 @@ If you already ran with Royal Access connected and E1 out of reach, select **Alr
 
 The Architect and console rewards can connect rooms already on the board. To build past them, you still need a Path or a compatible room beside the new tile.
 
-Rush favors the quickest route to another vault opening. It checks the route again after the Architect moves. It can use spare Paths to approach E1 before you have Royal Access. Rush runs stay out of the farming estimate.
+Rush favors the quickest route to another vault opening. It builds the road with Paths, so your next hand can pick up where you left off, and goes around Royal Access when the short way would open it too early. It checks the route again after the Architect moves. It can use spare Paths to approach E1 before you have Royal Access. Rush runs stay out of the farming estimate.
 
 On equally fast routes, Rush favors nearby currency, gems and useful modifiers. It can use a spare card for loot without spending a medallion or delaying the fight. No confirmed room bonus raises the drop rate of either Lineage gem.
 
