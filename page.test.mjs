@@ -10,7 +10,7 @@ test('the page requests every script it needs up front and nothing it does not',
   for (const name of needed) for (const next of imports(name)) needed.add(next)
   const preloaded = [...read('index.html').matchAll(/rel="modulepreload" href="\.\/([\w-]+\.mjs)"/g)].map((m) => m[1])
   assert.deepEqual([...preloaded, 'app.mjs'].sort(), [...needed].sort())
-  for (const later of ['blueprint.mjs', 'builder.mjs', 'custom.mjs', 'capture.mjs']) {
+  for (const later of ['builder.mjs', 'capture.mjs']) {
     assert.ok(!needed.has(later), later + ' should only load on demand')
     assert.ok(read(later).length)
   }

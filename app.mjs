@@ -119,12 +119,12 @@ function calculate(kind) {
     render()
     if (modal.open && modal.querySelector('#modifierList')) updateModifiers()
   }
-  async function local() {
+  function local() {
     if (running !== job || state !== job.snapshot) return
     worker?.terminate()
     worker = null
     try {
-      finish(await planTurn(data))
+      finish(planTurn(data))
     } catch (error) {
       if (running === job) {
         running = null
@@ -2168,12 +2168,12 @@ function showGuide() {
  <p><strong>Restricted vaults.</strong> Loot Kishara’s Vault for currency and the Vault of Reverence for a random Lineage gem. Once connected, these vaults usually disappear on exit. No extra losses elsewhere are confirmed for opening them.</p>
  <p><strong>Room bonuses.</strong> Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Treasure Vaults, Corruption Chambers and Sacrificial Chambers.</p>
  <p><strong>Repeated rooms.</strong> Different tiers still count as the same room. We estimate full value for your best three copies, then 50%, 25% and so on. Check the Temple Console for exact totals.</p>
- <p><strong>Room loss.</strong> Each run can remove random rooms. Boss kills increase losses. An ordinary Treasure Vault has one tier. Leave its central vault closed for a chance to keep the rarity bonus.</p>
- <p><strong>Architect.</strong> Defeat him for new offers or to move his room. Once you finish the chain, leave him alive to limit losses.</p>
+ <p><strong>Room loss.</strong> Each run removes about a tenth of your tiles, loose ones first. Side rooms protect the rest. Boss kills take more. An ordinary Treasure Vault has one tier. Leave its central vault closed for a chance to keep the rarity bonus.</p>
+ <p><strong>Architect.</strong> Defeat him for new offers or when he blocks your way. Every kill costs you more rooms, so leave him alive once your chain grows.</p>
  </details>
  <details class="medGuide"><summary>Build a Snake in Full Temple</summary>
  <p>Snake is on by default. To build without a fixed route, turn it off in Settings.</p>
- <p><strong>New temple.</strong> Use temporary Paths to reach B2. Place an Armoury at B1 and build along both edges. Save two Alchemy Labs, two Thaumaturges, a Corruption Chamber and an Armoury on Uromoti. A Sacrificial Chamber completes the link.</p>
+ <p><strong>New temple.</strong> Follow the numbers. The solver fills the route from several sides, uses spare Paths to reach the next tiles and places spare rooms beside it to absorb losses. The hint shows how many of the 49 rooms are in place.</p>
  <p><strong>More rare monsters.</strong> When the plan pairs a Spymaster with a Garrison, place both this turn. The Garrison becomes Legion Barracks. An exposed Spymaster can disappear when you close the temple.</p>
  <p><strong>Existing chain.</strong> Follow the coordinates on your board. If you already have a Generator chain, keep the Path at E8 and build Smithies and Golem Works around the edge.</p>
  <p><strong>Temporary Paths.</strong> Only mark losses you see in game. The solver fills gaps as they open. Keep Alchemy Labs on the chain below tier III when possible.</p>
@@ -2189,8 +2189,8 @@ function showGuide() {
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
  <p>If a room became a Path, tap it and turn on <strong>Used to be a room</strong>. It still connects rooms, but new Paths and Generators need an original Path. The solver remembers conversions you record after a run.</p>
  <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. If you draw <strong>Sacrifice Room</strong>, mark the tiles the game offers. The solver checks which cuts keep the rest connected.</p>
- <p>If Paths block your Snake, <strong>Rush to clear space</strong> starts a temporary boss rush. Boss kills put more tiles at risk, including rooms you want to keep. Match the survivors after each run.</p>
- <p>The solver returns to farming once there’s space. You can switch back sooner. <strong>Start over</strong> only resets this planner.</p>
+ <p>Your Snake grows around Paths, so you don’t need to clear them. In Smithies, with Snake off or with a different chain, <strong>Rush to clear space</strong> can start a temporary boss rush. Boss kills put more tiles at risk, including rooms you want to keep. The solver returns to farming once there’s space. You can switch back sooner.</p>
+ <p><strong>Start over</strong> only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>
  <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>

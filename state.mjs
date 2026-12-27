@@ -1,7 +1,8 @@
 import { architect, restoreEncounter } from './encounters.mjs'
-import { encodeLayout, layoutOf, layoutStatus, readCode } from './target.mjs'
+import { encodeLayout, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import { calculatePlan, doorsNeed } from './rush.mjs'
+import { followLayout } from './planner.mjs'
 import {
   afterRun,
   adjustTiers,
@@ -20,6 +21,7 @@ import {
   recoveryPlan,
   chainFor,
   farmingReserve,
+  layoutFor,
   valuableFarm,
   roomCount,
 } from './engine.mjs'
@@ -263,19 +265,19 @@ export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
   return { step, rewards: [], edits: {}, atziri: false, architectDefeated: false, sacrificed: false }
 }
 
-export const followsLayout = (state) => !!layoutOf(state) && (!state.hand || !royalAtRisk(state.board))
+const layoutInUse = (state) => (state.hand && royalAtRisk(state.board) ? null : layoutFor(state))
 
-export async function planTurn(state) {
-  if (!followsLayout(state)) return calculatePlan(state)
-  const { calculateCustom } = await import('./custom.mjs')
-  return calculateCustom(state)
+export function planTurn(state) {
+  const layout = layoutInUse(state)
+  return layout ? followLayout(state, layout) : calculatePlan(state)
 }
 
 export function skipFight(board, state, step) {
   if (state.rush || step === 'update') return false
   if (step === 'architect' && doorsNeed(board)) return true
+  const layout = step === 'architect' && layoutInUse({ ...state, board, hand: [] })
+  if (layout) return !layout.moveBoss
   const key = board.find((c) => c?.id === 'access')
-  if (step === 'architect' && followsLayout(state)) return !layoutStatus(board, layoutOf(state)).moveBoss
   if (step === 'architect' && (key || (state.smithies && state.atlasReady))) return true
   if (step === 'atziri' && (!state.atlasReady || key?.wanted)) return false
   const chain = chainFor(board, state)
