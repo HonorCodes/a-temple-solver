@@ -310,3 +310,16 @@ test('a Sacrifice Room card opens its own step and never joins the cards to plac
   assert.equal(after.run.step, 'update')
   assert.deepEqual(after.hand.map((c) => c.id), ['path', 'spymaster'])
 })
+
+test('a screenshot shows which Spymasters already used Quipolatl', () => {
+  const state = { ...initial(), phase: 'plan', atlasReady: true, inventory: ['upgrade'] }
+  const lab = { id: 'alchemy', t: 2, upgraded: true }
+  const board = { 76: tile('path'), 67: tile('path'), 66: { id: 'spymaster', t: 3 }, 58: lab }
+  const target = (capture) => calculatePlan(reload(applyCapture(state, { board: capture }))).spend.map((s) => s.i)
+  assert.deepEqual(target(board), [66])
+  const used = { ...board, 66: { ...board[66], upgraded: true } }
+  assert.deepEqual(target(used), [])
+  const later = applyCapture(applyCapture(state, { board: used }), { board })
+  assert.equal(later.board[66].upgraded, true)
+  assert.equal(applyCapture(state, { board: { ...used, 66: { ...used[66], t: 1 } } }).board[66].upgraded, undefined)
+})

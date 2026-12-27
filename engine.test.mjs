@@ -793,6 +793,7 @@ test('Atziri requires both Royal Access and E1, even if the Architect is reachab
   board[75] = tile('architect')
   board[77] = tile('access')
   board[50] = tile('commander')
+  board[59] = tile('garrison')
   assert.equal(bossRoute(board).ready, false)
   for (const i of [67, 58, 49, 40, 31, 22, 13]) board[i] = tile('path')
   const plan = rushPlan(board, [tile('path', 1, 5), tile('armoury')], [])
@@ -1461,9 +1462,9 @@ test('Transcendent Progress unlocks Quipolatl tier IV without raising the two-Th
 
 test('each Quipolatl gets a distinct target and tier IV takes priority over an earlier bonus', () => {
   const board = start()
-  board[67] = tile('commander', 3)
-  board[77] = tile('smithy', 3)
-  board[75] = tile('alchemy', 2)
+  board[67] = { ...tile('commander', 3), upgraded: false }
+  board[77] = { ...tile('smithy', 3), upgraded: false }
+  board[75] = { ...tile('alchemy', 2), upgraded: false }
   const inventory = ['reroll', 'upgrade', 'upgrade', 'waystone', 'upgrade', 'upgrade']
   const state = { board, hand: [], inventory }
   assert.deepEqual(calculatePlan(state).spend, [{ n: 1, i: 75 }])
@@ -1478,7 +1479,7 @@ test('each Quipolatl gets a distinct target and tier IV takes priority over an e
     [4, 4, 3],
   )
   assert.ok([67, 77, 75].every((i) => plan.board[i].upgraded))
-  assert.deepEqual(board[75], tile('alchemy', 2))
+  assert.deepEqual(board[75], { ...tile('alchemy', 2), upgraded: false })
   assert.deepEqual(calculatePlan({ ...state, board: afterRun(plan.board).board, progress: true }).spend, [])
 })
 
@@ -1498,10 +1499,10 @@ test('lower tier upgrades still count when power or a new neighbour raises the r
 
 test('spare upgrades stay in inventory for protected, spent, isolated and experience-only rooms', () => {
   const board = start()
-  board[67] = { ...tile('commander', 3), locked: true }
+  board[67] = { ...tile('commander', 3), locked: true, upgraded: false }
   board[75] = { ...tile('alchemy', 2), upgraded: true }
-  board[77] = tile('synth', 3)
-  board[0] = tile('smithy', 3)
+  board[77] = { ...tile('synth', 3), upgraded: false }
+  board[0] = { ...tile('smithy', 3), upgraded: false }
   board[68] = tile('architect')
   board[69] = tile('reward')
   const plan = calculatePlan({ board, hand: [], inventory: ['upgrade', 'upgrade'], progress: true })

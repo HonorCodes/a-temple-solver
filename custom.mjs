@@ -1,11 +1,12 @@
 import { adj, connects, direction, linked, pathAnchor, reachable } from './connections.mjs'
 import { rooms, offered } from './rooms.mjs'
-import { atlasRules, eligible, finishPlacements, lootValue, options, place, royalAtRisk, tile, totals, turnCards } from './engine.mjs'
-import { buildOrder, decodeLayout, layoutBoard } from './blueprint.mjs'
-import { entrance, isMatch, layoutStatus } from './target.mjs'
+import { atlasRules, eligible, finishPlacements, lootValue, markSpentUpgrades, options, place, royalAtRisk, tile, totals, turnCards } from './engine.mjs'
+import { buildOrder, layoutBoard } from './blueprint.mjs'
+import { entrance, isMatch, layoutStatus, readCode } from './target.mjs'
 
 const readyWorth = [11, 6, 3, 1.5]
 const roomWorth = 110
+const lostLab = 130
 const [freePaths, pathCost] = [16, 5]
 const [shortlist, width] = [40, 9]
 const steps = Array.from({ length: 14 }, (_, n) => 0.62 ** n)
@@ -18,7 +19,8 @@ function supports(from, id) {
 
 function goalFor(board, cells) {
   const { wanted: tiles, landing, boss, home, moveBoss } = layoutStatus(board, cells)
-  const wanted = buildOrder(cells) ?? tiles
+  const order = buildOrder(cells)
+  const wanted = order ?? tiles
   const rank = new Map(wanted.map((i, n) => [i, n]))
   const feeds = new Map(
     wanted.map((i) => [
@@ -32,7 +34,7 @@ function goalFor(board, cells) {
       .map((i) => [i, adj[i].reduce((mask, j) => mask | (cells[j] === 'generator' ? direction(i, j) : 0), 0)]),
   )
   const later = (i) => landing.has(i)
-  return { cells, wanted, landing, later, rank, feeds, exits, boss, home, moveBoss }
+  return { cells, wanted, landing, later, rank, feeds, exits, boss, home, moveBoss, buildable: !!order }
 }
 
 function roadCosts(b, active, { cells, landing }) {
@@ -76,6 +78,11 @@ function reachCosts(b, active, goal) {
   return { reach, road, missing }
 }
 
+function tiersBlockingLab(b, cells, i) {
+  if (cells[i] !== 'synth') return 0
+  return Math.max(...adj[i].map((j) => (cells[j] === 'garrison' && b[j]?.id === 'garrison' ? b[j].t - 1 : 0)))
+}
+
 function appraise(state, goal) {
   const { b, active } = state
   const { cells, wanted, later, boss, moveBoss } = goal
@@ -92,6 +99,7 @@ function appraise(state, goal) {
   }
   for (const i of missing) {
     if (later(i)) continue
+    if (goal.buildable) score -= lostLab * tiersBlockingLab(b, cells, i)
     if (reach[i] > 0) score += Number.isFinite(reach[i]) ? 7 * steps[Math.min(13, Math.round(reach[i]))] : -45
     else (ready[cells[i]] ??= []).push(i)
   }
@@ -294,10 +302,10 @@ export function customPlan(board, hand, inventory, cells, farm, rules) {
 }
 
 export function calculateCustom(state) {
-  const { cells } = decodeLayout(state.layout)
+  const { cells } = readCode(state.layout)
   const rules = atlasRules(state)
   if (!cells) return null
   if (!state.hand) return { board: layoutBoard(cells, rules.cap), steps: [] }
   if (state.skipReroll) rules.skipReroll = true
-  return customPlan(state.board, state.hand, state.inventory, cells, state.farm, rules)
+  return customPlan(markSpentUpgrades(state.board), state.hand, state.inventory, cells, state.farm, rules)
 }

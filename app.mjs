@@ -1,4 +1,4 @@
-import { bossRoute, hasRitualRoom, ritualNeedsRoom } from './rush.mjs'
+import { bossRoute, doorsNeed } from './rush.mjs'
 import { architect, chamber, canMark, newEncounter, pool, planEncounter } from './encounters.mjs'
 import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
@@ -565,10 +565,13 @@ function planningHint() {
   if (royalAtRisk(state.board) || beginRun(state.board, state).step === 'atziri') return rushNote(state.board)
   return recoveryHint() || chainHint(state.board)
 }
-function routeStatus(route) {
+const lockedDetail =
+  'The Architect and Royal Access open once you complete half of the temple’s rooms. Paths don’t count, and you can’t reach rooms behind those doors.'
+function routeStatus(route, board) {
   if (route.stage === 'missing') return 'Mark the Architect or Royal Access'
   if (!route.tiles.length) return 'Route blocked · Check the layout'
   const target = route.stage === 'atziri' ? 'Atziri' : 'Architect'
+  if (route.ready && doorsNeed(board)) return target + ' · Door locked'
   if (route.detour) return target + ' · Detour needed'
   return (
     target +
@@ -579,7 +582,7 @@ function routeStatus(route) {
 function keepAccess(label) {
   return hint(
     label,
-    'Royal Access can disappear after one run. Its ritual needs Atziri’s door at E1 and one completed room, so connect it only when you have both.',
+    'Royal Access can disappear after one run. You need E1 connected and half of the temple’s rooms complete to use it, so connect it only when you can do both.',
   )
 }
 function rushAction(route, board) {
@@ -592,15 +595,16 @@ function rushAction(route, board) {
       ? 'Defeat the Architect at ' + at + '. Open the console and choose Royal Access.'
       : 'Connect the Architect at ' + at + ' in a level 75+ temple.'
   if (!route.ready) {
-    const active = reachable(board)
-    const roomReady = hasRitualRoom(board)
-    if (active.has(atziriDoor))
-      return roomReady
-        ? 'E1 connected. Royal Access at ' + at + ' is next.'
-        : keepAccess('E1 connected. Place a room before you connect Royal Access at ' + at + '.')
+    const reached = reachable(board).has(atziriDoor)
+    const need = doorsNeed(board, reached ? 1 : 2)
+    const missing = need > 1 ? 'more rooms' : 'a room'
+    if (reached)
+      return need
+        ? keepAccess('E1 connected. Place ' + missing + ' before you connect Royal Access at ' + at + '.')
+        : 'E1 connected. Royal Access at ' + at + ' is next.'
     if (route.target === atziriDoor) return 'Connect Royal Access at E1.'
     return keepAccess(
-      'Don’t connect Royal Access at ' + at + ' until you can reach E1' + (roomReady ? '.' : ' and have a room.'),
+      'Don’t connect Royal Access at ' + at + ' until you can reach E1' + (need ? ' and have ' + missing + '.' : '.'),
     )
   }
   return (
@@ -620,10 +624,12 @@ function rushNote(board) {
   }
   const route = bossRoute(board)
   if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
-  if (route.stage === 'atziri' && route.ready && ritualNeedsRoom(board)) {
-    const detail =
-      'The ritual needs one completed room first. Paths, vaults from the console and rooms behind Royal Access don’t count.'
-    return `<div class="rushNote danger" role="alert"><strong>Connect a room before you open the temple.</strong> ${hint('Royal Access can’t be completed with Paths alone.', detail)}</div>`
+  const need = route.ready ? doorsNeed(board) : 0
+  if (need) {
+    const missing = need > 1 ? 'more rooms' : 'a room'
+    if (route.stage === 'architect')
+      return `<div class="rushNote"><strong>Connect ${missing} to open the Architect’s door.</strong> ${hint('He stays locked this run.', lockedDetail)}</div>`
+    return `<div class="rushNote danger" role="alert"><strong>Connect ${missing} before you open the temple.</strong> ${hint('Royal Access will stay locked, and you could lose it.', lockedDetail)}</div>`
   }
   const text = rushAction(route, board)
   if (rushPreview()?.route.ready && !route.ready) {
@@ -635,7 +641,7 @@ function rushNote(board) {
 }
 function bossView() {
   const { route, board } = plan
-  return `<h2>${routeStatus(route)}</h2>${rushNote(board)}
+  return `<h2>${routeStatus(route, board)}</h2>${rushNote(board)}
     <p>Teal marks the route. ${route.gaps.length ? 'Dashed tiles need future cards.' : ''}</p>
     ${button('view:plan', 'Back to this turn', 'primary')}`
 }
@@ -677,7 +683,7 @@ function renderSummary(board, active) {
         ' · ' +
         finish.moves.length +
         (finish.moves.length === 1 ? ' placement' : ' placements')
-      : route && routeStatus(route)
+      : route && routeStatus(route, board)
   const title = hint(heading, 'The three highest tiers of each room type count in full. We estimate half the bonus for the fourth copy, a quarter for the fifth and so on.')
   const bonuses = `<div class="row"><h3>${title}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
     <dl class="bonuses">${cells}</dl>`
@@ -1029,6 +1035,8 @@ function skipAtziri() {
 function architectAdvice(board) {
   if (state.rush || beginRun(board, state).step !== 'architect') return ''
   const skip = skipFight(board, state, 'architect')
+  if (doorsNeed(board))
+    return `<div class="rushNote"><strong>${hint('The Architect’s door is locked', lockedDetail + ' Connect more in front of him to fight.')} · ${coord(architect(board))}</strong></div>`
   const detail = skip
     ? 'The fight risks extra rooms. Loot what you can reach without crossing his chamber.'
     : layoutOf(state)
@@ -1518,7 +1526,8 @@ function review() {
       button('edit', 'Edit layout', 'primary') +
       '</div>'
     )
-  const skip = !moves && !reroll && (state.hand.length || state.rush)
+  const shut = plan.route?.stage === 'atziri' && plan.route.ready && doorsNeed(plan.board) > 0
+  const skip = !moves && !reroll && !shut && (state.hand.length || state.rush)
   const keepRooms = state.rush || reroll ? '' : preserve(plan.board)
   const visit = reroll ? '' : visitRooms(plan.board)
   const actions = roomMedallions(state, plan)

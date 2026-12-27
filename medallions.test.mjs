@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { afterRun, tile, paths, place } from './engine.mjs'
+import { afterRun, coord, markSpentUpgrades, start, tile, paths, place } from './engine.mjs'
 import { calculatePlan } from './rush.mjs'
 import { biomes } from './rooms.mjs'
 import {
@@ -393,4 +393,73 @@ test('a migrated hand gets a fresh reroll decision while an unchanged review kee
   assert.equal(migrated.phase, 'plan')
   assert.equal(migrated.tryOne, false)
   assert.equal(calculatePlan(migrated).reroll, true)
+})
+
+function temple(layout) {
+  const board = start()
+  for (const entry of layout.trim().split(/\s+/)) {
+    const [cell, id, value] = entry.split(':')
+    const i = 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
+    board[i] = id === 'path' ? tile(id, 1, Number(value ?? 15)) : tile(id, Number(value ?? 1))
+  }
+  return board
+}
+const spent = (board) =>
+  markSpentUpgrades(board)
+    .flatMap((c, i) => (c?.upgraded ? [coord(i)] : []))
+    .sort()
+    .join(' ')
+
+const framed = `A1:gems A2:gems D2:commander E2:garrison:4 F2:architect B3:path:7 C3:synth D3:generator E3:armoury:2
+  B4:path:7 C4:commander:2 D4:path E4:alchemy:2 F4:corruption:4 G4:sacrifice A5:smithy:2 B5:path C5:vault D5:path
+  E5:generator:3 F5:thaumaturge A6:golem B6:path:13 D6:path E6:spymaster F6:legion:4 H6:tablets B7:path C7:path
+  D7:path F7:armoury G7:garrison:2 B8:path:7 C8:path D8:path:11 E8:path F8:generator E9:path F9:generator I9:reward`
+
+test('a tier the neighbors cannot explain means Quipolatl was already used on that room', () => {
+  assert.equal(spent(temple(framed)), 'C4 E2 E4 E5 F4 F6')
+  for (const [layout, used] of [
+    [
+      `H1:tablets D3:smithy E3:armoury:2 H3:architect D4:commander:3 E4:garrison:3 C5:sacrifice D5:garrison:3
+       B6:garrison:2 C6:corruption:2 D6:path F6:legion:3 G6:armoury A7:garrison:2 B7:commander:3 C7:alchemy:2
+       D7:path:11 E7:path F7:spymaster G7:legion:3 B8:garrison:3 C8:armoury:2 E8:path F8:golem:2 D9:generator
+       E9:path F9:vault`,
+      'C7 D4 D5',
+    ],
+    [
+      `H2:commander:2 I2:garrison:3 D3:golem E3:path H3:garrison:3 I3:armoury E4:path F4:path:14 G4:path H4:path
+       E5:path H5:smithy:3 I5:golem E6:path H6:armoury:2 E7:path C8:thaumaturge D8:corruption:2 E8:path F8:vault
+       E9:path`,
+      'H5',
+    ],
+    ['E9:path E8:path D8:synth:3 D7:surgeon:3 F8:thaumaturge:2 G8:sacrifice:2 E7:path F7:generator', ''],
+    ['E9:path E8:path D8:spymaster:3 F8:sacrifice:3', ''],
+  ])
+    assert.equal(spent(temple(layout)), used)
+})
+
+test('blue upgrades only go to rooms the game still lets you raise', () => {
+  const open = ['A5', 'A6', 'C3', 'D2', 'D3', 'E3', 'E6', 'F5', 'F7', 'F8', 'F9', 'G4', 'G7']
+  for (const mode of [{}, { snake: false }, { smithies: true }])
+    for (const copies of [1, 2, 4]) {
+      const state = { ...initial(), ...mode, phase: 'review', atlasReady: true, progress: true, board: temple(framed) }
+      const plan = calculatePlan({ ...state, inventory: Array(copies).fill('upgrade') })
+      const targets = plan.spend.map((s) => coord(s.i))
+      assert.ok(targets.every((cell) => open.includes(cell)), targets.join(' '))
+      if (!mode.smithies) assert.equal(targets.length, copies)
+    }
+  const state = { ...initial(), phase: 'review', board: temple(framed) }
+  assert.equal(recordPlan(state, calculatePlan(state)).board[40].upgraded, true)
+})
+
+test('a used room keeps its extra tier when a new neighbor raises it', () => {
+  const board = markSpentUpgrades(temple('E9:path E8:path D8:generator:3 C8:thaumaturge'))
+  const next = place(board, 57, tile('sacrifice'), 4)
+  assert.equal(next[66].t, 4)
+  const plan = calculatePlan({ ...initial(), board: next, atlasReady: true, inventory: ['upgrade', 'upgrade', 'upgrade'] })
+  assert.ok(plan.spend.length && plan.spend.every((s) => s.i !== 66))
+  const unused = { ...initial(), atlasReady: true, inventory: ['upgrade'] }
+  unused.board = temple('E9:path E8:path D8:garrison:3')
+  assert.deepEqual(calculatePlan(unused).spend, [])
+  unused.board[66].upgraded = false
+  assert.deepEqual(calculatePlan(unused).spend, [{ n: 0, i: 66 }])
 })

@@ -214,7 +214,7 @@ function tooltip(image, geometry) {
   }
 }
 
-export function readLayout(image, geometry, templates, readGround, readTier) {
+export function readLayout(image, geometry, templates, readGround, readTier, raisedByMedallion) {
   const board = {},
     uncertain = []
   if (!geometry) return { board: null, uncertain }
@@ -265,6 +265,7 @@ export function readLayout(image, geometry, templates, readGround, readTier) {
       const level = rooms[id].max > 1 ? readTier(image, cx, cy, dx, dy) : 1
       const tier = level >= minimum(id) && level <= rooms[id].max ? level : null
       board[i] = { id, t: tier }
+      if (tier > minimum(id) && raisedByMedallion(image, cx, cy, dx, dy)) board[i].upgraded = true
       if (!tier || score - second < 0.07 || score < 0.49) uncertain.push(i)
     } else uncertain.push(i)
   }

@@ -120,7 +120,7 @@ Select **Atziri Rush** to farm Atziri for Zerphi’s Infamy and Atziri’s Commu
 2. Watch the teal route as you add cards. Dashed tiles show gaps. When the hand can finish the route, the board shows the number of placements. Select **Solve rush** and follow the numbers.
 3. Select **Architect defeated** after the fight. Enter all the cards you see, including Royal Access if offered. Mark the highlighted tiles once and select **Solve rewards**. Rush can use another reward to close a gap.
 4. **Keep Royal Access separate until you can also reach E1.** You can reach E1 first or finish both routes in one turn. A vault can connect the two. Entering with only Royal Access connected risks losing the chamber on exit.
-5. When both connect to the entrance, complete the Royal Access ritual. It needs one completed room first, so Rush puts a room on the route. With no room to place, it keeps Royal Access apart until your next hand. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
+5. When both connect to the entrance, complete the Royal Access ritual. Its door and the Architect’s stay locked until you complete half of the temple’s rooms. Rush adds rooms in front of them or links the ones behind. If it can’t, it keeps Royal Access apart until your next hand. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
 If you already ran with Royal Access connected and E1 out of reach, select **Already ran?** Review the rooms that survived. The solver clears unconfirmed cards and keeps your medallions.
 
@@ -179,7 +179,7 @@ Once the chain connects, **leave the Architect alive and skip Atziri**. Take Arm
 
 Keep the temporary road while you need it to place rooms. The [recovery example](#recover-a-crowded-temple) shows when to keep a Path and when to let it go.
 
-**Depot** is a tier I Armoury. **Barracks** is a tier II Garrison. Away from a Path, a room can only join another room if one of them gains from it. One Armoury already gives a Garrison its bonus, so a second Armoury there needs a Path beside it. The same goes for a second Golem Works on a Smithy, or a second Smithy on an Armoury.
+**Depot** is a tier I Armoury. **Barracks** is a tier II Garrison. Away from a Path, a room can only join another room if one of them gains from it. One Armoury already gives a Garrison its bonus, so a second Armoury there needs a Path beside it. The same goes for a second Golem Works on a Smithy, or a second Smithy on an Armoury. A Synthflesh Lab only converts a tier I Garrison, so place it before the Commander or Armoury.
 
 ### Build a Smithy farm
 
@@ -249,7 +249,7 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Leave the central vault closed if you want to keep a Treasure Vault.** You can clear the monsters. The room can still disappear at random.
 - **Skip devices in rooms you want to keep.** Using the Soul Core Infuser, Gem Corrupter, Corruption Altar or Morphology Mechanism destabilises its room.
 - **Watch exposed Spymasters.** One can die to upgrade another. Check the marked rooms after the run. A lock can protect an exposed Spymaster.
-- **Apply room medallions before you enter.** The solver marks most tier IV rooms as upgraded. If the game refuses a blue upgrade, tap it and select **Already used Quipolatl here**. The solver then picks another room.
+- **Apply room medallions before you enter.** The solver spots rooms that already used Quipolatl by their tier, and screenshots show the rest. If the game refuses a blue upgrade, tap it and select **Already used Quipolatl here**. The solver then picks another room.
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
 - **Leave room for repairs.** Keep spare rooms with a single connection. The solver uses your last three runs to estimate how many you need. Save room medallions for breaks in the chain. You can still lose rooms along the route.
 - **Choose when to fight bosses.** Defeat the Architect for fresh offers or to move his room. Defeating either boss increases losses. Leave the Architect alive once he anchors your farm.

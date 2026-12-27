@@ -393,3 +393,20 @@ export function readTier(image, x, y, dx, dy) {
   if (bars.some((v, i) => i && v - bars[i - 1] > 0.158 * dx)) return null
   return bars.length
 }
+
+export function raisedByMedallion({ pixels, w, h }, x, y, dx, dy) {
+  const samples = []
+  const [left, right] = [Math.round(x + 0.16 * dx), Math.floor(x + 0.5 * dx)]
+  const [first, last] = [Math.round(y + 0.225 * dy), Math.round(y + 0.39 * dy)]
+  if (left < 0 || right >= w || first < 0 || last >= h) return false
+  for (let j = first; j <= last; j++)
+    for (let i = left; i <= right; i++) {
+      const k = (j * w + i) * 4
+      samples.push([pixels[k + 1], pixels[k]])
+    }
+  samples.sort(([a], [b]) => a - b)
+  const bright = samples[Math.floor(samples.length * 0.97)][0]
+  const tints = samples.filter(([green]) => green && green >= bright * 0.82).map(([green, red]) => 1 - red / green)
+  tints.sort((a, b) => a - b)
+  return tints[Math.floor(tints.length / 2)] > 0.14
+}
