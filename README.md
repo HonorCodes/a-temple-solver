@@ -165,11 +165,11 @@ Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Gene
 
 Hover over the underlined step or tap it to see the next part of your route.
 
-1. Use temporary Paths from **E9** through **E8** and **B8** to **B2**. Place an Armoury at **B1**.
-2. Alternate Smithies and Golem Works along one edge. On the other edge, place Spymasters before Commanders. When the solver pairs a Spymaster with a Garrison, play both this turn.
-3. When prompted to move the Architect, keep **F4** and the surrounding tiles clear. Check where he lands after each fight.
-4. Save two Alchemy Labs, two Thaumaturges, one Corruption Chamber and one Armoury on Uromoti. A Sacrificial Chamber completes the seven-room link from **H8** to **H2**. Keep both Labs below tier III when possible.
-5. When temporary Paths clear, use those spaces for the inner chain. On this route, finish with an Alchemy Lab at **E4** beside the Architect at **F4**.
+1. Follow the numbers from **E9**. The solver fills the route from several sides, so your first rooms can land anywhere on it. The hint shows how many of the 49 rooms are in place.
+2. Spare Paths open the way to the next tiles. Leave them where they are. When they clear, the solver uses the space for the chain.
+3. Spare rooms go beside the chain and take some of the losses. When the solver pairs a Spymaster with a Garrison, play both this turn.
+4. When prompted to move the Architect, keep **F4** and the surrounding tiles clear. Check where he lands after each fight.
+5. Use Uromoti when the solver asks for it. The route needs one of each rare room, so keep the copies it hasn’t placed yet. Keep both Alchemy Labs on the chain below tier III when possible.
 
 **Why this route?** The 49-room chain leaves space for repairs and spare branches. With the right cards, three Spymasters convert six Garrisons into Legion Barracks for more rare monsters. Garrisons and Commanders on the inner stretch add packs and improve rare monster drops.
 
@@ -177,7 +177,7 @@ Hover over the underlined step or tap it to see the next part of your route.
 
 Once the chain connects, **leave the Architect alive and skip Atziri**. Take Armoury and Smithy rewards. Add spare branches in the center to absorb losses. Opened Treasure Vaults and sacrificed Spymasters can disappear in addition to normal losses.
 
-Keep the temporary road while you need it to place rooms. The [recovery example](#recover-a-crowded-temple) shows when to keep a Path and when to let it go.
+Keep temporary Paths while you need them to place rooms. The [recovery example](#recover-a-crowded-temple) shows when to keep a Path and when to let it go.
 
 **Depot** is a tier I Armoury. **Barracks** is a tier II Garrison. Away from a Path, a room can only join another room if one of them gains from it. One Armoury already gives a Garrison its bonus, so a second Armoury there needs a Path beside it. The same goes for a second Golem Works on a Smithy, or a second Smithy on an Armoury. A Synthflesh Lab only converts a tier I Garrison, so place it before the Commander or Armoury.
 
@@ -261,11 +261,11 @@ Confirm the changes to start your next hand. The layout stays locked between run
 
 ### Recover a crowded temple
 
-**Keep the board you have.** A Path to **B2** can help you start the Snake. A Path at **E4** occupies the space you need for the final Alchemy Lab. The solver checks where the Paths lead and which rooms depend on them.
+**Keep the board you have.** The Snake grows around Paths, even after an Atziri Rush up the middle. The solver only suggests clearing space when Paths fill most of the temple.
 
 | What you see | What to do |
 | --- | --- |
-| **Build toward B1** | Keep the approach open. Use the numbered Paths to reach B2, then place the Armoury at B1. |
+| **Build your Snake** | Keep going. A few Paths in the way don’t stop the chain, and the solver uses their tiles once they clear. |
 | **Reconnect the chain** | Connect the rooms cut off from the entrance. Check the suggested card and its exits. |
 | **Keep your farm** | Skip the bosses. Run the rooms you have and check which spaces open up. |
 | **Rush to clear space** | Choose this if you can afford to lose rooms. Boss kills put more tiles at risk. |

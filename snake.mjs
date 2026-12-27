@@ -173,9 +173,9 @@ export function obsoletePath(p, i) {
   return p?.retire && !p.adaptive && (p.plan.forges ? p.plan.road : p.plan.innerRoad).includes(i)
 }
 
-export function describeChain(p, board) {
+export function describeChain(p, board, progress) {
   if (!p) return null
-  const { anchor, at, forges, innerRoad, military } = p.plan
+  const { anchor, at, forges, innerRoad } = p.plan
   if (p.repair.size)
     return {
       label: 'Reconnect the chain',
@@ -195,7 +195,7 @@ export function describeChain(p, board) {
       label: 'Leave ' + coord(p.pathBlocks[0]) + ' open if it clears',
       detail: 'A Path blocks the chain. Keep it on the board until it disappears in game. Check any Sacrifice Room card for a safe cut.',
     }
-  if (p.adaptive)
+  if (p.adaptive && !progress)
     return {
       label: 'Keep building on your chain',
       detail: 'Build from an open end. Avoid connecting the chain back to itself.',
@@ -227,48 +227,20 @@ export function describeChain(p, board) {
       detail: 'Finish the inner chain. Keep the Architect alive once connected.',
     }
   }
-  if (p.approach)
+  if (progress.done < progress.total)
     return {
-      label: p.detour.size ? 'Route around the blockage' : 'Build toward ' + coord(at.B1),
-      detail: `Use Paths to reach ${coord(at.B2)}. Place an Armoury at ${coord(at.B1)} and build along both edges.`,
-    }
-  if (!p.bank && p.retire && p.outer === military.length && innerRoad.some((i) => board[i]?.id === 'path'))
-    return {
-      label: 'Leave lost Paths empty',
+      label: `Build your Snake · ${progress.done} of ${progress.total}`,
       detail:
-        'Keep the outer chain connected. Mark lost Paths here and save those tiles for the inner chain.',
+        'Rooms that fit go on the route, and spare Paths open the way to the next ones. Side rooms take some of the losses.',
     }
-  if (p.bank) {
-    const { sacrifice, ...rest } = p.missing
-    const missing = Object.entries(rest).map(([id, n]) => rooms[id].name + (n === 1 ? '' : ' ×' + n))
-    if (missing.length)
-      return {
-        label: 'Save Uromoti for ' + coord(at.H8) + ' to ' + coord(at.H2),
-        detail: missing.join(', ') + '.' + (sacrifice ? ' Wait for a Sacrificial Chamber card.' : ''),
-      }
-    if (!board[at.G8])
-      return {
-        label: 'Reach ' + coord(at.G8),
-        detail: `Place an Armoury at ${coord(at.G8)} before starting the link from ${coord(at.H8)} to ${coord(at.H2)}.`,
-      }
+  if (p.depth.has(anchor))
     return {
-      label: sacrifice ? 'Wait for a Sacrificial Chamber' : 'Finish the chain to ' + coord(at.H2),
-      detail: `Link ${coord(at.H8)} to ${coord(at.H2)} in one turn. Keep both Alchemy Labs at tier II or lower.`,
+      label: 'Keep the Architect alive',
+      detail: 'A shortcut crosses the chain. Leave the gap open if the shortcut clears.',
     }
-  }
-  if (p.outer >= military.length && board[anchor]?.id === 'architect')
-    return p.depth.has(anchor) && p.core.has(at.E4)
-      ? {
-          label: 'Keep the Architect alive',
-          detail: 'A shortcut crosses the chain. Leave the gap open if the shortcut clears.',
-        }
-      : {
-          label: 'Reach the Architect from E4',
-          detail: `Link the inner chain to ${coord(anchor)}. Leave the Architect alive.`,
-        }
   return {
-    label: 'Build along the edges',
-    detail: `Alternate Smithies and Golem Works along column ${coord(at.A1)[0]}. Place extra Spymasters with a Garrison on the same turn, before Commanders.`,
+    label: 'Reach the Architect from ' + coord(at.E4),
+    detail: `Link the inner chain to ${coord(anchor)}. Leave the Architect alive.`,
   }
 }
 

@@ -2173,7 +2173,7 @@ function showGuide() {
  </details>
  <details class="medGuide"><summary>Build a Snake in Full Temple</summary>
  <p>Snake is on by default. To build without a fixed route, turn it off in Settings.</p>
- <p><strong>New temple.</strong> Use temporary Paths to reach B2. Place an Armoury at B1 and build along both edges. Save two Alchemy Labs, two Thaumaturges, a Corruption Chamber and an Armoury on Uromoti. A Sacrificial Chamber completes the link.</p>
+ <p><strong>New temple.</strong> Follow the numbers. The solver fills the route from several sides, uses spare Paths to reach the next tiles and places spare rooms beside it to absorb losses. The hint shows how many of the 49 rooms are in place.</p>
  <p><strong>More rare monsters.</strong> When the plan pairs a Spymaster with a Garrison, place both this turn. The Garrison becomes Legion Barracks. An exposed Spymaster can disappear when you close the temple.</p>
  <p><strong>Existing chain.</strong> Follow the coordinates on your board. If you already have a Generator chain, keep the Path at E8 and build Smithies and Golem Works around the edge.</p>
  <p><strong>Temporary Paths.</strong> Only mark losses you see in game. The solver fills gaps as they open. Keep Alchemy Labs on the chain below tier III when possible.</p>

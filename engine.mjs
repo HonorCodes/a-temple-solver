@@ -11,8 +11,8 @@ import {
   pairedRoom,
   needsConnection,
 } from './connections.mjs'
-import { chooseLayout } from './layouts.mjs'
-import { isMatch, layoutOf, layoutSupply } from './target.mjs'
+import { chooseLayout, layoutCells } from './layouts.mjs'
+import { isMatch, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
 import {
   bridgeReserve,
   profileFor,
@@ -62,7 +62,7 @@ export function device(c) {
   if (c && (c.id === 'vault' || c.t >= 3)) return devices[c.id]
 }
 
-function vulnerableSpies(board, active, cap) {
+export function vulnerableSpies(board, active, cap) {
   const spies = []
   for (const i of active) if (board[i].id === 'spymaster') spies.push(i)
   if (spies.length < 2) return []
@@ -198,13 +198,11 @@ export function forecast(board, farm = defaultFarm, active = reachable(board)) {
   return { count, rebuild, runs, maps, stage }
 }
 function pathBudget(board, farm, count, snake) {
-  const paths = snake && !snake.adaptive
-    ? snake.strayPaths
-    : board.filter((c, i) => i !== 76 && c?.id === 'path').length
+  const placed = board.filter((c, i) => i !== 76 && c?.id === 'path').length
+  const paths = snake?.plan.forges && !snake.adaptive ? snake.strayPaths : snake?.strayPaths === 0 ? 0 : placed
   const spare = board.length - 1 - Number(board.some((c) => c?.id === 'architect')) - farm.target
   const recent = farm.history.slice(-3)
-  const opening = snake?.approach && !snake.adaptive && !snake.pathBlocks.length
-  const stalled = !opening && recent.length === 3 && recent.every((r) => r.kept <= r.before)
+  const stalled = recent.length === 3 && recent.every((r) => r.kept <= r.before)
   const crowded =
     paths >= 8 &&
     (paths >= spare * 0.75 || (paths > count && (stalled || (paths >= spare / 2 && paths >= count * 2))))
@@ -224,8 +222,33 @@ export function chainFor(board, state) {
   return snakeProfile(board, reachable(board), state.farm ?? defaultFarm, rules, cards)
 }
 
+function followsSnake(chain, board) {
+  if (!chain || chain.plan.forges) return false
+  if (!chain.adaptive) return true
+  const cells = layoutCells(chain.plan)
+  let own = 0
+  let foreign = 0
+  for (const i of reachable(board)) {
+    if (!needsConnection(board[i]) || board[i].id === 'path') continue
+    if (isMatch(cells[i], board[i])) own++
+    else foreign++
+  }
+  return own >= foreign
+}
+
+export function layoutFor(state) {
+  const { board, hand, inventory, farm } = state
+  const custom = layoutOf(state)
+  if (custom) return { cells: custom }
+  const cards = turnCards(hand ?? [], inventory ?? [])
+  const chain = snakeProfile(board, reachable(board), farm ?? defaultFarm, atlasRules(state), cards)
+  return followsSnake(chain, board) ? { cells: layoutCells(chain.plan), moveBoss: chain.relocating } : null
+}
+
 export function snakeGuide(board, state) {
-  return describeChain(chainFor(board, state), board)
+  const hand = state.phase === 'review' ? [] : state.hand
+  const layout = layoutFor({ ...state, board, hand })
+  return describeChain(chainFor(board, state), board, layout && layoutStatus(board, layout.cells))
 }
 
 export function farmingReserve(board, state) {
@@ -255,6 +278,7 @@ export function recoveryPlan(board, farm = defaultFarm, rules = {}) {
   const blocked = !roomToGrow && !exposedRewards(board, active).length
   const conflicts = snake?.pathBlocks ?? []
   const obstructed =
+    snake?.plan.forges &&
     conflicts.length >= 2 &&
     (paths >= 8 || conflicts.some((i) => supportsRooms(board, active, i)))
   const pathHeavy = (obstructed || crowded) && paths > count && count < farm.target * 0.4

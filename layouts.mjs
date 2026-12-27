@@ -1,4 +1,5 @@
 import { coord, adj, direction, pathAnchor } from './connections.mjs'
+import { blank } from './target.mjs'
 
 function layout(forges, mirrored, spies = 1, guards = 0) {
   const at = Object.fromEntries(adj.map((_, i) => [coord(i), mirrored ? i + 8 - 2 * (i % 9) : i]))
@@ -140,6 +141,13 @@ function established(plan, board, core) {
   const { at, forges } = plan
   if (forges) return core.has(at.F8) && (core.has(at.G8) || core.has(at.G9))
   return core.has(at.B1) && (core.has(at.C1) || board[at.B2]?.id === 'path')
+}
+
+export function layoutCells({ route, anchor }) {
+  const cells = blank()
+  for (const [i, id] of route) cells[i] = id
+  cells[anchor] = 'architect'
+  return cells
 }
 
 export function chooseLayout(board, boss, cards = []) {

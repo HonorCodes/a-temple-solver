@@ -2,6 +2,7 @@ import { architect, restoreEncounter } from './encounters.mjs'
 import { encodeLayout, layoutOf, layoutStatus, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import { calculatePlan, doorsNeed } from './rush.mjs'
+import { followLayout } from './planner.mjs'
 import {
   afterRun,
   adjustTiers,
@@ -20,6 +21,7 @@ import {
   recoveryPlan,
   chainFor,
   farmingReserve,
+  layoutFor,
   valuableFarm,
   roomCount,
 } from './engine.mjs'
@@ -266,9 +268,8 @@ export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
 export const followsLayout = (state) => !!layoutOf(state) && (!state.hand || !royalAtRisk(state.board))
 
 export async function planTurn(state) {
-  if (!followsLayout(state)) return calculatePlan(state)
-  const { calculateCustom } = await import('./custom.mjs')
-  return calculateCustom(state)
+  const layout = state.hand && royalAtRisk(state.board) ? null : layoutFor(state)
+  return layout ? followLayout(state, layout) : calculatePlan(state)
 }
 
 export function skipFight(board, state, step) {
