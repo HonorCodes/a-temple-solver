@@ -12,7 +12,7 @@ import {
   needsConnection,
 } from './connections.mjs'
 import { chooseLayout, layoutCells } from './layouts.mjs'
-import { isMatch, layoutOf, layoutSupply } from './target.mjs'
+import { isMatch, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
 import {
   bridgeReserve,
   profileFor,
@@ -229,10 +229,11 @@ const followsSnake = (chain) => !!chain && !chain.adaptive && !chain.plan.forges
 export function layoutFor(state) {
   const { board, hand, inventory, farm } = state
   const custom = layoutOf(state)
-  if (custom) return { cells: custom }
+  if (custom) return { cells: custom, moveBoss: layoutStatus(board, custom).moveBoss, keepHome: true }
   const cards = turnCards(hand ?? [], inventory ?? [])
   const chain = snakeProfile(board, reachable(board), farm ?? defaultFarm, atlasRules(state), cards)
-  return followsSnake(chain) ? { cells: layoutCells(chain.plan), moveBoss: chain.relocating } : null
+  if (!followsSnake(chain)) return null
+  return { cells: layoutCells(chain.plan), moveBoss: chain.relocating, keepHome: chain.relocating }
 }
 
 export function snakeGuide(board, state) {

@@ -567,6 +567,21 @@ test('a finished chain gets enough side rooms to take the losses for it', () => 
   assert.equal(sides(add(enough)), sides(enough), 'and stops when there are plenty')
 })
 
+test('a room that fits once a side room opened its tile is not left in hand', () => {
+  const board = start()
+  board[32] = tile('architect')
+  const plan = play(board, hand('alchemy', 'thaumaturge', 'corruption', 'sacrifice', 'armoury', 'path'))
+  assert.equal(plan.board[69]?.id, 'armoury')
+})
+
+test('a stored Royal Access does not keep the Architect in the way', () => {
+  const board = start()
+  board[67] = tile('architect')
+  board[20] = tile('access')
+  assert.equal(snakeGuide(board, state).label, 'Move the Architect')
+  assert.equal(skipFight(board, state, 'architect'), false)
+})
+
 test('the center is free to use while the Architect stays somewhere else', () => {
   const board = edge.slice()
   board[32] = null

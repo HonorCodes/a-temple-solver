@@ -34,9 +34,9 @@ function supports(from, id) {
   return rooms[id].upgrades.includes(from) || rooms[from].upgrades.includes(id) || [from, id].includes('garrison')
 }
 
-function goalFor(board, { cells, moveBoss }) {
+function goalFor(board, { cells, moveBoss, keepHome }) {
   const { wanted: tiles, boss, home, ...status } = layoutStatus(board, cells)
-  const landing = moveBoss === false ? new Set() : status.landing
+  const landing = keepHome ? status.landing : new Set()
   const order = buildOrder(cells)
   const wanted = order ?? tiles
   const rank = new Map(wanted.map((i, n) => [i, n]))
@@ -65,7 +65,7 @@ function goalFor(board, { cells, moveBoss }) {
     exits,
     boss,
     home,
-    moveBoss: moveBoss ?? status.moveBoss,
+    moveBoss,
     buildable: !!order,
   }
 }
@@ -291,7 +291,9 @@ function addSpares(state, cards, goal, cap, rules) {
         most = total
         pick = next
       }
-    return pick ? add(pick, pick.remaining.filter((n) => indexes.includes(n))) : best
+    if (!pick) return best
+    const next = fillLayout(pick, cards, goal, cap)
+    return add(next, next.remaining.filter((n) => indexes.includes(n)))
   }
   const spare = state.remaining.filter((n) => !cards[n].source && !['sacrifice', 'spymaster'].includes(cards[n].id))
   const rooms = add(state, spare.filter((n) => cards[n].id !== 'path'))

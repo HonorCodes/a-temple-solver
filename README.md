@@ -165,11 +165,11 @@ Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Gene
 
 Hover over the underlined step or tap it to see the next part of your route.
 
-1. Follow the numbers from **E9**. The solver fills the route from several sides, so your first rooms can land anywhere on it. The hint shows how many of the 49 rooms are in place.
+1. Follow the numbers from **E9**. The solver fills the route from several sides, so your first rooms can land anywhere on it or right beside it. The hint shows how many of the 49 rooms are in place.
 2. Spare Paths open the way to the next tiles. Leave them where they are. When they clear, the solver uses the space for the chain.
 3. Spare rooms go beside the chain and take some of the losses. When the solver pairs a Spymaster with a Garrison, play both this turn.
 4. If the Architect blocks your way early on, the solver asks you to move him. Later it leaves him alone, because every kill costs you more rooms.
-5. Use Uromoti when the solver asks for it. The route needs one of each rare room, so keep the copies it hasn’t placed yet. Keep both Alchemy Labs on the chain below tier III when possible.
+5. Use Uromoti when the solver asks for it and keep the copies it hasn’t placed yet. Keep Alchemy Labs on the chain below tier III when possible.
 
 **Why this route?** The 49-room chain leaves space for repairs and spare branches. With the right cards, three Spymasters convert six Garrisons into Legion Barracks for more rare monsters. Garrisons and Commanders on the inner stretch add packs and improve rare monster drops.
 
