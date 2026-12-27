@@ -124,7 +124,7 @@ function rushRewards(board, projected, cards, open) {
     }
     choices.sort(
       (a, b) =>
-        a.route.gaps.length - b.route.gaps.length ||
+        a.route.steps - b.route.steps ||
         Number(a.route.detour) - Number(b.route.detour) ||
         a.moves.length - b.moves.length ||
         a.route.cost - b.route.cost ||
@@ -196,7 +196,7 @@ function farmRewards(board, projected, cards, open) {
 }
 
 function routeGaps(route) {
-  return route.tiles.length ? route.gaps.length + Number(route.detour) : Infinity
+  return route.steps + Number(route.detour)
 }
 
 function slotRank(i, replaced, active, open, next) {
