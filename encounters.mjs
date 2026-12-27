@@ -196,7 +196,7 @@ function farmRewards(board, projected, cards, open) {
 }
 
 function routeGaps(route) {
-  return route.steps + Number(route.detour)
+  return route.tiles.length ? route.gaps.length + Number(route.detour) : Infinity
 }
 
 function slotRank(i, replaced, active, open, next) {

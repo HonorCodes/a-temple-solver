@@ -370,3 +370,13 @@ test('Rush keeps rooms off the road until one of them can finish it', () => {
   assert.equal(last.route.ready, true)
   checkMoves(near, last)
 })
+
+test('a finish that opens both boss doors beats a shorter one that leaves them shut', () => {
+  const board = temple('E5-E8:path E3:path E2:access E4:architect')
+  const ids = ['synth', 'path', 'thaumaturge', 'surgeon', 'garrison', 'sacrifice', 'generator', 'corruption']
+  const plan = calculatePlan({ ...initial(), rush: true, board, hand: ids.map((id) => tile(id)) })
+  assert.equal(plan.route.ready, true)
+  assert.equal(doorsNeed(plan.board), 0)
+  const shut = temple('E1-E8:path D1:access')
+  assert.deepEqual(calculatePlan({ ...initial(), rush: true, board: shut, hand: [tile('path')] }).moves, [])
+})

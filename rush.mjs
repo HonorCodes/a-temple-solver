@@ -217,7 +217,7 @@ function moveKey(moves, cards) {
 
 function findFinish(start, cards, cap) {
   const { board, active, route, remaining } = start
-  if (!route.tiles.length) return
+  if (!route.tiles.length || route.ready) return
   const targets = new Set([route.target])
   if (route.stage === 'atziri') targets.add(door)
   const costs = board.map((c, i) => (active.has(i) ? Infinity : c ? 0 : 1))
@@ -239,7 +239,10 @@ function findFinish(start, cards, cap) {
       const reached = { ...state, route: bossRoute(state.board) }
       const finish = unlockDoors(reached, cards, cap)
       if (finish !== reached) budget -= 60
-      if (!lacksRooms(state, finish.board, finish.active) && (!best || comparePlans(finish, best) < 0)) best = finish
+      if (lacksRooms(state, finish.board, finish.active)) return
+      const shut = doorsNeed(finish.board)
+      const next = shut ? reached : finish
+      if (!best || shut < best.shut || (shut === best.shut && comparePlans(next, best) < 0)) best = { ...next, shut }
       return
     }
     if (!left) return
@@ -259,8 +262,9 @@ function findFinish(start, cards, cap) {
   }
   for (let n = least; n <= remaining.length && budget > 0; n++) {
     visit(start, n)
-    if (best) return best
+    if (best && !best.shut) break
   }
+  return best
 }
 
 function doorDistances(board, access) {
@@ -481,7 +485,11 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
         return count >= s.route.gaps.length && rushReroll(s, count, cap)
       }) ?? best
   }
-  const open = openDoors(best, cards, cap)
+  let open = openDoors(best, cards, cap)
+  if (open.route.ready && doorsNeed(open.board)) {
+    const other = openDoors(findFinish(start, cards, cap) ?? best, cards, cap)
+    if (doorsNeed(other.board) < doorsNeed(open.board)) best = open = other
+  }
   const reroll = canReroll && rushReroll(open, redrawCount(open), cap)
   if (reroll) best = open
   if (!reroll && (!rules.recovering || best.route.stage === 'atziri')) prepareDoor(best, cards, cap)
