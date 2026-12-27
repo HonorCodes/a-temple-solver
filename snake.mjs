@@ -82,7 +82,9 @@ function holdsOtherChain(board, { route }) {
     else if (isMatch(route.get(i), c)) right++
     else wrong++
   })
-  return (lost > 2 && 4 * lost >= right) || (wrong > 0 && right < wrong + beside)
+  if (lost > 2 && 4 * lost >= right) return true
+  if (wrong > 0) return right < wrong + beside
+  return beside > 4 && beside > 4 * right
 }
 
 function leavesForges(board, active, boss, longest, anchored, { plan, core, blocked }) {

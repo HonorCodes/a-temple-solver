@@ -555,6 +555,10 @@ test('temples that hold another chain keep building on it', () => {
   `)
   assert.ok(!follows(free))
   assert.equal(snakeGuide(free, state).label, 'Keep building on your chain')
+  const center = temple(`
+    E8:path E7:path E6:path E5:path D8:garrison D7:commander D6:garrison F8:smithy F7:golem F6:armoury C3:architect
+  `)
+  assert.ok(!follows(center), 'none of these rooms belongs to the Snake')
   const forges = smithyChain(false)
   assert.ok(!follows(forges))
   const cut = forges.slice()
