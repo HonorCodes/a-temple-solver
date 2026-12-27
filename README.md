@@ -20,7 +20,7 @@
   · <a href="#farm-the-temple">Farming</a>
 </p>
 
-[![A solved turn with five numbered placements, an H8 upgrade, G8 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
+[![A solved turn with four numbered placements, a B4 upgrade, B6 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
 
 ## Pick a strategy
 
@@ -39,15 +39,15 @@ Hover, focus or tap a strategy for a short explanation. Switch strategies to com
 
 ## Try a turn
 
-In the example above, you draw six cards and play five. The Path at **F9** opens the way for the first three rooms of the Snake at **G9**, **G8** and **H8**.
+In the example above, you draw six cards and play four. The Spymaster at **C6** converts the Garrison you place at **B6** into Legion Barracks.
 
 1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/). Choose **Full Temple** with Snake on, then **Try example** and **Load example**.
 2. Select **Lock layout**, then **Solve turn**.
-3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **H8** marks the Alchemy Lab to upgrade after placing the cards.
-4. Open **Turn details** to see the unused Spymaster and the room changes.
+3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **B4** marks the Alchemy Lab to upgrade after placing the cards.
+4. Open **Turn details** to see the two unused Paths and the room changes.
 5. Select **After run** and tap **Central vault · G4**. Opening it costs you the Treasure Vault and its rarity bonus. Tap again to leave it closed.
 
-Monster item rarity rises from **25% to 50%** and monster packs from **30% to 36%**. Select **Modifiers** for the full list.
+Monster item rarity rises from **25% to 52%**. Monster packs fall from **30% to 25%** as the Garrison converts. Select **Modifiers** for the full list.
 
 > [!IMPORTANT]
 > The example replaces your saved temple. To restore it, undo the changes before you close or reload the tab.
@@ -88,9 +88,9 @@ The room target controls the time estimate and helps the solver weigh new rooms 
 | Farming    | Protect valuable rooms and pass on weak placements when the goal is met. |
 
 <p align="center">
-  <img src="docs/images/current.jpg" width="47%" alt="Current layout on a phone with 18 occupied tiles">
+  <img src="docs/images/current.jpg" width="47%" alt="Current layout on a phone with a Snake in progress across 35 tiles">
   &nbsp;
-  <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone with the finished Snake across 62 tiles">
+  <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone with the finished Snake across 72 tiles">
 </p>
 
 **Current** shows your saved board. **This turn** shows the numbered placements. **After run** estimates what stays. **Future route** builds on that estimate with a possible set of later cards.
