@@ -306,9 +306,10 @@ function addSpares(state, cards, goal, cap, rules) {
     const next = fillLayout(pick, cards, goal, cap)
     return add(next, next.remaining.filter((n) => indexes.includes(n)))
   }
-  const spare = state.remaining.filter((n) => !cards[n].source && !['sacrifice', 'spymaster'].includes(cards[n].id))
-  const rooms = add(state, spare.filter((n) => cards[n].id !== 'path'))
-  return add(rooms, spare.filter((n) => cards[n].id === 'path'))
+  const kept = ['sacrifice', 'spymaster']
+  const spare = ({ remaining }) => remaining.filter((n) => !cards[n].source && !kept.includes(cards[n].id))
+  const rooms = add(state, spare(state).filter((n) => cards[n].id !== 'path'))
+  return add(rooms, spare(rooms).filter((n) => cards[n].id === 'path'))
 }
 
 function wantsReroll(state, hand, inventory, goal, rules) {

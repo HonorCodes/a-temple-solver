@@ -91,6 +91,7 @@ test('every suggested move is legal and no layout tile ever gets the wrong room'
       )
       const inventory = ['add:' + pick(rooms), 'add:' + pick(rooms)]
       const plan = await planTurn({ ...state, hand, inventory })
+      assert.equal(new Set(plan.moves.map((m) => m.index)).size, plan.moves.length, 'each card is played once')
       let board = state.board
       for (const { index, i } of plan.moves) {
         const card = plan.cards[index]
