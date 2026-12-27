@@ -254,6 +254,11 @@ test('the hint counts the rooms that are in place', () => {
   assert.equal(snakeGuide(edge, state).label, 'Build your Snake · 31 of 49')
   assert.equal(snakeGuide(joined, state).label, 'Build your Snake · 38 of 49')
   assert.equal(snakeGuide(finished, state).label, 'Keep the Architect alive')
+  const elsewhere = finished.slice()
+  elsewhere[32] = null
+  elsewhere[50] = tile('architect')
+  assert.equal(snakeGuide(elsewhere, state).label, 'Snake complete')
+  assert.ok(skipFight(elsewhere, state, 'architect'))
 })
 
 test('only Snake reserves the road and the room target never disables it', () => {

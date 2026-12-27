@@ -171,7 +171,9 @@ export function describeChain(p, board) {
   if (p.relocating)
     return {
       label: 'Move the Architect',
-      detail: `Keep ${coord(anchor)} and its neighbors open. Defeat the Architect when you can, then check where he lands.`,
+      detail: forges
+        ? `Keep ${coord(anchor)} and its neighbors open. Defeat the Architect when you can, then check where he lands.`
+        : 'He stands in the way. Defeat him while there’s little to lose, then check where he lands.',
     }
   if (forges) {
     if (p.pathBlocks.length)
@@ -207,14 +209,14 @@ export function describeChain(p, board) {
       detail:
         'Rooms that fit go on the route, and spare Paths open the way to the next ones. Side rooms take some of the losses.',
     }
-  if (p.depth.has(anchor))
+  if (p.boss === anchor)
     return {
       label: 'Keep the Architect alive',
       detail: 'A shortcut crosses the chain. Leave the gap open if the shortcut clears.',
     }
   return {
-    label: 'Reach the Architect from ' + coord(at.E4),
-    detail: `Link the inner chain to ${coord(anchor)}. Leave the Architect alive.`,
+    label: 'Snake complete',
+    detail: 'Keep adding side rooms. They take the losses, so the chain doesn’t.',
   }
 }
 

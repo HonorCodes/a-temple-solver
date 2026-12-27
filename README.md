@@ -20,7 +20,7 @@
   · <a href="#farm-the-temple">Farming</a>
 </p>
 
-[![A solved turn with four numbered placements, a B4 upgrade, B6 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
+[![A solved turn with five numbered placements, an H8 upgrade, G8 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
 
 ## Pick a strategy
 
@@ -39,15 +39,15 @@ Hover, focus or tap a strategy for a short explanation. Switch strategies to com
 
 ## Try a turn
 
-In the example above, you draw six cards and play four. The Spymaster at **C6** converts the Garrison you place at **B6** into Legion Barracks.
+In the example above, you draw six cards and play five. The Path at **F9** opens the way for the first three rooms of the Snake at **G9**, **G8** and **H8**.
 
 1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/). Choose **Full Temple** with Snake on, then **Try example**.
 2. Select **Lock layout**, then **Solve turn**.
-3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **B4** marks the Alchemy Lab to upgrade after placing the cards.
-4. Open **Turn details** to see the two unused Paths and the room changes.
+3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **H8** marks the Alchemy Lab to upgrade after placing the cards.
+4. Open **Turn details** to see the unused Spymaster and the room changes.
 5. Select **After run** and tap **Central vault · G4**. Opening it costs you the Treasure Vault and its rarity bonus. Tap again to leave it closed.
 
-Monster item rarity rises from **25% to 52%**. Monster packs fall from **33% to 25%** as the Garrison converts. Select **Modifiers** for the full list.
+Monster item rarity rises from **25% to 50%** and monster packs from **30% to 36%**. Select **Modifiers** for the full list.
 
 > [!IMPORTANT]
 > The example replaces your saved temple. To restore it, undo the changes before you close or reload the tab.
@@ -90,7 +90,7 @@ The room target controls the time estimate and helps the solver weigh new rooms 
 <p align="center">
   <img src="docs/images/current.jpg" width="47%" alt="Current layout on a phone with 18 occupied tiles">
   &nbsp;
-  <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone with a possible chain across 59 tiles">
+  <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone with the finished Snake across 62 tiles">
 </p>
 
 **Current** shows your saved board. **This turn** shows the numbered placements. **After run** estimates what stays. **Future route** builds on that estimate with a possible set of later cards.
@@ -168,7 +168,7 @@ Hover over the underlined step or tap it to see the next part of your route.
 1. Follow the numbers from **E9**. The solver fills the route from several sides, so your first rooms can land anywhere on it. The hint shows how many of the 49 rooms are in place.
 2. Spare Paths open the way to the next tiles. Leave them where they are. When they clear, the solver uses the space for the chain.
 3. Spare rooms go beside the chain and take some of the losses. When the solver pairs a Spymaster with a Garrison, play both this turn.
-4. When prompted to move the Architect, keep **F4** and the surrounding tiles clear. Check where he lands after each fight.
+4. If the Architect blocks your way early on, the solver asks you to move him. Later it leaves him alone, because every kill costs you more rooms.
 5. Use Uromoti when the solver asks for it. The route needs one of each rare room, so keep the copies it hasn’t placed yet. Keep both Alchemy Labs on the chain below tier III when possible.
 
 **Why this route?** The 49-room chain leaves space for repairs and spare branches. With the right cards, three Spymasters convert six Garrisons into Legion Barracks for more rare monsters. Garrisons and Commanders on the inner stretch add packs and improve rare monster drops.
@@ -251,7 +251,7 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Watch exposed Spymasters.** One can die to upgrade another. Check the marked rooms after the run. A lock can protect an exposed Spymaster.
 - **Apply room medallions before you enter.** The solver spots rooms that already used Quipolatl by their tier, and screenshots show the rest. If the game refuses a blue upgrade, tap it and select **Already used Quipolatl here**. The solver then picks another room.
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
-- **Leave room for repairs.** Keep spare rooms with a single connection. The solver uses your last three runs to estimate how many you need. Save room medallions for breaks in the chain. You can still lose rooms along the route.
+- **Leave room for repairs.** Keep spare rooms with a single connection, they take the losses first. Save room medallions for breaks in the chain. You can still lose rooms along the route.
 - **Choose when to fight bosses.** Defeat the Architect for fresh offers or to move his room. Defeating either boss increases losses. Leave the Architect alive once he anchors your farm.
 - **Match the board after each run.** Tap lost rooms or tap a red × to restore one. The solver updates tiers and bonuses when neighbors or powered Paths change. Select **Path** to match new exits or **Edit** to correct a tier.
 
@@ -261,37 +261,34 @@ Confirm the changes to start your next hand. The layout stays locked between run
 
 ### Recover a crowded temple
 
-**Keep the board you have.** The Snake grows around Paths, even after an Atziri Rush up the middle. The solver only suggests clearing space when Paths fill most of the temple.
+**Keep the board you have.** The Snake grows around Paths, even after an Atziri Rush up the middle. You don’t need to clear them first. Smithies and flexible layouts need more open space, so they can still suggest a rush.
 
 | What you see | What to do |
 | --- | --- |
-| **Build your Snake** | Keep going. A few Paths in the way don’t stop the chain, and the solver uses their tiles once they clear. |
+| **Build your Snake** | Keep going. Paths in the way don’t stop the chain, and the solver uses their tiles once they clear. |
 | **Reconnect the chain** | Connect the rooms cut off from the entrance. Check the suggested card and its exits. |
+| **Run for space** | No card fits right now. Do a normal run and check what clears. |
 | **Keep your farm** | Skip the bosses. Run the rooms you have and check which spaces open up. |
-| **Rush to clear space** | Choose this if you can afford to lose rooms. Boss kills put more tiles at risk. |
+| **Rush to clear space** | For Smithies and flexible layouts. Choose this if you can afford to lose rooms. Boss kills put more tiles at risk. |
 
-**How Paths disappear.** The game selects tiles at random when you enter and removes them when you close the temple. You can lose a Path or a room. Building near the entrance does not force the far end to disappear. A lost room can leave a Path to keep other rooms connected.
+**How Paths disappear.** The game picks about a tenth of your tiles when you enter and removes them when you close the temple. You can lose a Path or a room. Loose tiles go first, the ones nothing else depends on. That’s why side rooms protect your chain. If there aren’t enough of them, a room inside the chain turns into a Path.
 
 If you get a **Sacrifice Room** card, mark only the tiles the game offers. The solver checks whether removing a Path would cut off another room. Keep the Path if the remaining route needs it.
 
 #### A recovery example
 
 <p align="center">
-  <img src="docs/images/cross.jpg" width="48%" alt="Turn 1. Six Paths block the Snake on a cross-shaped temple. The solver offers Rush to clear space.">
-  <img src="docs/images/resume.jpg" width="48%" alt="Turn 4. Full Temple resumes with an Armoury at B1 and five more placements along the edge.">
+  <img src="docs/images/cross.jpg" width="48%" alt="Turn 1. Sixteen Paths form a cross and the solver starts the Snake around it.">
+  <img src="docs/images/resume.jpg" width="48%" alt="Turn 9. Twelve Snake rooms are in place after this hand, three of them new along the top edge.">
 </p>
 
-**Left, before the fight.** Sixteen Paths form a cross. The Architect at **B4** is already accessible. Temporary Rush skips the spare Path.
+**Left, turn 1.** Sixteen Paths form a cross. The solver leaves them alone and starts the Snake beside them.
 
-**Right, after three runs.** In this example, the Architect moved to **F4**. The player recorded eight lost Paths after the fight and one later loss at **A5**. The surviving road helped the player reach **B2** and start the chain at **B1**.
+**Right, turn 9.** Eight runs later, some of the Paths have cleared on their own. This hand adds three rooms along the top edge and brings the Snake to 12 of 49.
 
-These screenshots show a test run with specific cards and losses. Your board may take more runs. There is no guaranteed reset.
+These screenshots show a typical test game with random cards and losses. Yours can go faster or slower.
 
-1. Select **Rush to clear space** to switch temporarily. You can also stay in Full Temple.
-2. Record the boss result. After you close the temple, match only the changes you see in the game.
-3. Confirm the board. The solver returns to farming when there’s space to build or enough left to repair. If Royal Access is exposed, it keeps you on the boss route. You can switch back sooner.
-
-Temporary Rush saves the Uromoti you need for the Snake or Smithies unless Royal Access is already at risk. Your farming history, room target and Snake setting stay intact. **Start over** only clears the planner.
+If you play Smithies or a flexible layout and select **Rush to clear space**, the switch is temporary. The solver saves the Uromoti you need and returns to farming once there’s space to build. If Royal Access is exposed, it keeps you on the boss route. You can switch back sooner. Your farming history, room target and Snake setting stay intact. **Start over** only clears the planner.
 
 <details>
 <summary><strong>Why the game might reject a Path</strong></summary>
