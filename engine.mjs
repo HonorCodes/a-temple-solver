@@ -175,7 +175,8 @@ function roomLimit({ gain, lossRate }) {
   return gain > 0 && lossRate > 0 ? (gain * (1 - lossRate)) / lossRate : 0
 }
 export function levelsOffAt(farm) {
-  return farm.history.length < 3 ? 0 : Math.round(roomLimit(pace(farm)))
+  const limit = farm.history.length < 3 ? 0 : roomLimit(pace(farm))
+  return limit && Math.max(1, Math.round(limit))
 }
 export function forecast(board, farm = defaultFarm, active = reachable(board)) {
   let count = 0

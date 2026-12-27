@@ -759,7 +759,7 @@ function showForecast() {
           : f.runs === null
             ? levelsOffAt(farm)
               ? 'At that size you lose as many rooms as you add. Side rooms help, boss kills hurt. You can also lower the target.'
-              : 'Your last runs didn’t add any rooms. Normal runs free up tiles for new ones.'
+              : 'Your last runs didn’t leave you with more rooms. Normal runs free up tiles for new ones.'
             : 'These totals cover the remaining runs and maps.'
     hint.textContent =
       advice + ' Ten runs cost 60 crystals, about ' + tenMaps + ' ' + (tenMaps === 1 ? 'map.' : 'maps.')

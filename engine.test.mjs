@@ -499,6 +499,7 @@ test('the estimate names the size where gains and losses even out', () => {
   for (let run = 0; run < 80; run++) rooms = (rooms + 4) * (19 / 22)
   assert.equal(levelsOffAt(farm(steady)), Math.round(rooms))
   assert.equal(levelsOffAt(farm(steady.slice(0, 2))), 0, 'two runs are not enough to tell')
+  assert.equal(levelsOffAt(farm([[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 1]])), 1, 'a tiny temple still has a size')
   assert.equal(levelsOffAt(farm([[10, 10, 9], [9, 9, 8], [8, 8, 7]])), 0, 'nothing was added')
   assert.equal(levelsOffAt(farm([[0, 3, 3], [3, 6, 6], [6, 9, 9]])), 0, 'without losses it never levels off')
 })
