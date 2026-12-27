@@ -168,7 +168,8 @@ function grow(state, card, index, i, goal, cap) {
   const active = reachable(b)
   if (!active.has(i) || royalAtRisk(b, active)) return null
   for (const j of state.active) if (!active.has(j)) return null
-  if (state.active.has(goal.boss) && stepsTo(b, goal.boss) < stepsTo(state.b, goal.boss)) return null
+  const shortcut = goal.cells[i] !== card.id && state.active.has(goal.boss)
+  if (shortcut && stepsTo(b, goal.boss) < stepsTo(state.b, goal.boss)) return null
   const next = {
     b,
     active,
