@@ -278,13 +278,13 @@ If you get a **Sacrifice Room** card, mark only the tiles the game offers. The s
 #### A recovery example
 
 <p align="center">
-  <img src="docs/images/cross.jpg" width="48%" alt="Turn 1. Sixteen Paths form a cross and the solver starts the Snake around it.">
-  <img src="docs/images/resume.jpg" width="48%" alt="Turn 9. Twelve Snake rooms are in place after this hand, three of them new along the top edge.">
+  <img src="docs/images/cross.jpg" width="48%" alt="Turn 1. Sixteen Paths form a cross and the solver places the first Snake rooms beside it.">
+  <img src="docs/images/resume.jpg" width="48%" alt="Turn 9. Three new rooms bring the Snake to twelve and some of the old Paths are gone.">
 </p>
 
-**Left, turn 1.** Sixteen Paths form a cross. The solver leaves them alone and starts the Snake beside them.
+**Left, turn 1.** Sixteen Paths form a cross. The solver leaves them alone and places the first two rooms of the Snake right beside them, at **H6** and **D1**.
 
-**Right, turn 9.** Eight runs later, some of the Paths have cleared on their own. This hand adds three rooms along the top edge and brings the Snake to 12 of 49.
+**Right, turn 9.** Eight runs later, some of the Paths have cleared on their own. This hand adds **H7**, **C9** and **G8** and brings the Snake to 12 of 49.
 
 These screenshots show a typical test game with random cards and losses. Yours can go faster or slower.
 
