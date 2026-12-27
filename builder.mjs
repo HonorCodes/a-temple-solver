@@ -252,8 +252,10 @@ export function createBuilder({ root, modal, dialog, notify, update, percent, fr
         return zoom()
       case 'copy':
         return copy()
-      case 'use':
-        return use(cells)
+      case 'use': {
+        const problem = layoutError(cells)
+        return problem ? notify(problem.error) : use(cells)
+      }
     }
   }
   root.addEventListener('click', act)

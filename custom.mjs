@@ -78,8 +78,9 @@ function reachCosts(b, active, goal) {
   return { reach, road, missing }
 }
 
-function shutsOutLab(b, cells, i) {
-  return cells[i] === 'synth' && adj[i].some((j) => cells[j] === 'garrison' && b[j]?.id === 'garrison' && b[j].t > 1)
+function tiersBlockingLab(b, cells, i) {
+  if (cells[i] !== 'synth') return 0
+  return Math.max(...adj[i].map((j) => (cells[j] === 'garrison' && b[j]?.id === 'garrison' ? b[j].t - 1 : 0)))
 }
 
 function appraise(state, goal) {
@@ -98,7 +99,7 @@ function appraise(state, goal) {
   }
   for (const i of missing) {
     if (later(i)) continue
-    if (goal.buildable && shutsOutLab(b, cells, i)) score -= lostLab
+    if (goal.buildable) score -= lostLab * tiersBlockingLab(b, cells, i)
     if (reach[i] > 0) score += Number.isFinite(reach[i]) ? 7 * steps[Math.min(13, Math.round(reach[i]))] : -45
     else (ready[cells[i]] ??= []).push(i)
   }

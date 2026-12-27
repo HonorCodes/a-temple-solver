@@ -300,6 +300,7 @@ test('Puhuarte redraws spare Paths when only a room can save a connected Royal A
   assert.equal(rushPlan(board, hand, ['reroll'], 3, { skipReroll: true }).reroll, false)
   assert.equal(rushPlan(board, [...hand, tile('garrison')], ['reroll']).reroll, false)
   assert.equal(rushPlan(temple(lockedOut), [tile('path', 1, 3)], ['reroll']).reroll, false)
+  assert.equal(rushPlan(temple(lockedOut), [tile('path', 1, 9)], ['reroll']).reroll, true)
 })
 
 test('Rush never opens Royal Access while both doors would stay shut', () => {

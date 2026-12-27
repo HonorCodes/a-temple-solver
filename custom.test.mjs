@@ -294,6 +294,13 @@ test('a Commander waits until the Synthflesh Lab beside its Garrison is in', asy
   const second = await planTurn({ ...state, board: first.board, hand: [tile('commander'), tile('synth')] })
   assert.deepEqual(second.moves.map((m) => second.cards[m.index].id), ['synth', 'commander'])
   assert.equal(second.board[at('D8')].id, 'transcendent')
+
+  const both = draw('E8:path D8:garrison C8:synth D7:commander D9:armoury')
+  const hand = ['path', 'garrison', 'commander', 'armoury'].map((id) => tile(id))
+  const held = await planTurn({ ...following(both), hand })
+  assert.deepEqual(['D7', 'D9'].map((cell) => held.board[at(cell)]), [null, null])
+  const next = await planTurn({ ...following(both), board: held.board, hand: ['synth', 'commander', 'armoury'].map((id) => tile(id)) })
+  assert.ok(['C8', 'D7', 'D9'].every((cell) => next.board[at(cell)]))
 })
 
 test('a saved layout with a Lab the game refuses still gets its other rooms', async () => {

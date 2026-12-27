@@ -287,9 +287,14 @@ function prepareDoor(state, cards, cap) {
 function rushReroll(state, count, cap) {
   const { route, board, active } = state
   if (!count || !route.tiles.length) return false
-  if (route.ready) return route.stage === 'atziri' && doorsNeed(board) > 0 && doorsNeed(board) <= count
+  const need = route.ready && route.stage === 'atziri' ? doorsNeed(board) : 0
+  if (route.ready && !need) return false
   const redraw = { ...state, remaining: possibleDraws.map((_, i) => i) }
   for (const next of placements(redraw, possibleDraws, cap, options(board, active))) {
+    if (need) {
+      if (doorsNeed(next.board) < Math.min(need, count) && !royalAtRisk(next.board, next.active)) return true
+      continue
+    }
     const path = bossRoute(next.board)
     if (
       !path.tiles.length ||
