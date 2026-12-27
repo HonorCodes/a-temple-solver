@@ -1946,6 +1946,7 @@ test('a temporary rush resumes farming from survivors, preserving the target, in
   const state = restore(
     JSON.stringify({
       ...initial(),
+      snake: false,
       board: longRoad(),
       phase: 'plan',
       rush: true,

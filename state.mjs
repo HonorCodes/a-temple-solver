@@ -267,7 +267,7 @@ export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
 
 export const followsLayout = (state) => !!layoutOf(state) && (!state.hand || !royalAtRisk(state.board))
 
-export async function planTurn(state) {
+export function planTurn(state) {
   const layout = state.hand && royalAtRisk(state.board) ? null : layoutFor(state)
   return layout ? followLayout(state, layout) : calculatePlan(state)
 }

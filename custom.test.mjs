@@ -180,6 +180,16 @@ test('spare Paths stop piling up once the temple has plenty', async () => {
   assert.ok(missing.moves.some((m) => coord(m.i) === 'E7'))
 })
 
+test('a spare room goes where it raises the bonuses', async () => {
+  const cells = draw('E8:path E7:path')
+  const board = boardOf('E8:path E7:path F8:smithy D7:garrison')
+  for (const [id, wanted] of [['golem', 'F8'], ['commander', 'D7']]) {
+    const plan = await planTurn(following(cells, { board, hand: [tile(id)] }))
+    assert.equal(plan.moves.length, 1)
+    assert.ok(adj[plan.moves[0].i].includes(at(wanted)), id + ' at ' + coord(plan.moves[0].i))
+  }
+})
+
 test('the Architect is only worth fighting when the layout needs him somewhere else', () => {
   const cells = draw('E8:path E7:path D9:garrison F8:garrison F7:armoury E6:path E5:architect')
   const almost = 'E8:path E7:path D9:garrison F8:garrison '

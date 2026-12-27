@@ -24,6 +24,7 @@ const roomWorth = 110
 const lostLab = 130
 const sealedTile = 60
 const [freePaths, pathCost] = [16, 5]
+const lossRate = 1 / 8
 const [shortlist, width] = [40, 9]
 const steps = Array.from({ length: 14 }, (_, n) => 0.62 ** n)
 
@@ -34,7 +35,8 @@ function supports(from, id) {
 }
 
 function goalFor(board, { cells, moveBoss }) {
-  const { wanted: tiles, landing, boss, home, ...status } = layoutStatus(board, cells)
+  const { wanted: tiles, boss, home, ...status } = layoutStatus(board, cells)
+  const landing = moveBoss === false ? new Set() : status.landing
   const order = buildOrder(cells)
   const wanted = order ?? tiles
   const rank = new Map(wanted.map((i, n) => [i, n]))
@@ -235,10 +237,11 @@ function looseTiles(b, active) {
   return [...active].filter((i) => i !== entrance && b[i].id !== 'architect' && !cuts.has(i) && !b[i].locked)
 }
 
-function expectedLoss({ b, active }, goal) {
+function expectedLoss({ b, active }, { cells }) {
   const loose = looseTiles(b, active)
-  const own = loose.filter((i) => isMatch(goal.cells[i], b[i])).length
-  return loose.length ? (own * Math.min(loose.length, active.size / 8)) / loose.length : 0
+  const own = loose.filter((i) => isMatch(cells[i], b[i])).length
+  const lost = active.size * lossRate
+  return own * Math.min(1, lost / loose.length) + Math.max(0, lost - loose.length)
 }
 
 function outlook(state, goal) {
@@ -273,7 +276,7 @@ function stepsTo(b, to) {
 
 function addSpares(state, cards, goal, cap, rules) {
   const away = stepsTo(state.b, goal.boss)
-  const worth = (s) => outlook(s, goal) + lootValue(totals(s.b, s.active, rules)) / 4
+  const worth = (s) => outlook(s, goal) + lootValue(totals(s.b, s.active, rules))
   function add(best, indexes) {
     let most = worth(best)
     let pick

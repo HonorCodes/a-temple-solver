@@ -21,6 +21,7 @@ import { chamber, newEncounter } from './encounters.mjs'
 import {
   completeRun,
   initial,
+  planTurn,
   recordExposedRun,
   recordPlan,
   restore,
@@ -421,12 +422,12 @@ function openCorner() {
 
 test('Full Temple uses the last edge room at once and can still turn the corner at A9 later', () => {
   const state = { ...openCorner(), hand: [tile('golem')] }
-  const first = calculatePlan(state)
+  const first = planTurn(state)
   assert.deepEqual(first.moves, [{ index: 0, i: 75 }])
   const run = { ...state, ...recordPlan(state, first) }
   const next = restore(JSON.stringify({ ...run, ...completeRun(run, runLayout(run).board) }))
   assert.equal(next.turn, 2)
-  const second = calculatePlan({ ...next, hand: [tile('smithy')] })
+  const second = planTurn({ ...next, hand: [tile('smithy')] })
   assert.deepEqual(second.moves, [{ index: 0, i: 72 }])
 })
 
@@ -436,7 +437,7 @@ test('switching strategies on a saved temple changes the objective and preserves
   const original = JSON.stringify(state)
   const switchTo = (mode) => {
     state = restore(JSON.stringify({ ...state, rush: mode === 'rush', smithies: mode === 'smithies' }))
-    return calculatePlan(state)
+    return planTurn(state)
   }
   const full = switchTo('farm')
   assert.equal(full.board[72]?.id, 'smithy')

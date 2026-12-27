@@ -51,7 +51,7 @@ function layout(forges, mirrored, spies = 1, guards = 0) {
       innerRoad: road.filter((i) => route.has(i)),
     }
   }
-  const forge = segment(positions('D9 C9 B9 A9 A8 A7 A6 A5 A4 A3 A2 A1'), 'golem', 'smithy')
+  segment(positions('D9 C9 B9 A9 A8 A7 A6 A5 A4 A3 A2 A1'), 'golem', 'smithy')
   const military = positions('B1 C1 D1 E1 F1 G1 H1 I1 I2 I3 I4 I5 I6 I7 I8 I9 H9 G9 G8')
   const barracks = 4 * spies
   segment(military.slice(0, barracks), 'armoury', 'garrison', 'spymaster', 'garrison')
@@ -74,17 +74,14 @@ function layout(forges, mirrored, spies = 1, guards = 0) {
   const armoury = guards || 1
   segment([inner[armoury]], 'armoury')
   segment(inner.slice(armoury + 1), 'alchemy', 'thaumaturge')
-  const road = positions('E8 D8 C8 B8 B7 B6 B5 B4 B3 B2')
   return {
     ...plan,
-    road,
-    forge,
+    road: [],
     military,
     bridge,
     inner,
     branches: [...military, ...inner],
     legion: military.slice(0, barracks).filter((i) => route.get(i) === 'garrison'),
-    innerRoad: road.filter((i) => inner.includes(i)),
   }
 }
 

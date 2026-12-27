@@ -119,12 +119,12 @@ function calculate(kind) {
     render()
     if (modal.open && modal.querySelector('#modifierList')) updateModifiers()
   }
-  async function local() {
+  function local() {
     if (running !== job || state !== job.snapshot) return
     worker?.terminate()
     worker = null
     try {
-      finish(await planTurn(data))
+      finish(planTurn(data))
     } catch (error) {
       if (running === job) {
         running = null
