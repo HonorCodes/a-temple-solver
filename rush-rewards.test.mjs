@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { eligible, options, place, reachable, royalAtRisk, start, tile } from './engine.mjs'
-import { bossRoute, calculatePlan, ritualNeedsRoom, rushPlan } from './rush.mjs'
+import { bossRoute, calculatePlan, doorsNeed, rushPlan } from './rush.mjs'
 
 function approach() {
   const board = start()
@@ -194,13 +194,13 @@ test('Rush puts a room on a Paths-only route so the ritual can be completed', ()
   assert.equal(plan.route.ready, true)
   assert.equal(plan.moves.length, 2)
   assert.deepEqual(plan.spend, [])
-  assert.equal(ritualNeedsRoom(plan.board), false)
+  assert.equal(doorsNeed(plan.board), 0)
   checkMoves(board, plan)
 
   const stored = rushPlan(board, hand.slice(0, 2), ['add:smithy'])
   assert.equal(stored.route.ready, true)
   assert.equal(stored.spend.length, 1)
-  assert.equal(ritualNeedsRoom(stored.board), false)
+  assert.equal(doorsNeed(stored.board), 0)
 })
 
 test('Rush keeps Royal Access apart while there is no room to complete, then finishes with the next one', () => {
@@ -215,7 +215,7 @@ test('Rush keeps Royal Access apart while there is no room to complete, then fin
     checkMoves(layout, held)
     const next = rushPlan(held.board, [tile('path'), tile('vault'), tile('path')], [])
     assert.equal(next.route.ready, true)
-    assert.equal(ritualNeedsRoom(next.board), false)
+    assert.equal(doorsNeed(next.board), 0)
     assert.equal(royalAtRisk(next.board), false)
   }
 })
@@ -226,31 +226,101 @@ test('a route that is already open gains a side room, or stays as it is when no 
   board[3] = tile('access')
   const helped = rushPlan(board, [tile('smithy'), tile('path')], [])
   assert.equal(helped.moves.length, 1)
-  assert.equal(ritualNeedsRoom(helped.board), false)
+  assert.equal(doorsNeed(helped.board), 0)
   const rescued = board.slice()
   rescued[4] = rescued[13] = null
   rescued[12] = tile('path')
   rescued[21] = tile('path')
   const rescue = rushPlan(rescued, [tile('path'), tile('path'), tile('armoury')], [])
   assert.equal(rescue.route.ready, true)
-  assert.equal(ritualNeedsRoom(rescue.board), false)
+  assert.equal(doorsNeed(rescue.board), 0)
   const stuck = rushPlan(board, [tile('path')], [])
   assert.equal(stuck.route.ready, true)
-  assert.equal(ritualNeedsRoom(stuck.board), true)
+  assert.ok(doorsNeed(stuck.board) > 0)
 })
 
-test('restricted rooms, the Architect and rooms behind Royal Access cannot start the ritual', () => {
-  const board = approach()
-  board[13] = tile('path')
-  assert.equal(ritualNeedsRoom(board), true)
-  board[3] = tile('augments')
-  board[21] = tile('architect')
-  assert.equal(ritualNeedsRoom(board), true)
-  board[3] = tile('garrison')
-  assert.equal(ritualNeedsRoom(board), true)
-  board[50] = tile('garrison')
-  assert.equal(ritualNeedsRoom(board), false)
-  board[4] = null
-  board[50] = null
-  assert.equal(ritualNeedsRoom(board), false)
+function temple(layout) {
+  const board = start()
+  for (const entry of layout.trim().split(/\s+/)) {
+    const [cells, id, value] = entry.split(':')
+    const [first, last = first] = cells.split('-').map((c) => 'ABCDEFGHI'.indexOf(c[0]) + 9 * (Number(c[1]) - 1))
+    for (let i = first; i <= last; i += 9)
+      board[i] = id === 'path' ? tile(id, 1, Number(value ?? 15)) : tile(id, Number(value ?? 1))
+  }
+  return board
+}
+
+test('both boss doors stay shut until enough rooms in front of them are complete', () => {
+  for (const [layout, need] of [
+    ['E3-E8:path E2:architect', 0],
+    ['E3-E8:path E2:architect D2:garrison', 1],
+    ['E3-E8:path E2:architect F8:commander', 0],
+    ['E1-E8:path D1:access', 1],
+    ['E1-E8:path D1:access F8:commander', 0],
+    ['E1-E8:path D1:access F8:commander D8:reward', 0],
+    ['E1-E8:path D1:access D8:reward', 1],
+    ['E1-E8:path D1:access C1:garrison F8:commander', 1],
+    ['E3-E8:path E2:architect D2:garrison C2:commander B2:garrison F8:smithy', 2],
+    ['E3-E8:path E2:architect D2:garrison C2:commander D3:path F8:smithy', 0],
+    ['E3-E8:path H1:architect A1:access C5:garrison', 0],
+  ])
+    assert.equal(doorsNeed(temple(layout)), need, layout)
+})
+
+const lockedOut = `E3-E8:path E2:architect D1:smithy D2:armoury:2 E1:armoury:2 D4:path:10 F5:path G5:access
+  A3:tablets H1:tablets H3:reward`
+
+test('a road blocked by both doors opens once a Path reaches the rooms behind the Architect', () => {
+  const board = temple(lockedOut)
+  assert.equal(doorsNeed(board), 5)
+  const plan = rushPlan(board, [tile('path'), tile('path')], [])
+  assert.equal(doorsNeed(plan.board), 0)
+  assert.equal(plan.moves.length, 1)
+  assert.equal(plan.route.ready, true)
+  checkMoves(board, plan)
+})
+
+test('a connected Royal Access gets the cards that open its door before anything else', () => {
+  for (const [layout, masks] of [
+    ['E1-E8:path D3:garrison F3:armoury F7:architect G7:armoury G8:access', [13, 9, 6]],
+    ['E1-E8:path C1:reward F5:access G7:garrison F8:vault G8:architect', [5, 15]],
+  ]) {
+    const board = temple(layout)
+    assert.ok(doorsNeed(board) > 0)
+    const plan = rushPlan(board, masks.map((mask) => tile('path', 1, mask)), [])
+    assert.equal(doorsNeed(plan.board), 0, layout)
+    checkMoves(board, plan)
+  }
+})
+
+test('Puhuarte redraws spare Paths when only a room can save a connected Royal Access', () => {
+  const board = temple('E1-E8:path D1:access')
+  const hand = [tile('path'), tile('path')]
+  assert.equal(rushPlan(board, hand, ['reroll']).reroll, true)
+  assert.equal(rushPlan(board, hand, ['reroll'], 3, { skipReroll: true }).reroll, false)
+  assert.equal(rushPlan(board, [...hand, tile('garrison')], ['reroll']).reroll, false)
+  assert.equal(rushPlan(temple(lockedOut), [tile('path', 1, 3)], ['reroll']).reroll, false)
+})
+
+test('Rush never opens Royal Access while both doors would stay shut', () => {
+  const before = temple(lockedOut)
+  before[41] = null
+  const held = rushPlan(before, [tile('path', 1, 10)], [])
+  assert.equal(reachable(held.board).has(42), false)
+  const rooms = ['garrison', 'smithy', 'golem', 'vault', 'armoury'].map((id) => tile(id))
+  const opened = rushPlan(before, [tile('path', 1, 10), ...rooms], [])
+  if (reachable(opened.board).has(42)) assert.equal(doorsNeed(opened.board), 0)
+  const linked = rushPlan(before, [tile('path', 1, 10), tile('path')], [])
+  assert.equal(linked.route.ready, true)
+  assert.equal(doorsNeed(linked.board), 0)
+  for (const plan of [held, opened, linked]) checkMoves(before, plan)
+})
+
+test('Rush adds rooms in front of the Architect when his chamber hides the rest of the temple', () => {
+  const board = temple('E3-E8:path E2:architect D2:garrison C2:commander B2:garrison')
+  assert.equal(doorsNeed(board), 3)
+  const plan = rushPlan(board, ['smithy', 'garrison', 'golem', 'path'].map((id) => tile(id)), [])
+  assert.equal(doorsNeed(plan.board), 0)
+  assert.equal(plan.route.stage, 'architect')
+  checkMoves(board, plan)
 })

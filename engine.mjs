@@ -532,6 +532,14 @@ function gainsNothing(board, from, id) {
   return linked(board, from).filter((j) => board[j].id === id).length >= (upgradeSlots[source] ?? 1)
 }
 
+function canConvert(b, i, near) {
+  const besidePath = near.some((j) => b[j].id === 'path')
+  return adj[i].every((j) => {
+    if (b[j]?.id === 'garrison') return b[j].t === minimum('garrison')
+    return b[j]?.id !== 'legion' || besidePath || !has(b, j, 'spymaster')
+  })
+}
+
 export function eligible(b, i, card, near, active) {
   const { id, mask } = card
   if (b[i] || !offered.includes(id)) return false
@@ -546,7 +554,7 @@ export function eligible(b, i, card, near, active) {
     return false
   if (id === 'garrison' && has(b, i, 'spymaster') && (has(b, i, 'synth') || has(b, i, 'commander')))
     return false
-  if (id === 'synth' && adj[i].some((j) => b[j]?.id === 'legion' && has(b, j, 'spymaster'))) return false
+  if (id === 'synth' && !canConvert(b, i, near)) return false
   const blocked = pairedRoom[id]
   if (blocked) {
     if (
@@ -629,6 +637,15 @@ export function recordedRoom(c) {
     return base
   }
   return withInferredUpgrade(c)
+}
+
+const raisedElsewhere = ['spymaster', 'sacrifice']
+export function markSpentUpgrades(board) {
+  const counts = power(board)
+  return board.map((c, i) => {
+    if (!c || c.upgraded !== undefined || raisedElsewhere.includes(c.id)) return c
+    return c.t > Math.max(minimum(c.id), upgraded(board, i, counts)) ? { ...c, upgraded: true } : c
+  })
 }
 
 function supportedTier(board, i, counts, cap) {

@@ -2,12 +2,12 @@ import { rooms } from './rooms.mjs'
 import { coord, displayedTotals, labels } from './engine.mjs'
 import { hint } from './hints.mjs'
 import { glyph, icon, roman, tileArt } from './icons.mjs'
-import { entrance } from './target.mjs'
+import { entrance, readCode } from './target.mjs'
 import {
   blank,
-  decodeLayout,
   encodeLayout,
   layoutBoard,
+  layoutError,
   openTiles,
   putRoom,
   roomsIn,
@@ -24,7 +24,7 @@ const count = (n) => n + (n === 1 ? ' room' : ' rooms')
 
 function savedDraft() {
   try {
-    return decodeLayout(localStorage.getItem(draftKey)).cells ?? blank()
+    return readCode(localStorage.getItem(draftKey)).cells ?? blank()
   } catch {
     return blank()
   }
@@ -279,9 +279,11 @@ export function createBuilder({ root, modal, dialog, notify, update, percent, fr
     },
     step,
     load(code) {
-      const { cells: next, error } = decodeLayout(code)
+      const { cells: next, error } = readCode(code)
       if (error) return notify(error)
       if (encodeLayout(next) !== encodeLayout(cells)) change(next)
+      const problem = layoutError(next)
+      if (problem) notify(problem.error)
     },
   }
 }

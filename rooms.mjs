@@ -53,7 +53,7 @@ export const rooms = {
   ),
   synth: room(
     'Synthflesh Lab',
-    'Increases experience from monsters and converts adjacent Garrisons into Transcendent Barracks.',
+    'Increases experience from monsters and converts adjacent tier I Garrisons into Transcendent Barracks.',
     [{ experience: 10 }, { experience: 20 }, { experience: 30 }, { experience: 35 }],
     ['garrison', 'legion', 'transcendent', 'surgeon'],
     ['surgeon'],

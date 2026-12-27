@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { adj, coord, eligible, options, paths, place, reachable, start, tile } from './engine.mjs'
-import { blank, encodeLayout, layoutBoard, openTiles, parts, putRoom, roomsIn } from './blueprint.mjs'
+import { blank, encodeLayout, layoutBoard, layoutError, openTiles, parts, putRoom, roomsIn } from './blueprint.mjs'
 import { layoutGuide, layoutOf, layoutStatus } from './target.mjs'
 import { encounterPlan, newEncounter, planEncounter } from './encounters.mjs'
 import { calculatePlan } from './rush.mjs'
@@ -285,11 +285,27 @@ test('an exposed Royal Access comes first, and the layout stays visible', async 
   assert.equal(goal.board[at('E1')], null)
 })
 
-test('a layout that could not exist in game never reaches the player', async () => {
+test('a Commander waits until the Synthflesh Lab beside its Garrison is in', async () => {
+  const cells = draw('E8:path D8:garrison C8:synth D7:commander')
+  const state = { ...following(cells), hand: ['path', 'garrison', 'commander'].map((id) => tile(id)) }
+  const first = await planTurn(state)
+  assert.equal(first.board[at('D8')]?.id, 'garrison')
+  assert.equal(first.board[at('D7')], null)
+  const second = await planTurn({ ...state, board: first.board, hand: [tile('commander'), tile('synth')] })
+  assert.deepEqual(second.moves.map((m) => second.cards[m.index].id), ['synth', 'commander'])
+  assert.equal(second.board[at('D8')].id, 'transcendent')
+})
+
+test('a saved layout with a Lab the game refuses still gets its other rooms', async () => {
   const cells = blank()
-  cells[at('A1')] = 'garrison'
-  for (const hand of [[tile('path')], null])
-    assert.equal(await planTurn({ ...following(cells), hand }), null)
+  for (const [cell, id] of [['D9', 'commander'], ['C9', 'garrison'], ['B9', 'synth'], ['F9', 'smithy']])
+    cells[at(cell)] = id
+  assert.match(layoutError(cells).error, /Check the Synthflesh Lab at B9/)
+  const state = { ...following(cells), hand: ['commander', 'garrison', 'synth', 'smithy'].map((id) => tile(id)) }
+  const plan = await planTurn(state)
+  assert.deepEqual(['D9', 'C9', 'F9'].map((cell) => plan.board[at(cell)]?.id), ['commander', 'garrison', 'smithy'])
+  assert.equal(plan.board[at('B9')], null)
+  assert.ok((await planTurn({ ...state, hand: null })).board[at('B9')])
 })
 
 test('Architect rewards leave layout tiles free when another tile works as well', () => {

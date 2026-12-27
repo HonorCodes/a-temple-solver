@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { locateBoard, pathConflicts, readGround, readTier } from './capture-board.mjs'
+import { locateBoard, pathConflicts, raisedByMedallion, readGround, readTier } from './capture-board.mjs'
 
 function frame(w, h, level = 7) {
   const g = new Float32Array(w * h).fill(level)
@@ -246,4 +246,19 @@ test('the same crop reads consistently across exposure, gamma, tint and saturati
     assert.equal(readGround(image, 320, 252, 42, 36)?.mask, 14)
     assert.equal(readTier(image, 320, 324, 42, 36), 2)
   }
+})
+
+test('green tier numerals mark rooms raised by Quipolatl, and cream or faded ones do not', () => {
+  const [w, h] = [100, 100]
+  const read = ([red, green, blue]) => {
+    const pixels = new Uint8ClampedArray(w * h * 4).fill(18)
+    for (const x of [34, 42])
+      for (let y = 53; y <= 64; y++) pixels.set([red, green, blue, 255], (y * w + x) * 4)
+    return raisedByMedallion({ w, h, pixels }, 20, 40, 70, 60)
+  }
+  for (const color of [[150, 216, 151], [146, 205, 151], [162, 220, 165], [75, 108, 76]]) assert.equal(read(color), true)
+  for (const color of [[172, 180, 121], [164, 174, 123], [193, 206, 144], [190, 204, 160]])
+    assert.equal(read(color), false)
+  assert.equal(raisedByMedallion({ w, h, pixels: new Uint8ClampedArray(w * h * 4) }, 20, 40, 70, 60), false)
+  assert.equal(raisedByMedallion({ w, h, pixels: new Uint8ClampedArray(w * h * 4) }, 95, 95, 70, 60), false)
 })

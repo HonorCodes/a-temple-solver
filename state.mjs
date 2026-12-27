@@ -1,7 +1,7 @@
 import { architect, restoreEncounter } from './encounters.mjs'
 import { encodeLayout, layoutOf, layoutStatus, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
-import { calculatePlan } from './rush.mjs'
+import { calculatePlan, doorsNeed } from './rush.mjs'
 import {
   afterRun,
   adjustTiers,
@@ -273,6 +273,7 @@ export async function planTurn(state) {
 
 export function skipFight(board, state, step) {
   if (state.rush || step === 'update') return false
+  if (step === 'architect' && doorsNeed(board)) return true
   const key = board.find((c) => c?.id === 'access')
   if (step === 'architect' && followsLayout(state)) return !layoutStatus(board, layoutOf(state)).moveBoss
   if (step === 'architect' && (key || (state.smithies && state.atlasReady))) return true
@@ -364,7 +365,8 @@ export function roomMedallions(state, plan) {
   const { board } = plan
   const next = beginRun(board, state)
   const actions = []
-  if (next.step === 'architect' && !skipFight(board, state, next.step) && state.inventory.includes('extra')) {
+  const fight = next.step === 'architect' && !doorsNeed(board) && !skipFight(board, state, next.step)
+  if (fight && state.inventory.includes('extra')) {
     const i = architect(board)
     if (!board[i].extra && !board[i].locked) actions.push({ item: 'extra', i })
   }

@@ -170,7 +170,7 @@ const legalTiles = (board, card) =>
     .sort()
     .join(' ')
 
-test('rooms fit exactly the tiles the console lights up in three reported temples', () => {
+test('rooms fit exactly the tiles the console lights up in five reported temples', () => {
   const reports = [
     [
       'smithy',
@@ -191,6 +191,23 @@ test('rooms fit exactly the tiles the console lights up in three reported temple
       `D2:alchemy:2 E2:armoury:2 H2:architect E3:garrison:3 F3:commander E4:path E5:path:13 E6:path E7:path
        C8:smithy:3 D8:golem E8:path F8:vault E9:path`,
       'D4 D5 D6 D7 D9 F4 F5 F6 F7 F9',
+    ],
+    [
+      'synth',
+      `C1:garrison:2 D1:commander:2 I1:alchemy C2:commander:3 D2:garrison:4 E2:armoury G2:architect I2:armoury:2
+       A3:garrison:2 B3:commander:3 C3:garrison:2 E3:garrison:3 F3:commander:2 G3:garrison:4 H3:commander:3
+       I3:garrison:3 B4:garrison:2 E4:commander F4:alchemy:2 G4:armoury:2 B5:commander E5:golem:2 F5:thaumaturge
+       G5:legion:4 C6:synth:2 D6:transcendent:3 E6:path F6:corruption:2 G6:spymaster:3 C7:surgeon:2 E7:path
+       F7:generator G7:legion:4 H7:golem E8:path F8:golem:3 G8:armoury:2 H8:smithy:2 E9:path`,
+      'B7 C8 D7 D8 D9 F9',
+    ],
+    [
+      'synth',
+      `H1:tablets D3:smithy E3:armoury:2 H3:architect D4:commander:3 E4:garrison:3 C5:sacrifice D5:garrison:3
+       B6:garrison:2 C6:corruption:2 D6:path F6:legion:3 G6:armoury A7:garrison:2 B7:commander:3 C7:alchemy:2
+       D7:path:11 E7:path F7:spymaster G7:legion:3 B8:garrison:3 C8:armoury:2 E8:path F8:golem:2 D9:generator
+       E9:path F9:vault`,
+      'D8 E6',
     ],
   ]
   for (const [id, layout, lit] of reports) assert.equal(legalTiles(temple(layout), tile(id)), lit, id)
@@ -223,6 +240,20 @@ test('away from a Path, a room needs a neighbor that gains from it or raises it'
     [['corruption', 'sacrifice'], 'thaumaturge'],
   ])
     assert.ok(accepts(chain(...ids), ids.length === 2 ? 49 : 40, tile(id)), ids + ' to ' + id)
+})
+
+test('a Synthflesh Lab only converts a Garrison that no neighbor has raised yet', () => {
+  for (const raised of ['commander', 'armoury']) {
+    const board = temple('E8:path D8:garrison')
+    assert.ok(accepts(board, 65, tile('synth')))
+    const later = place(board, 57, tile(raised))
+    assert.equal(later[66].t, 2)
+    assert.equal(accepts(later, 65, tile('synth')), false, raised)
+    assert.equal(accepts(later, 75, tile('synth')), false, raised + ' beside a Path')
+  }
+  const first = place(temple('E8:path D8:garrison'), 65, tile('synth'))
+  assert.equal(first[66].id, 'transcendent')
+  assert.ok(accepts(first, 57, tile('commander')))
 })
 
 test('the Barracks at E3 cannot support a Depot at E2 beside an isolated vault', () => {

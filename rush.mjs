@@ -16,6 +16,7 @@ import {
   tile,
   turnCards,
   farmingReserve,
+  markSpentUpgrades,
   possibleDraws,
   solve,
   future,
@@ -98,15 +99,25 @@ export function bossRoute(board) {
   return { stage, target, tiles, gaps, ready: !gaps.length, cost, detour }
 }
 
-export function hasRitualRoom(board) {
-  const before = board.map((c) => (c?.id === 'access' ? null : c))
-  return [...reachable(before)].some(
-    (i) => !['path', 'architect'].includes(before[i].id) && !restricted.includes(before[i].id),
-  )
+const lockedDoors = ['architect', 'access']
+const beforeDoors = (board) => reachable(board.map((c) => (lockedDoors.includes(c?.id) ? null : c)))
+
+export function doorsNeed(board, planned = 0) {
+  const active = [...reachable(board)]
+  const doors = active.filter((i) => lockedDoors.includes(board[i].id))
+  if (!planned && !doors.length) return 0
+  const outside = beforeDoors(board)
+  const ready = [...outside].filter((i) => board[i].id !== 'path')
+  const total = active.filter((i) => board[i].id !== 'path').length + Number(active.includes(door)) + planned
+  const royal = planned > 0 || doors.some((i) => board[i].id === 'access')
+  const first = Number(royal && ready.every((i) => restricted.includes(board[i].id)))
+  return Math.max(first, total - 2 * ready.length - 1)
 }
-export const ritualNeedsRoom = (board) =>
-  reachable(board).has(board.findIndex((c) => c?.id === 'access')) && !hasRitualRoom(board)
-const lacksRoom = (state, board) => !state.opened && ritualNeedsRoom(board)
+
+function lacksRooms(state, board, active) {
+  const access = board.findIndex((c) => c?.id === 'access')
+  return state.opened || !active.has(access) ? 0 : doorsNeed(board)
+}
 
 function bonuses(state) {
   return (state.bonuses ??= lootValue(totals(state.board, state.active, state.rules)))
@@ -144,7 +155,7 @@ function* placements(state, cards, cap, frontier) {
       const b = place(board, i, card, cap)
       const connected = reachable(b)
       if (!connected.has(i) || [...active].some((j) => !connected.has(j))) continue
-      const exposed = royalAtRisk(b, connected) || lacksRoom(state, b)
+      const exposed = royalAtRisk(b, connected) || lacksRooms(state, b, connected) > 0
       yield {
         exposed,
         opened: state.opened,
@@ -171,7 +182,7 @@ function extend(state, cards, cap) {
     const nearby = cards[index].id === 'path' ? path.tiles : path.gaps
     if (!path.tiles.includes(i) && !adj[i].some((j) => nearby.includes(j))) continue
     candidate.route = path
-    const complete = ritualRoom(candidate, cards, cap)
+    const complete = unlockDoors(candidate, cards, cap)
     if (complete !== candidate) next.push(complete)
     next.push(candidate)
   }
@@ -203,8 +214,10 @@ function findFinish(start, cards, cap) {
   function visit(state, left) {
     const goals = fields.filter((g) => !state.active.has(g.i))
     if (!goals.length) {
-      const finish = ritualRoom({ ...state, route: bossRoute(state.board) }, cards, cap)
-      if (!lacksRoom(state, finish.board) && (!best || comparePlans(finish, best) < 0)) best = finish
+      const reached = { ...state, route: bossRoute(state.board) }
+      const finish = unlockDoors(reached, cards, cap)
+      if (finish !== reached) budget -= 60
+      if (!lacksRooms(state, finish.board, finish.active) && (!best || comparePlans(finish, best) < 0)) best = finish
       return
     }
     if (!left) return
@@ -262,7 +275,7 @@ function prepareDoor(state, cards, cap) {
     if (!pick) break
     const next = place(state.board, pick.i, cards[pick.index], cap)
     const connected = reachable(next)
-    if (royalAtRisk(next, connected) || lacksRoom(state, next)) break
+    if (royalAtRisk(next, connected) || lacksRooms(state, next, connected)) break
     state.moves.push(pick)
     state.remaining = state.remaining.filter((n) => n !== pick.index)
     state.board = next
@@ -273,7 +286,8 @@ function prepareDoor(state, cards, cap) {
 
 function rushReroll(state, count, cap) {
   const { route, board, active } = state
-  if (!count || route.ready || !route.tiles.length) return false
+  if (!count || !route.tiles.length) return false
+  if (route.ready) return route.stage === 'atziri' && doorsNeed(board) > 0 && doorsNeed(board) <= count
   const redraw = { ...state, remaining: possibleDraws.map((_, i) => i) }
   for (const next of placements(redraw, possibleDraws, cap, options(board, active))) {
     const path = bossRoute(next.board)
@@ -282,7 +296,7 @@ function rushReroll(state, count, cap) {
       path.gaps.length + Number(path.detour) >= route.gaps.length + Number(route.detour)
     )
       continue
-    if (!next.exposed || path.gaps.length + Number(lacksRoom(state, next.board)) < count) return true
+    if (!next.exposed || path.gaps.length + lacksRooms(state, next.board, next.active) < count) return true
   }
   return false
 }
@@ -319,17 +333,69 @@ function nearbyLoot(state, cards, cap) {
   return best ?? state
 }
 
-function ritualRoom(state, cards, cap) {
+function unlockDoors(state, cards, cap) {
   const { board, active, route } = state
-  if (!route.ready || !ritualNeedsRoom(board)) return state
-  let best
+  const need = route.ready ? doorsNeed(board) : 0
+  if (!need) return state
+  const choices = []
   for (const next of placements(state, cards, cap, options(board, active))) {
-    if (next.exposed || ritualNeedsRoom(next.board)) continue
-    next.route = bossRoute(next.board)
-    if (slowsRoute(next.route, route)) continue
-    if (!best || comparePlans(next, best) < 0) best = next
+    next.need = doorsNeed(next.board)
+    if (next.need >= need || royalAtRisk(next.board, next.active)) continue
+    next.vault = Number(cards[next.moves.at(-1).index].id === 'vault')
+    choices.push(next)
   }
-  return best ?? state
+  const rank = (a, b) => a.need - b.need || a.vault - b.vault || a.stored - b.stored
+  choices.sort((a, b) => rank(a, b) || b.rewards - a.rewards)
+  let best
+  let checks = 12
+  for (const next of choices) {
+    if (best && (!checks || rank(next, best))) break
+    checks--
+    next.route = bossRoute(next.board)
+    if (!slowsRoute(next.route, route) && (!best || comparePlans(next, best) < 0)) best = next
+  }
+  return best ? unlockDoors(best, cards, cap) : state
+}
+
+function linkRooms(state, cards, cap) {
+  const { board, route, remaining } = state
+  const outside = beforeDoors(board)
+  const queue = board.flatMap((c, i) => (c && !outside.has(i) && !lockedDoors.includes(c.id) ? [i] : []))
+  const steps = new Map(queue.map((i) => [i, 0]))
+  for (const i of queue)
+    for (const j of adj[i]) {
+      if (board[j] || steps.has(j)) continue
+      steps.set(j, steps.get(i) + 1)
+      queue.push(j)
+    }
+  let budget = 1500
+  let best
+  function finish(next) {
+    const rooms = next.remaining.filter((n) => cards[n].id !== 'path').length
+    if (doorsNeed(next.board) > rooms) return false
+    next.route = bossRoute(next.board)
+    if (slowsRoute(next.route, route)) return false
+    budget -= 50
+    const open = unlockDoors(next, cards, cap)
+    if (doorsNeed(open.board)) return false
+    if (!best || comparePlans(open, best) < 0) best = open
+    return true
+  }
+  function visit(current, left) {
+    const frontier = [...options(current.board, current.active)].filter(([i]) => steps.get(i) <= left)
+    for (const next of placements(current, cards, cap, frontier)) {
+      if (--budget < 0) return
+      if (!royalAtRisk(next.board, next.active) && !finish(next) && left > 1) visit(next, left - 1)
+    }
+  }
+  for (let n = 1; n <= Math.min(4, remaining.length) && !best && budget > 0; n++) visit(state, n)
+  return best
+}
+
+function openDoors(state, cards, cap) {
+  if (!state.route.ready) return state
+  const open = unlockDoors(state, cards, cap)
+  return doorsNeed(open.board) ? (linkRooms(state, cards, cap) ?? open) : open
 }
 
 function slowsRoute(next, current) {
@@ -386,10 +452,16 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
         return count >= s.route.gaps.length && rushReroll(s, count, cap)
       }) ?? best
   }
-  const reroll = canReroll && rushReroll(best, redrawCount(best), cap)
+  const open = openDoors(best, cards, cap)
+  const reroll = canReroll && rushReroll(open, redrawCount(open), cap)
+  if (reroll) best = open
   if (!reroll && (!rules.recovering || best.route.stage === 'atziri')) prepareDoor(best, cards, cap)
-  if (!reroll && !rules.recovering) best = nearbyLoot(best, cards, cap)
-  if (!reroll) best = ritualRoom(best, cards, cap)
+  if (!reroll) {
+    const collect = (state) => (rules.recovering ? state : nearbyLoot(state, cards, cap))
+    const looted = openDoors(collect(best), cards, cap)
+    const opened = doorsNeed(looted.board) ? collect(openDoors(best, cards, cap)) : looted
+    best = doorsNeed(opened.board) < doorsNeed(looted.board) ? opened : looted
+  }
   const result = best.board.slice()
   const spend = []
   for (const { index, i } of best.moves) {
@@ -409,7 +481,8 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
 }
 
 export function calculatePlan(state) {
-  const { board, hand, inventory, rush, farm } = state
+  const { hand, inventory, rush, farm } = state
+  const board = markSpentUpgrades(state.board)
   const rules = atlasRules(state)
   if (!hand)
     return future(board, farm, { ...rules, used: state.used, architectDefeated: state.architectDefeated })
