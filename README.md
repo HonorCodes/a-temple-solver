@@ -173,7 +173,7 @@ Hover over the underlined step or tap it to see the next part of your route.
 
 **Why this route?** The 49-room chain leaves space for repairs and spare branches. With the right cards, three Spymasters convert six Garrisons into Legion Barracks for more rare monsters. Garrisons and Commanders on the inner stretch add packs and improve rare monster drops.
 
-**Already building a different chain?** Keep your progress. The solver can continue an existing Commander, Smithy or Generator route, follow a mirrored opening and repair gaps. Follow the coordinates on your board.
+**Already building a different chain?** Keep your progress. The solver can continue an existing Commander, Smithy or Generator route, follow a mirrored opening and repair gaps. It does the same when lost rooms have turned too much of the route into Paths. Follow the coordinates on your board.
 
 Once the chain connects, **leave the Architect alive and skip Atziri**. Take Armoury and Smithy rewards. Add spare branches in the center to absorb losses. Opened Treasure Vaults and sacrificed Spymasters can disappear in addition to normal losses.
 

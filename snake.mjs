@@ -74,13 +74,15 @@ function holdsOtherChain(board, { route }) {
   let right = 0
   let wrong = 0
   let beside = 0
+  let lost = 0
   board.forEach((c, i) => {
+    if (c?.converted && route.has(i)) lost++
     if (!needsConnection(c) || c.id === 'path') return
     if (!route.has(i)) beside++
     else if (isMatch(route.get(i), c)) right++
     else wrong++
   })
-  return wrong > 0 && right < wrong + beside
+  return (lost > 2 && 4 * lost >= right) || (wrong > 0 && right < wrong + beside)
 }
 
 function leavesForges(board, active, boss, longest, anchored, { plan, core, blocked }) {

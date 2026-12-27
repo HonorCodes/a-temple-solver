@@ -538,6 +538,16 @@ test('side rooms and lost tiles never make a Snake look like another chain', () 
   for (const board of [opened, outer, edge, finished, flip(edge), flip(finished)]) assert.ok(follows(board))
 })
 
+test('a Snake with a few lost tiles goes on, one full of them builds around what is left', () => {
+  const lose = (board, cells) =>
+    board.map((c, i) => (cells.includes(coord(i)) ? { ...tile('path'), converted: true } : c))
+  assert.ok(follows(lose(finished, ['A5', 'E1', 'I5', 'E2'])))
+  assert.ok(follows(lose(temple('E8:path D9:golem C9:smithy B9:golem F4:architect'), ['C9'])))
+  const worn = ['A3', 'A5', 'A7', 'C9', 'C1', 'E1', 'G1', 'I2', 'I4', 'I6']
+  assert.ok(!follows(lose(edge, worn)))
+  assert.equal(snakeGuide(lose(edge, worn), state).label, 'Keep building on your chain')
+})
+
 test('temples that hold another chain keep building on it', () => {
   const free = temple(`
     E8:path E7:path D8:garrison C8:commander G8:smithy F8:golem H8:golem H7:smithy G7:generator F7:path

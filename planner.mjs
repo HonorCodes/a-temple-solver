@@ -23,7 +23,7 @@ const readyWorth = [11, 6, 3, 1.5]
 const roomWorth = 110
 const lostLab = 130
 const sealedTile = 60
-const cutOff = 20
+const cutOff = 120
 const [freePaths, pathCost] = [16, 5]
 const lossRate = 1 / 8
 const [shortlist, width] = [40, 9]
@@ -131,11 +131,6 @@ function sealedOff(b, { cells, feeds }, i) {
   return !fits(next)
 }
 
-function wayBack(b, road, cut) {
-  const gaps = cut.flatMap((i) => adj[i].flatMap((j) => (b[j] ? [] : [road[j]])))
-  return steps[Math.min(13, Math.round(Math.min(...gaps, 13)))]
-}
-
 function appraise(state, goal) {
   const { b, active } = state
   const { cells, wanted, later, boss, moveBoss } = goal
@@ -143,8 +138,7 @@ function appraise(state, goal) {
   const ready = {}
   const extraPaths = b.filter((c, i) => c?.id === 'path' && cells[i] !== 'path').length
   const cut = wanted.filter((i) => !active.has(i) && isMatch(cells[i], b[i]))
-  let score = -26 * state.stored - pathCost * Math.max(0, extraPaths - freePaths)
-  if (cut.length) score += cutOff * cut.length * (1 + wayBack(b, road, cut))
+  let score = -26 * state.stored - pathCost * Math.max(0, extraPaths - freePaths) - cutOff * cut.length
   for (const i of wanted) {
     const c = b[i]
     if (!c || cut.includes(i)) continue
@@ -254,16 +248,15 @@ function looseTiles(b, active) {
   return [...active].filter((i) => i !== entrance && b[i].id !== 'architect' && !cuts.has(i) && !b[i].locked)
 }
 
-function outlook(state, { cells }) {
-  if (state.outlook === undefined) {
-    const { b, active, score } = state
-    const loose = looseTiles(b, active)
-    const own = loose.filter((i) => isMatch(cells[i], b[i])).length
-    const lost = active.size * lossRate
-    state.outlook = score - roomWorth * own * Math.min(1, lost / loose.length)
-    state.unshielded = Math.max(0, lost - loose.length)
-  }
-  return state.outlook
+function expectedLoss({ b, active }, { cells }) {
+  const loose = looseTiles(b, active)
+  const own = loose.filter((i) => isMatch(cells[i], b[i])).length
+  const lost = active.size * lossRate
+  return own * Math.min(1, lost / loose.length) + Math.max(0, lost - loose.length)
+}
+
+function outlook(state, goal) {
+  return (state.outlook ??= state.score - roomWorth * expectedLoss(state, goal))
 }
 
 function exposesSpy({ b, active, moves }, cap) {
@@ -293,7 +286,7 @@ function stepsTo(b, to) {
 }
 
 function addSpares(state, cards, goal, cap, rules) {
-  const worth = (s) => outlook(s, goal) - roomWorth * s.unshielded + lootValue(totals(s.b, s.active, rules))
+  const worth = (s) => outlook(s, goal) + lootValue(totals(s.b, s.active, rules))
   function add(best, indexes) {
     let most = worth(best)
     let pick
