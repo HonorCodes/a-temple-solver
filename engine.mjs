@@ -171,6 +171,12 @@ export function pace(farm) {
     minutes: farm.runMinutes + (6 * farm.mapMinutes) / farm.crystals,
   }
 }
+function roomLimit({ gain, lossRate }) {
+  return gain > 0 && lossRate > 0 ? (gain * (1 - lossRate)) / lossRate : 0
+}
+export function levelsOffAt(farm) {
+  return farm.history.length < 3 ? 0 : Math.round(roomLimit(pace(farm)))
+}
 export function forecast(board, farm = defaultFarm, active = reachable(board)) {
   let count = 0
   let capacity = board.length
@@ -180,13 +186,14 @@ export function forecast(board, farm = defaultFarm, active = reachable(board)) {
     else if (active.has(i)) count++
   }
   const rebuild = Math.max(0, farm.target - capacity)
-  const { n, gain, lossRate } = pace(farm)
+  const recent = pace(farm)
+  const { n, gain, lossRate } = recent
   const left = Math.max(0, farm.target - count)
   let runs = left ? null : 0
   if (left && !rebuild && n >= 3 && gain > 0) {
     if (!lossRate) runs = Math.ceil(left / gain)
     else {
-      const limit = (gain * (1 - lossRate)) / lossRate
+      const limit = roomLimit(recent)
       if (limit > farm.target + 1e-8)
         runs = Math.ceil(Math.log((limit - farm.target) / (limit - count)) / Math.log1p(-lossRate) - 1e-9)
     }

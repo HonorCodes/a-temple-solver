@@ -11,6 +11,7 @@ import {
   device,
   defaultFarm,
   forecast,
+  levelsOffAt,
   recoveryPlan,
   direction,
   pathName,
@@ -489,6 +490,17 @@ test('a projected gain that meets the target exactly takes one run', () => {
   const history = Array(3).fill({ before: 0, sent: 3, kept: 2 })
   const farm = { ...defaultFarm, target: 2, history }
   assert.equal(forecast(start(), farm).runs, 1)
+})
+
+test('the estimate names the size where gains and losses even out', () => {
+  const farm = (runs) => ({ ...defaultFarm, history: runs.map(([before, sent, kept]) => ({ before, sent, kept })) })
+  const steady = Array(4).fill([18, 22, 19])
+  let rooms = 0
+  for (let run = 0; run < 80; run++) rooms = (rooms + 4) * (19 / 22)
+  assert.equal(levelsOffAt(farm(steady)), Math.round(rooms))
+  assert.equal(levelsOffAt(farm(steady.slice(0, 2))), 0, 'two runs are not enough to tell')
+  assert.equal(levelsOffAt(farm([[10, 10, 9], [9, 9, 8], [8, 8, 7]])), 0, 'nothing was added')
+  assert.equal(levelsOffAt(farm([[0, 3, 3], [3, 6, 6], [6, 9, 9]])), 0, 'without losses it never levels off')
 })
 
 test('growth slows with losses and an unreachable goal has no countdown', () => {
