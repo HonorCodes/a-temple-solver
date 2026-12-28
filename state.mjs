@@ -385,20 +385,22 @@ export function refuse(state, plan, i) {
   const step = plan.moves.findIndex((m) => m.i === i)
   if (step < 0) return null
   const placed = plan.moves.slice(0, step)
+  const refused = plan.cards[plan.moves[step].index]
   const { cap } = atlasRules(state)
   const built = placed.reduce((board, { index, i }) => {
     const { id, t, mask } = plan.cards[index]
     return place(board, i, tile(id, t, mask), cap)
   }, markSpentUpgrades(state.board))
-  const anchors = unsureAnchors(state.board, built, i, plan.cards[plan.moves[step].index])
+  const anchors = unsureAnchors(state.board, built, i, refused)
   if (!anchors.length) return null
   const board = markPlaced(state.board, built)
   for (const j of anchors) board[j] = rebuild(board[j])
   const used = new Set(placed.map(({ index }) => index))
-  const spent = new Set(placed.map(({ index }) => plan.cards[index].source))
+  const spent = new Set([...used, plan.moves[step].index].map((n) => plan.cards[n].source))
+  const granted = refused.source ? [tile(refused.id)] : []
   return {
     board,
-    hand: state.hand.filter((_, n) => !used.has(n)),
+    hand: [...granted, ...state.hand.filter((_, n) => !used.has(n))].slice(0, 12),
     inventory: state.inventory.filter((_, n) => !spent.has(n + 1)),
     ...(placed.length ? { turnStart: state.turnStart ?? forecast(state.board).count } : {}),
   }

@@ -338,6 +338,31 @@ test('a refused Path only spends the medallion rooms placed before it', () => {
   assert.equal('turnStart' in none, false)
 })
 
+test('a refused Generator from Uromoti stays in the hand and its medallion is gone', () => {
+  const board = layout({
+    E8: 15,
+    D8: tile('smithy'),
+    D7: tile('golem'),
+    F7: tile('garrison'),
+    E5: tile('synth'),
+    C2: tile('architect'),
+  })
+  const inventory = ['waystone', 'add:generator']
+  const turn = { ...initial(), farm: defaultFarm, smithies: true, phase: 'review', turn: 9, board, inventory }
+  const state = { ...turn, hand: [tile('golem')] }
+  const plan = planTurn(state)
+  assert.deepEqual(placed(plan), ['golem@D9', 'generator@E7'])
+  const next = { ...state, ...refuse(state, plan, at('E7')) }
+  assert.deepEqual(next.hand, [tile('generator')])
+  assert.deepEqual(next.inventory, ['waystone'])
+  assert.deepEqual(placed(planTurn(next)), ['generator@F9'])
+  const full = { ...turn, hand: Array(12).fill(tile('garrison')) }
+  const first = { cards: [...full.hand, { ...tile('generator'), source: 2 }], moves: [{ index: 12, i: at('E7') }] }
+  const saved = restore(JSON.stringify({ ...full, ...refuse(full, first, at('E7')) }))
+  assert.equal(saved.hand.length, 12)
+  assert.deepEqual(saved.inventory, ['waystone'])
+})
+
 test('Paths placed before a reroll can carry new ones until the temple is entered', () => {
   const board = layout({ E8: straight, C4: tile('architect') })
   const hand = [tile('path'), ...Array(5).fill(tile('thaumaturge'))]
