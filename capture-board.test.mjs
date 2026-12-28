@@ -79,6 +79,55 @@ test('the grid determines the scale and origin even when the crop cuts off A1', 
   }
 })
 
+function filledTemple(dx, rooms) {
+  const dy = (dx * 6) / 7
+  const [w, h] = [Math.round(dx * 37), Math.round(dx * 20.8)]
+  const [x, y] = [w / 2, dx * 3.15]
+  const image = frame(w, h)
+  for (let row = 0; row < h; row++) {
+    for (let col = 0; col < w; col++) {
+      const a = ((col - x) / dx + (row - y) / dy) / 2
+      const b = ((row - y) / dy - (col - x) / dx) / 2
+      const [c, r] = [Math.round(a), Math.round(b)]
+      if (Math.min(c, r) < -1 || Math.max(c, r) > 9) continue
+      const [u, v] = [Math.abs(a - c) * 2, Math.abs(b - r) * 2]
+      const [d, along] = [Math.max(u, v), Math.min(u, v)]
+      let light = d > 0.84 && d < 0.92 ? 17 : 8
+      if (Math.min(c, r) < 0 || Math.max(c, r) > 8) light = d > 0.92 ? 5 : 16 + ((col * 7 + row * 13) % 23)
+      else if (r * 9 + c < rooms) {
+        const rail = along < 0.2 ? false : along < 0.28 ? d > 0.72 : d > 0.72 && d < 0.8
+        light = rail ? 82 : along < 0.2 || d < 0.72 ? 20 : 6
+      }
+      image.g[row * w + col] = light
+    }
+  }
+  const reach = Math.ceil(dx * 0.12)
+  for (let j = -reach; j <= reach; j++)
+    for (let i = -reach; i <= reach; i++) image.point(Math.round(x + 5 * dx) + i, Math.round(y + 3 * dy) + j, 150)
+  return { image, x, y }
+}
+
+test('a well-filled temple is found at 1080p, 1440p and 4K', () => {
+  const match = (image, _, x, y) => ['Atziri', image.g[Math.round(y) * image.w + Math.round(x)] > 140 ? 1 : 0]
+  for (const dx of [52, 69.25, 104]) {
+    const { image, x, y } = filledTemple(dx, 60)
+    const result = locateBoard(image, [], match)
+    assert.ok(result, 'not found with tiles of ' + dx)
+    assert.ok(Math.hypot(result.x - x, result.y - y) < dx * 0.05)
+  }
+})
+
+test('the board moves onto Atziri’s portrait when the lines alone are off, and stays put otherwise', () => {
+  const image = grid(930, 460, 435, 42, 28, 24)
+  const seen = (shift) => (_, __, x, y) => {
+    const [px, py] = [435 + 5 * 28 + shift, 42 + 3 * 24]
+    return ['Atziri', Math.hypot(x - px, y - py) < 5 ? 0.9 : 0, px, py]
+  }
+  const still = locateBoard(image, [], seen(0.5))
+  assert.ok(Math.abs(still.x - 435) < 0.6)
+  assert.ok(Math.abs(locateBoard(image, [], seen(4)).x - still.x - 3.5) < 0.6)
+})
+
 test('the entrance ring can anchor the board when the portrait is outside the crop', () => {
   const image = grid(520, 460, 430, 45, 28, 24)
   const [x, y] = [290, 357]
@@ -122,6 +171,20 @@ test('a blocked northeast edge at E2 excludes the straight route to E1', () => {
   assert.equal(read().mask, 15)
   for (let i = -6; i <= 6; i++) image.point(76 + i, 46 + (i * 6) / 7, 70)
   assert.equal(read().mask, 14)
+})
+
+test('a bright floor beside an open exit does not close it', () => {
+  const exits = (edge) => {
+    const image = frame(120, 120, 19)
+    for (let i = 1; i <= 9; i++) {
+      image.point(80, 60 + i, 75)
+      image.point(40, 60 - i, 75)
+    }
+    for (let i = -6; i <= 6; i++) image.point(76 + i, 46 + (i * 6) / 7, edge)
+    return readGround(image, 60, 60, 42, 36).mask
+  }
+  assert.equal(exits(62), 15)
+  assert.equal(exits(70), 14)
 })
 
 test('tier labels distinguish separate bars from a V and flag incomplete lettering', () => {

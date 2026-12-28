@@ -54,7 +54,7 @@ function medallion({ g, w }, x, y, light) {
 
 test('hidden trays do not clear the hand or inventory', () => {
   const result = readTrays(frame(), board, templates, assert.fail)
-  assert.deepEqual(result, { hand: null, inventory: null })
+  assert.deepEqual(result, { hand: null, rewards: null, inventory: null })
 })
 
 test('recognizes repeated cards at two scales, and never treats a reward as a normal card', () => {
@@ -159,6 +159,26 @@ test('a full twelve-card hand includes both end cards', () => {
   const result = readTrays(image, { ...board, y: 270 }, templates, () => ['Smithy', 0.86])
   assert.equal(result.hand.items.length, 12)
   assert.equal(result.hand.partial, false)
+})
+
+test('reward cards form their own list, and a close call between two icons asks for a check', () => {
+  const image = frame()
+  for (const y of [320, 404, 488]) card(image, y, 1)
+  const read = (leads) =>
+    readTrays(image, board, [...templates, { kind: 'room', name: 'RewardGem', id: 'gems' }], (_, __, x, y) => {
+      const row = y < 360 ? 0 : y < 440 ? 1 : 2
+      return [['AccessChamber', 'RewardGem', 'RewardGem'][row], 0.8, x, y, 34, 'Smithy', 0.8 - leads[row]]
+    })
+  const clear = read([0.3, 0.1, 0.1])
+  assert.equal(clear.hand, null)
+  assert.deepEqual(
+    clear.rewards.items.map((c) => c.id),
+    ['access', 'gems', 'gems'],
+  )
+  assert.deepEqual(
+    read([0.3, 0.02, 0.1]).rewards.items.map((c) => c?.id),
+    ['access', undefined, 'gems'],
+  )
 })
 
 test('a Sacrifice Room card is read as its own card', () => {

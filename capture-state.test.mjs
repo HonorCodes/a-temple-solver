@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { tile, coord } from './engine.mjs'
 import { calculatePlan } from './rush.mjs'
-import { initial, demo, applyEncounter, beginRun, runLayout, completeRun, restore } from './state.mjs'
-import { planEncounter } from './encounters.mjs'
-import { applyCapture, confirmedTurn } from './capture-state.mjs'
+import { initial, demo, applyEncounter, beginRun, runLayout, completeRun, restore, submitHand } from './state.mjs'
+import { newEncounter, planEncounter } from './encounters.mjs'
+import { applyCapture, applyRewards, confirmedTurn, openedTurn } from './capture-state.mjs'
 
 const reload = (state) => restore(JSON.stringify(state))
 const update = (state) => ({
@@ -322,4 +322,109 @@ test('a screenshot shows which Spymasters already used Quipolatl', () => {
   const later = applyCapture(applyCapture(state, { board: used }), { board })
   assert.equal(later.board[66].upgraded, true)
   assert.equal(applyCapture(state, { board: { ...used, 66: { ...used[66], t: 1 } } }).board[66].upgraded, undefined)
+})
+
+function atConsole(change = {}) {
+  const state = { ...initial(), phase: 'plan', atlasReady: false }
+  for (const i of [67, 58, 49]) state.board[i] = tile('path')
+  state.board[40] = tile('architect')
+  const run = submitHand(state, state.board)
+  return { ...state, ...run, encounter: newEncounter('console', false), ...change }
+}
+const offer = (...ids) => ({ items: ids.map((id) => id && tile(id)) })
+
+test('a console screenshot fills in the offered cards and lit tiles in one undoable step', () => {
+  const state = atConsole()
+  const next = applyRewards(state, { board: {}, rewards: offer('access', 'reward', 'reward', null), lit: [0, 10] })
+  assert.deepEqual(next.encounter.cards, [{ id: 'access' }, { id: 'reward' }, { id: 'reward' }])
+  assert.deepEqual(next.encounter.tiles, [0, 10])
+  assert.equal(next.encounter.review, false)
+  assert.deepEqual(next.run, state.run)
+  assert.deepEqual(state.encounter.cards, [])
+  assert.deepEqual(restore(JSON.stringify(next)).encounter.cards, next.encounter.cards)
+  assert.ok(planEncounter(next).moves.length)
+})
+
+test('the offered cards settle the level range and the biome passive', () => {
+  const early = atConsole()
+  early.encounter = { ...early.encounter, area: 'Present' }
+  const read = (state, ...ids) => applyRewards(state, { rewards: offer(...ids), lit: [0] }).encounter
+  assert.equal(read(early, 'reward', 'uniques').area, 'Present')
+  assert.equal(read(early, 'reward', 'gems').area, 'Below 75')
+  assert.equal(read(early, 'access').area, '75+')
+  assert.equal(read(early, 'reward').secrets, false)
+  const biome = read(early, 'Desert', 'reward')
+  assert.equal(biome.secrets, true)
+  assert.deepEqual(biome.cards, [{ id: 'Desert' }, { id: 'reward' }])
+})
+
+test('a console screenshot corrects the saved board but leaves unclear tiles alone', () => {
+  const state = atConsole()
+  state.board[57] = tile('garrison', 2)
+  state.board[39] = tile('smithy')
+  const board = { 57: null, 39: { id: 'golem', t: 1 }, 41: { id: 'garrison', t: 1 } }
+  const next = applyRewards(state, { board, uncertain: [39], rewards: offer('reward'), lit: [57] })
+  assert.equal(next.board[57], null)
+  assert.equal(next.board[39].id, 'smithy')
+  assert.equal(next.board[41].id, 'garrison')
+  assert.deepEqual(next.encounter.tiles, [57])
+  const cut = applyRewards(state, { board: { 49: null }, rewards: offer('reward'), lit: [0] })
+  assert.equal(cut.board[49].id, 'path')
+  assert.deepEqual(cut.encounter.cards, [{ id: 'reward' }])
+})
+
+test('an after-run edit on a tile the picture corrects is dropped, others stay', () => {
+  const state = atConsole()
+  state.run = { ...state.run, edits: { 57: tile('garrison'), 49: null } }
+  state.board[57] = tile('smithy')
+  const next = applyRewards(state, { board: { 57: null }, rewards: offer('reward'), lit: [57] })
+  assert.deepEqual(next.run.edits, { 49: null })
+  assert.deepEqual(Object.keys(state.run.edits), ['49', '57'])
+})
+
+test('cards or tiles missing from the picture keep what was entered by hand', () => {
+  const state = atConsole()
+  state.encounter = { ...state.encounter, cards: [{ id: 'gems' }], tiles: [3], review: true, picks: [0] }
+  const cards = applyRewards(state, { rewards: offer('reward'), lit: [] }).encounter
+  assert.deepEqual([cards.cards, cards.tiles, cards.review, cards.picks], [[{ id: 'reward' }], [3], false, undefined])
+  assert.deepEqual(applyRewards(state, { rewards: null, lit: [1] }).encounter.cards, [{ id: 'gems' }])
+  const cropped = { ...offer('reward'), partial: true }
+  assert.deepEqual(applyRewards(state, { rewards: cropped, lit: [1] }).encounter.cards, [{ id: 'gems' }])
+  assert.deepEqual(applyRewards(atConsole(), { rewards: cropped, lit: [1] }).encounter.cards, [{ id: 'reward' }])
+})
+
+test('a room seen on a tile marked earlier takes the mark away and survives a reload', () => {
+  const state = atConsole()
+  state.encounter = { ...state.encounter, cards: [{ id: 'gems' }], tiles: [3, 57] }
+  const next = applyRewards(state, { board: { 57: tile('garrison') }, rewards: offer('reward'), lit: [] })
+  assert.deepEqual(next.encounter.tiles, [3])
+  assert.deepEqual(reload(next).encounter.tiles, [3])
+})
+
+test('pasting the console from Review records the finished turn with its medallions', () => {
+  const state = { ...initial(), phase: 'review', hand: [tile('garrison')], inventory: ['upgrade', 'lock'] }
+  state.board = atConsole().board
+  const board = state.board.slice()
+  board[57] = tile('garrison', 2)
+  const plan = { board, moves: [], spend: [{ n: 0, i: 57 }], cards: [], skipped: [], reroll: false }
+  const next = applyRewards(openedTurn(state, plan), { board: {}, rewards: offer('reward'), lit: [0] })
+  assert.equal(next.turn, state.turn + 1)
+  assert.equal(next.run.step, 'architect')
+  assert.deepEqual(next.inventory, ['lock'])
+  assert.equal(next.board[57].t, 2)
+  assert.deepEqual(next.encounter.tiles, [0])
+  assert.equal(openedTurn(state, { ...plan, reroll: true }), state)
+})
+
+test('rewards only open where the console can be used', () => {
+  const picture = { rewards: offer('reward'), lit: [0] }
+  const open = (change) => applyRewards(atConsole({ encounter: null, ...change }), picture)?.encounter?.kind
+  assert.equal(open({}), 'console')
+  assert.equal(open({ consoleUsed: true }), undefined)
+  assert.equal(open({ redraw: 3 }), undefined)
+  assert.equal(open({ run: { ...atConsole().run, step: 'atziri' } }), undefined)
+  assert.equal(open({ encounter: newEncounter('altar', false) }), undefined)
+  const setup = { ...initial(), board: atConsole().board }
+  const next = applyCapture(setup, { board: { 0: null }, rewards: picture.rewards, lit: [0] })
+  assert.deepEqual([next.phase, next.encounter.tiles, next.encounter.cards], ['plan', [0], [{ id: 'reward' }]])
 })

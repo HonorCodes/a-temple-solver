@@ -90,3 +90,26 @@ test('a tooltip leaves the covered cells alone without hiding the rest of the ro
   assert.equal(result.board[24], null)
   assert.equal(result.board[0], null)
 })
+
+test('color tells look-alike banners apart, but only when the tile shows any', async () => {
+  function banner(rgb, size = 64) {
+    const data = new Uint8ClampedArray(size * size * 4).fill(20)
+    const edge = (size - 64) / 2
+    for (let y = 0; y < 64; y++)
+      for (let x = 0; x < 64; x++) {
+        const light = ((x >> 4) + (y >> 4)) % 2 ? 1 : 0.2
+        data.set([...rgb.map((v) => v * light), 255], ((y + edge) * size + x + edge) * 4)
+      }
+    return imageData({ width: size, height: size, data })
+  }
+  const [red, green, gray] = [[165, 100, 70], [110, 110, 66], [110, 110, 110]]
+  const all = await loadTemplates(async (path) => banner(path.includes('Legion') ? green : red))
+  const templates = all.filter((t) => ['garrison', 'legion'].includes(t.id))
+  const read = (rgb) =>
+    readLayout(banner(rgb, 160), { x: 80, y: 80, dx: 80, dy: 69 }, templates, () => undefined, () => 2, () => false)
+  for (const [rgb, id] of [[red, 'garrison'], [green, 'legion']]) {
+    assert.equal(read(rgb).board[0].id, id)
+    assert.deepEqual(read(rgb).uncertain, [])
+  }
+  assert.deepEqual(read(gray).uncertain, [0])
+})

@@ -1,5 +1,5 @@
 import { bossRoute, doorsNeed } from './rush.mjs'
-import { architect, chamber, canMark, newEncounter, pool, planEncounter } from './encounters.mjs'
+import { architect, chamber, canMark, canUseConsole, newEncounter, pool, planEncounter } from './encounters.mjs'
 import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
@@ -154,7 +154,7 @@ try {
 function notify(s) {
   clearTimeout(timer)
   $('#notice').textContent = s
-  timer = setTimeout(() => ($('#notice').textContent = ''), 3400)
+  timer = setTimeout(() => ($('#notice').textContent = ''), Math.max(3400, s.length * 65))
 }
 function save() {
   try {
@@ -841,15 +841,8 @@ function inventory() {
   return `<div class="row"><strong>Medallions <small>${state.inventory.length} / 6</small></strong>${button('medals', icon('medal') + ' Add Medallion...', 'small')}</div>
     <div class="chips">${chips(state.inventory, 'removeMed', (k) => k, medal, titleOf) || '<span>Add only the medallions you have in game.</span>'}</div>${track}`
 }
-function canUseConsole() {
-  return (
-    !state.redraw &&
-    !state.consoleUsed &&
-    (!!state.run || !state.rush || !state.board.some((c) => c?.id === 'access'))
-  )
-}
 function encounterButtons() {
-  const boss = canUseConsole() ? architect(state.board) : -1
+  const boss = canUseConsole(state) ? architect(state.board) : -1
   const active = reachable(state.board)
   const altar = chamber(state.board, active)
   if (!active.has(boss) && altar < 0) return ''
@@ -964,9 +957,9 @@ function specialPanel() {
   const choices = altar
     ? ''
     : `${area}
-    <div class="row"><strong>Offered cards <small>${e.cards.length}</small></strong></div>
+    <div class="row"><strong>Offered cards <small>${e.cards.length}</small></strong>${button('capture', icon('camera') + ' Paste screenshot', 'small')}</div>
     ${picker(pool(state.board, e), 'special')}
-    <div class="chips">${cards || 'Enter every card the console offers, even the ones you’ll skip.'}</div>`
+    <div class="chips">${cards || 'Paste a screenshot with a card selected, or enter every card yourself.'}</div>`
   const needsTiles = !altar && e.cards.length > 0 && !e.tiles.length
   const marked = altar
     ? '<p>Tap every room the game lets you sacrifice.</p>'
@@ -1602,7 +1595,7 @@ const frame = (board, summary) => `<div class="board-column"><section class="map
   </section><section class="panel summary" aria-label="${summary}"></section></div><section class="panel controls"></section>`
 app.innerHTML = frame('Temple board', 'Temple progress')
 function render() {
-  $('[data-act="capture"]').hidden = !!state.encounter || !!(state.run && state.run.step !== 'update')
+  $('#nav [data-act="capture"]').hidden = !!captureBlock()
   clearTimeout(previewTimer)
   if (running && running.snapshot !== state) cancelCalculation()
   const focus = document.activeElement
@@ -1670,30 +1663,40 @@ function dialog(title, html) {
   modal.scrollTop = next ? scroll : 0
   target.focus({ preventScroll: true })
 }
+const atConsole = () =>
+  state.encounter ? state.encounter.kind === 'console' : state.run?.step === 'architect' && canUseConsole(state)
+function captureBlock() {
+  if (atConsole()) return ''
+  if (state.encounter) return 'Finish the Sacrifice Room first, then paste again.'
+  return state.run && state.run.step !== 'update' ? 'Finish the boss fight first, then paste again.' : ''
+}
 let captureRequest = 0
 async function capture(file) {
-  if (app.hidden || $('[data-act="capture"]').hidden || (modal.open && !modal.querySelector('.capture'))) return
+  const block = app.hidden ? 'Go back to the solver, then paste again.' : captureBlock()
+  if (block) return notify(block)
   const request = ++captureRequest
   const snapshot = state
   try {
     const { openCapture } = await import('./capture.mjs')
     if (request !== captureRequest || state !== snapshot || app.hidden) return
-    if (modal.open && !modal.querySelector('.capture')) return
+    if (!file && modal.open && !modal.querySelector('.capture')) return
     openCapture({
       state,
       plan,
       file,
+      atConsole: atConsole(),
       modal,
       dialog,
       name,
       titleOf,
       roman,
-      apply(next) {
+      apply(next, note) {
         if (state !== snapshot) return
         brush = null
         enlarged = false
         change(next)
-        reveal(next.phase === 'plan' && !next.run && !next.encounter ? '.controls' : '.map')
+        reveal(next.encounter?.kind === 'console' || (next.phase === 'plan' && !next.run && !next.encounter) ? '.controls' : '.map')
+        if (note) notify(note)
       },
     })
   } catch {
@@ -1922,7 +1925,7 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole() && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole(state) && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
 }
 function spentUpgrade(i) {
@@ -2206,7 +2209,7 @@ function showGuide() {
  </details>
  <h3>Atziri Rush</h3>
  <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
- <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Enter every card the console offers. Mark each highlighted tile once. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, along with at least one ordinary room, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
+ <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Paste a screenshot of his console with a card selected, or enter every card and lit tile yourself. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, along with at least one ordinary room, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
  <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Clear Lira Vaal maps northeast of the Atlas start. Use Atziri Rush for your first kills. Defeat the Architect to unlock medallions, then open Royal Access and defeat Atziri in your own temple. Switch back to Full Temple to build while you earn the remaining points.</p>
@@ -2219,7 +2222,7 @@ function showGuide() {
  <h3>3. Build for loot</h3>
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Place the cards in order, then select <strong>Done in game</strong>. Unused cards expire.</p>
  <h3>4. Keep the valuable rooms</h3>
- <p>After the Architect fight, enter all offered rewards. Mark each highlighted tile once. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
+ <p>After the Architect fight, paste a screenshot of his console with a card selected, or enter the rewards and lit tiles yourself. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
  <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>
  <p>For a Sacrifice Room card, tap only eligible rooms.</p>
  <p>Leave rewards off the route to save them. Once the entrance reaches a restricted room, visit it that run. Skipping its reward won’t protect it.</p>
@@ -2445,7 +2448,7 @@ function act(action) {
     case 'toCards':
       return $('.controls').scrollIntoView({ block: 'start' })
     case 'trigger':
-      if (x === 'console' && !canUseConsole()) return
+      if (x === 'console' && !canUseConsole(state)) return
       if (x === 'console' && !reachable(state.board).has(architect(state.board)))
         return notify('Connect the Architect to the entrance first.')
       if (state.phase !== 'plan' || (x === 'console' ? architect(state.board) : chamber(state.board)) < 0)

@@ -30,6 +30,10 @@ export const newEncounter = (kind, atlasReady) => ({
   review: false,
 })
 
+export function canUseConsole({ board, run, rush, redraw, consoleUsed }) {
+  return !redraw && !consoleUsed && (!!run || !rush || !board.some((c) => c?.id === 'access'))
+}
+
 export function pool(board, event) {
   if (event.kind !== 'console' || !reachable(board).has(architect(board))) return []
   if (event.area === 'Present') return ['reward', 'augments', 'uniques']
