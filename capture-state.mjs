@@ -5,6 +5,7 @@ import { medallions, recordPlan, runLayout } from './state.mjs'
 import { canMark, canUseConsole, chamber, newEncounter, pool } from './encounters.mjs'
 
 const singleRooms = new Set(['architect', 'access', 'sacrifice'])
+const facts = ['id', 't', 'mask', 'upgraded', 'converted', 'seen', 'proven']
 const inventoryItems = new Set([
   ...Object.keys(medallions).filter((key) => key !== 'add'),
   ...medallionRooms.map((id) => 'add:' + id),
@@ -22,7 +23,15 @@ function readTile(card, previous) {
   return recordedRoom({ ...(same ?? tile(id)), t, mask, ...(card.upgraded === true ? { upgraded: true } : {}) })
 }
 
-function readBoard(state, cells, compareExits = false) {
+function readPath(board, card, previous, next, i) {
+  const matched = previous?.id === 'path' ? matchExits(board, previous, i, next.mask) : next
+  const { proven = card.proven, ...path } = matched
+  if (card.mask) path.seen = true
+  if (typeof card.converted === 'boolean') path.converted = card.converted
+  return proven && !path.converted ? { ...path, proven } : path
+}
+
+function readBoard(state, cells) {
   const board = state.run ? Object.assign(state.board.slice(), state.run.edits) : state.board
   const edits = {}
   const seen = new Set()
@@ -34,10 +43,9 @@ function readBoard(state, cells, compareExits = false) {
       old && old.id === card?.id && (board[i]?.id !== card.id || (card.t === old.t && board[i].t !== old.t))
     const previous = corrected ? old : board[i]
     let next = readTile(card, previous)
-    if (compareExits && next?.id === 'path' && previous?.id === 'path') next = matchExits(state.board, previous, i, next.mask)
     if (i === 76 && !(next?.id === 'path' && next.mask & 4)) continue
     if (next === undefined) return
-    if (i !== 76 && next?.id === 'path' && typeof card.converted === 'boolean') next = { ...next, converted: card.converted }
+    if (i !== 76 && next?.id === 'path') next = readPath(state.board, card, previous, next, i)
     if (singleRooms.has(next?.id)) {
       if (seen.has(next.id)) return
       seen.add(next.id)
@@ -55,13 +63,7 @@ function updateRun(state, edits) {
   const retain = []
   for (const [i, card] of Object.entries(edits)) {
     const old = state.board[i]
-    if (
-      card?.id === old?.id &&
-      card?.mask === old?.mask &&
-      card?.t === old?.t &&
-      card?.converted === old?.converted &&
-      card?.upgraded === old?.upgraded
-    ) {
+    if (facts.every((key) => card?.[key] === old?.[key])) {
       delete run.edits[i]
       if (card) retain.push(i)
     } else run.edits[i] = card
@@ -120,11 +122,11 @@ export function applyRewards(state, { board, uncertain = [], rewards, lit = [] }
 export function applyCapture(state, capture) {
   if (state.encounter || (state.run && state.run.step !== 'update')) return state
   const { board, hand, inventory } = capture
-  const edits = readBoard(state, board, state.scanned > 0 && state.scanned < state.turn)
+  const edits = readBoard(state, board)
   if (!edits) return state
   const hasBoard = Object.keys(edits).length > 0
   if (!hasBoard && !hand && !inventory) return state
-  const next = { ...state, skipReroll: false, tryOne: false, scanned: hasBoard ? state.turn : state.scanned }
+  const next = { ...state, skipReroll: false, tryOne: false }
   if (inventory != null) {
     if (!Array.isArray(inventory) || inventory.length > 6) return state
     next.inventory = [...inventory]

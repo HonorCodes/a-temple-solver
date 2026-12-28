@@ -34,7 +34,7 @@ export function readRebuilt(image, geometry, board, hand) {
   const { x, y, dx, dy } = geometry
   const active = reachable(board)
   const green = (r, g, b) => g > r + 6 && g > b + 7
-  const rebuilt = {}
+  const rebuilt = new Set()
   const lit = []
   for (let i = 0; i < 81; i++) {
     if (board[i] !== null) continue
@@ -43,14 +43,15 @@ export function readRebuilt(image, geometry, board, hand) {
     const color = diamondFraction(image, cx, cy, dx * 0.94, dy * 0.94, 0, green)
     const facing = adj[i].filter((j) => card.mask & direction(i, j) && (board[j] === undefined || board[j]?.id === 'path'))
     if (color > 0.06) lit.push(facing)
-    else if (color < 0.01) for (const j of facing) if (active.has(j)) rebuilt[j] = true
+    else if (color < 0.01) for (const j of facing) if (active.has(j)) rebuilt.add(j)
   }
-  const sources = lit.map((facing) => facing.filter((j) => !rebuilt[j]))
-  const plausible = !rebuilt[entranceTile] && sources.every((left) => left.length)
+  const sources = lit.map((facing) => facing.filter((j) => !rebuilt.has(j)))
+  const plausible = !rebuilt.has(entranceTile) && sources.every((left) => left.length)
   if (!plausible || (lit.length < 3 && !sources.some((left) => left.includes(entranceTile)))) return {}
-  for (const [j, ...others] of sources) if (!others.length && active.has(j)) rebuilt[j] = false
-  delete rebuilt[entranceTile]
-  return rebuilt
+  const facts = Object.fromEntries([...rebuilt].map((j) => [j, { converted: true }]))
+  for (const [j, ...others] of sources)
+    if (!others.length && j !== entranceTile && active.has(j)) facts[j] = { converted: false, proven: true }
+  return facts
 }
 
 function rimLight({ w, h, pixels }, cx, cy, dx, dy) {

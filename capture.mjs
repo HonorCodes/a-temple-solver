@@ -416,6 +416,7 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
         const rebuilt = modal.querySelector('#shotSource').value === 'converted'
         const seen = result.board[i]
         if (rebuilt !== wasRebuilt(seen, i) || typeof seen?.converted === 'boolean') item.converted = rebuilt
+        if (!rebuilt && seen?.proven) item.proven = true
       }
       if (mode === 'keep') delete result.board[i]
       else result.board[i] = item

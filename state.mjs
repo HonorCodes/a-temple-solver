@@ -55,7 +55,6 @@ export const initial = () => ({
   inventory: [],
   waystones: waystoneSettings(),
   turn: 1,
-  scanned: 0,
   phase: 'setup',
   snake: true,
   bannerDismissed: false,
@@ -92,6 +91,8 @@ function cleanTile(c) {
   return recordedRoom({
     ...tile(c.id, c.t, c.mask),
     ...(c.id === 'path' && typeof c.converted === 'boolean' ? { converted: c.converted } : {}),
+    ...(c.id === 'path' && c.seen === true ? { seen: true } : {}),
+    ...(c.id === 'path' && c.proven === true && !c.converted ? { proven: true } : {}),
     locked: c.locked === true,
     ...(typeof c.upgraded === 'boolean' ? { upgraded: c.upgraded } : {}),
     ...(restricted.includes(c.id) && c.wanted === true ? { wanted: true } : {}),
@@ -105,7 +106,6 @@ export function restore(raw) {
     inventory,
     waystones,
     turn,
-    scanned,
     phase,
     snake,
     bannerDismissed,
@@ -154,8 +154,7 @@ export function restore(raw) {
     !cards.every((c) => offered.includes(c.id))
   )
     throw Error()
-  const cells = board.map((c) => (c === null ? null : cleanTile(c)))
-  const layout = scanned === undefined ? cells.map(forgetProof) : cells
+  const layout = board.map((c) => (c === null ? null : cleanTile(c)))
   if (layout[76]) delete layout[76].converted
   const { cells: target } = readCode(savedLayout)
   const migrated = cards.length !== hand.length || items.length !== inventory.length
@@ -165,7 +164,6 @@ export function restore(raw) {
     inventory: items,
     waystones: waystoneSettings(waystones),
     turn,
-    scanned: Number.isSafeInteger(scanned) && scanned > 0 && scanned <= turn ? scanned : 0,
     consoleUsed: consoleUsed === true,
     encounter:
       phase === 'plan' && !(consoleUsed && encounter?.kind === 'console')
@@ -313,19 +311,20 @@ function openTemple(settings, added) {
 }
 
 const markPlaced = (before, board) =>
-  board.map((c, i) => (c?.id === 'path' && !before[i] ? { ...c, converted: false } : c))
+  board.map((c, i) => (c?.id === 'path' && !before[i] ? { ...c, seen: true, proven: true } : c))
 
 function forgetProof(c) {
-  if (c?.converted !== false) return c
-  const { converted, ...path } = c
+  if (!c?.proven) return c
+  const { proven, ...path } = c
   return path
 }
 
 export function submitHand(state, board, reroll = false, added = 0) {
+  const placed = markPlaced(state.board, board)
   return {
     ...trackTurn(state, board, reroll),
     waystones: reroll ? state.waystones : openTemple(state.waystones, added),
-    board: reroll ? markPlaced(state.board, board) : board.map(forgetProof),
+    board: reroll ? placed : placed.map(forgetProof),
     hand: [],
     redraw: 0,
     tryOne: false,

@@ -40,7 +40,7 @@ export function readScreenshot(source, templates) {
   const { geometry, board, uncertain, hand, rewards } = result
   const lit = board ? readLit(image, geometry, board, rewards?.items.map((c) => c?.id)) : []
   if (rewards) for (const i of lit) board[i] = null
-  for (const [i, converted] of Object.entries(readRebuilt(image, geometry, board, hand))) board[i].converted = converted
+  for (const [i, facts] of Object.entries(readRebuilt(image, geometry, board, hand))) Object.assign(board[i], facts)
   return {
     ...result,
     lit,

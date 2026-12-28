@@ -238,11 +238,12 @@ test('a rebuilt Path only blocks a layout while a Path or Generator still has to
   const board = boardOf('E8:path D9:garrison')
   board[at('E8')].converted = true
   assert.equal(layoutStatus(board, cells).done, 1)
-  assert.match(layoutGuide(board, cells).detail, /E8/)
+  assert.equal(layoutGuide(board, cells).label, 'E8 was rebuilt after a run')
   board[at('E7')] = { ...tile('path'), converted: true }
   assert.equal(layoutStatus(board, cells).done, 3)
   assert.match(layoutGuide(board, cells).label, /complete/)
-  assert.match(layoutGuide(board, draw('E8:path E7:path D7:generator D9:garrison')).detail, /E7/)
+  assert.equal(layoutGuide(board, draw('E8:path E7:path D7:generator D9:garrison')).label, 'E7 was rebuilt after a run')
+  assert.match(layoutGuide(board, draw('E8:path E7:commander D9:garrison')).detail, /what’s on E7/)
   assert.equal(layoutGuide(board, draw('E8:path E7:path D7:commander D9:garrison')), null)
 })
 

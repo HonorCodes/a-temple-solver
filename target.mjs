@@ -123,6 +123,11 @@ export function layoutGuide(board, cells) {
   const taken = blocked.filter((i) => board[i].id !== 'path' || board[i].converted)
   if (!taken.length) return null
   const tiles = taken.slice(0, 4).map(coord).join(', ') + (taken.length > 4 ? ' and more' : '')
+  if (taken.every((i) => cells[i] === 'path' && board[i].id === 'path'))
+    return {
+      label: tiles + (taken.length === 1 ? ' was' : ' were') + ' rebuilt after a run',
+      detail: 'New Paths and Generators don’t fit beside a rebuilt tile, so this part of your layout takes longer.',
+    }
   return {
     label: taken.length === 1 ? 'One layout tile is taken' : taken.length + ' layout tiles are taken',
     detail: 'Your layout can’t use what’s on ' + tiles + '. It can fill the space once that clears.',

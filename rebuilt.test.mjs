@@ -28,6 +28,18 @@ function layout(cells) {
   return board
 }
 
+const photo = (cells) => layout(cells).map((c) => (c?.id === 'path' ? { ...c, seen: true } : c))
+const marked = (board) => board.flatMap((c, i) => (c?.converted ? [coord(i)] : [])).sort()
+const read = (cells) => Object.fromEntries(Object.entries(cells).map(([name, mask]) => [at(name), tile('path', 1, mask)]))
+const updating = (board, turn = 16) => ({
+  ...initial(),
+  phase: 'plan',
+  turn,
+  board,
+  run: { ...beginRun(board), step: 'update' },
+})
+const current = (state) => (state.run ? runLayout(state).board : state.board)
+
 const beforeArchitect = {
   E8: straight,
   E7: 15,
@@ -83,67 +95,111 @@ test('new Paths light up beside road tiles the game never rebuilt, and nowhere e
 })
 
 test('a Path that lost its unused exits was rebuilt', () => {
-  const board = layout(beforeArchitect)
-  const after = (name, mask) => !!matchExits(board, board[at(name)], at(name), mask).converted
+  const board = photo({ ...beforeArchitect, D4: tile('garrison'), F6: tile('smithy') })
+  const after = (name, mask) => matchExits(board, board[at(name)], at(name), mask).converted
   assert.equal(after('E6', straight), true)
   assert.equal(after('E3', straight), true)
-  assert.equal(after('E4', straight), false)
-  assert.equal(after('E7', 15), false)
-  assert.equal(after('E4', straight | NW), false)
-  assert.equal(after('E3', straight | NW), false)
-  const mark = rebuilt(straight | SE)
-  assert.equal(matchExits(board, mark, at('E5'), straight | SE), mark)
-  assert.equal(matchExits(board, tile('path'), at('E8'), straight | NW).converted, undefined)
+  assert.equal(after('E6', straight | SE), true, 'F6 opened an exit, the unused one is gone')
+  assert.equal(after('E4', straight | NW), undefined, 'the Garrison at D4 only opened an exit')
+  assert.equal(after('E4', straight), undefined)
+  assert.equal(after('E7', 15), undefined)
+  assert.equal(after('E3', straight | NW), undefined, 'nothing uses the exit to D3')
 })
 
 test('choosing the old exits again takes the mark back', () => {
-  const board = layout(beforeArchitect)
+  const board = photo(beforeArchitect)
   const wrong = matchExits(board, board[at('E3')], at('E3'), straight)
-  assert.equal(wrong.converted, true)
+  assert.deepEqual(wrong, rebuilt(straight))
   assert.equal(matchExits(board, wrong, at('E3'), 15), board[at('E3')])
-  const saved = layout({ ...beforeArchitect, E3: rebuilt(15) })
+  const mark = rebuilt(straight | SE)
+  assert.equal(matchExits(board, mark, at('E5'), straight | SE), mark)
+  const saved = photo({ ...beforeArchitect, E3: rebuilt(15) })
   assert.equal(matchExits(saved, rebuilt(straight), at('E3'), 15).converted, true)
 })
 
 test('a screenshot after a run finds rebuilt Paths by their exits and keeps them after a reload', () => {
-  const state = { ...rushing(beforeArchitect, []), phase: 'plan', scanned: 15 }
-  state.run = { ...beginRun(state.board), step: 'update' }
-  const seen = Object.fromEntries(
-    ['E8', 'E6', 'E4', 'E3'].map((name) => [at(name), tile('path', 1, straight)]).concat([[at('E7'), tile('path')]]),
-  )
-  const next = applyCapture(state, { board: seen })
-  const done = restore(JSON.stringify({ ...next, ...completeRun(next, runLayout(next).board) }))
-  const marked = done.board.flatMap((c, i) => (c?.converted ? [coord(i)] : []))
-  assert.deepEqual(marked, ['E3', 'E6'])
-  assert.equal(done.scanned, 16)
-  const proven = applyCapture(state, {
-    board: { ...seen, [at('E4')]: rebuilt(straight), [at('E8')]: rebuilt(straight) },
-  })
-  assert.deepEqual(
-    runLayout(proven).board.flatMap((c, i) => (c?.converted ? [coord(i)] : [])),
-    ['E3', 'E4', 'E6', 'E8'],
-  )
+  const state = updating(photo(beforeArchitect))
+  const next = applyCapture(state, { board: read({ E8: straight, E7: 15, E6: straight, E4: straight, E3: straight }) })
+  const done = restore(JSON.stringify({ ...next, ...completeRun(next, current(next)) }))
+  assert.deepEqual(marked(done.board), ['E3', 'E6'])
+  assert.equal(done.board[at('E6')].seen, true)
+  const green = { ...read({ E7: 15, E6: straight, E3: straight }), [at('E4')]: rebuilt(straight), [at('E8')]: rebuilt(straight) }
+  assert.deepEqual(marked(current(applyCapture(state, { board: green }))), ['E3', 'E4', 'E6', 'E8'])
 })
 
-test('exits only prove a loss when the board before the run came from a screenshot too', () => {
-  const fixed = { board: { [at('E6')]: tile('path', 1, straight) } }
-  const byHand = { ...rushing(beforeArchitect, []), phase: 'plan' }
-  byHand.run = { ...beginRun(byHand.board), step: 'update' }
-  const next = runLayout(applyCapture(byHand, fixed)).board[at('E6')]
-  assert.equal(next.mask, straight)
-  assert.ok(!next.converted, 'the exits were a rough guess')
-  const twice = applyCapture({ ...rushing(beforeArchitect, []), phase: 'plan', scanned: 16 }, fixed)
-  assert.equal(twice.board[at('E6')].mask, straight)
-  assert.ok(!twice.board[at('E6')].converted, 'nothing was lost since the last screenshot')
+test('a second screenshot adds what the first one missed and corrects what it got wrong', () => {
+  const state = updating(photo(beforeArchitect))
+  const covered = applyCapture(state, { board: read({ E7: 15, E6: straight }) })
+  assert.deepEqual(marked(current(covered)), ['E6'])
+  const whole = applyCapture(covered, { board: read({ E7: 15, E6: straight, E3: straight }) })
+  assert.deepEqual(marked(current(whole)), ['E3', 'E6'])
+  const corrected = applyCapture(whole, { board: read({ E7: 15, E6: straight | NW, E3: straight }) })
+  assert.deepEqual(marked(current(corrected)), ['E3'])
+  assert.equal(current(corrected)[at('E6')].mask, straight | NW)
+})
+
+test('exits only prove a loss when a screenshot or a placed card showed them before', () => {
+  const lost = { board: read({ E6: straight, E3: straight }) }
+  assert.deepEqual(marked(current(applyCapture(updating(layout(beforeArchitect)), lost))), [])
+  const typed = photo(beforeArchitect)
+  typed[at('E6')] = matchExits([], typed[at('E6')], at('E6'), 15)
+  assert.equal('seen' in typed[at('E6')], false)
+  assert.deepEqual(marked(current(applyCapture(updating(typed), lost))), ['E3'])
+  const state = rushing({ E8: straight, E7: 15, C4: tile('architect') }, [tile('path')])
+  const sent = { ...state, ...recordPlan(state, planTurn(state)) }
+  const [spot] = planTurn(state).moves.map(({ i }) => coord(i))
+  assert.equal(spot, 'E6')
+  sent.board[at('E5')] = tile('smithy')
+  sent.run.step = 'update'
+  assert.deepEqual(marked(current(applyCapture(sent, { board: read({ E6: straight }) }))), ['E6'])
+})
+
+test('a screenshot only vouches for exits it could read', () => {
+  const board = layout({ E8: straight, E7: 15, E6: 15 })
+  board[at('E6')].seen = true
+  const cells = { ...read({ E8: straight }), [at('E7')]: { id: 'path' }, [at('E6')]: { id: 'path' } }
+  const run = applyCapture(updating(board), { board: cells })
+  const turn = applyCapture({ ...initial(), phase: 'plan', turn: 9, board }, { board: cells })
+  for (const after of [completeRun(run, current(run)).board, turn.board])
+    assert.deepEqual(['E8', 'E7', 'E6'].map((name) => after[at(name)].seen), [true, undefined, true])
+})
+
+test('a run nobody confirmed still shows in the next screenshot', () => {
+  const state = { ...initial(), phase: 'review', turn: 9, board: photo(beforeArchitect) }
+  state.board[at('E3')].proven = true
+  const next = applyCapture(state, { board: read({ E6: straight, E3: straight, E7: straight | NW }) })
+  assert.deepEqual(marked(next.board), ['E3', 'E6'])
+  assert.equal(next.board[at('E3')].proven, undefined)
+  const covered = { ...state, board: photo({ E8: straight, E7: 15 }).map((c) => (c ? { ...c, proven: true } : c)) }
+  const grown = applyCapture(covered, { board: read({ E8: 15, E7: straight }) })
+  assert.equal(grown.board[at('E8')].proven, true, 'a new exit keeps the proof')
+  assert.equal(grown.board[at('E7')].proven, undefined, 'a proof does not outlive lost exits')
+  assert.equal(grown.board[at('E7')].converted, undefined, 'nothing is known beyond E7')
+})
+
+test('the entrance is never rebuilt', () => {
+  const board = photo({ E8: 15 })
+  board[at('E9')] = { ...tile('path'), seen: true }
+  const next = applyCapture(updating(board), { board: read({ E9: straight, E8: 15 }) })
+  assert.equal(current(next)[at('E9')].mask, straight)
+  assert.deepEqual(marked(current(next)), [])
 })
 
 test('green tiles can clear a wrong mark until the temple is entered again', () => {
   const state = { ...initial(), phase: 'review', turn: 4, board: layout({ E8: rebuilt(15), E7: 15 }), hand: [tile('path')] }
-  const seen = applyCapture(state, { board: { [at('E8')]: { ...tile('path'), converted: false } } })
+  const green = { [at('E8')]: { ...tile('path'), converted: false, proven: true } }
+  const seen = restore(JSON.stringify(applyCapture(state, { board: green })))
+  assert.equal(seen.board[at('E8')].proven, true)
   assert.equal(seen.board[at('E8')].converted, false)
   assert.deepEqual(unsureAnchors(seen.board, seen.board, at('D8'), tile('path')), [])
   const sent = recordPlan(seen, planTurn(seen))
-  assert.equal('converted' in sent.board[at('E8')], false)
+  assert.equal('proven' in sent.board[at('E8')], false)
+  assert.deepEqual(unsureAnchors(sent.board, sent.board, at('D8'), tile('path')).map(coord), ['E8'])
+  for (const converted of [true, false]) {
+    const run = updating(layout({ E8: { ...tile('path'), seen: true, converted }, E7: 15 }))
+    const kept = applyCapture(run, { board: green })
+    assert.equal(completeRun(kept, current(kept)).board[at('E8')].proven, true)
+  }
 })
 
 test('only Paths that rely on older road tiles can be refused', () => {
@@ -193,7 +249,7 @@ test('a refused Path keeps the steps before it and gives back the other cards', 
   const next = { ...state, ...refuse(state, plan, at('F8')) }
   assert.deepEqual(next.hand, [hand[0]])
   assert.equal(next.board[at('C9')].id, 'smithy')
-  assert.equal(next.board[at('D9')].converted, false)
+  assert.equal(next.board[at('D9')].proven, true)
   assert.equal(next.board[at('E8')].converted, true)
   assert.equal(next.board[at('F8')], null)
   assert.equal(next.turnStart, 0)
@@ -222,23 +278,23 @@ test('Paths placed before a reroll can carry new ones until the temple is entere
   const plan = planTurn(state)
   const [spot] = plan.moves.map(({ i }) => i)
   const next = { ...state, ...recordPlan(state, plan, true), phase: 'review', hand: [tile('path')] }
-  assert.equal(next.board[spot].converted, false)
-  assert.equal(next.board[at('E8')].converted, undefined)
+  assert.equal(next.board[spot].proven, true)
+  assert.equal(next.board[at('E8')].proven, undefined)
   assert.deepEqual(unsureMoves(next, planTurn(next)), [])
   const sent = recordPlan(next, planTurn(next))
-  assert.ok(sent.board.every((c) => c?.converted === undefined))
+  assert.ok(sent.board.every((c) => !c?.proven))
+  assert.equal(sent.board[spot].seen, true)
 })
 
-test('a temple saved before rebuilt Paths were known starts without proof', () => {
-  const board = layout({ E8: { ...tile('path'), converted: false }, E7: rebuilt(15) })
-  const { scanned, ...old } = { ...initial(), phase: 'review', turn: 9, board }
-  const loaded = restore(JSON.stringify(old))
-  assert.equal(scanned, 0)
-  assert.equal(loaded.scanned, 0)
-  assert.equal('converted' in loaded.board[at('E8')], false)
-  assert.equal(loaded.board[at('E7')].converted, true)
-  assert.equal(restore(JSON.stringify({ ...old, scanned: 9 })).board[at('E8')].converted, false)
-  assert.equal(restore(JSON.stringify({ ...old, scanned: 10 })).scanned, 0)
+test('a Path the player calls original can still be refused', () => {
+  const state = rushing({ E8: { ...tile('path'), converted: false }, C4: tile('architect') }, [tile('path')])
+  const loaded = restore(JSON.stringify(state))
+  assert.equal(loaded.board[at('E8')].converted, false)
+  const plan = planTurn(loaded)
+  assert.deepEqual(unsureMoves(loaded, plan), plan.moves.map(({ i }) => i))
+  assert.equal(refuse(loaded, plan, plan.moves[0].i).board[at('E8')].converted, true)
+  const odd = { ...state, board: layout({ E8: { ...rebuilt(15), proven: true, seen: 1 } }) }
+  assert.deepEqual(restore(JSON.stringify(odd)).board[at('E8')], { ...rebuilt(15), locked: false })
 })
 
 test('no strategy places a Path or Generator beside a rebuilt road tile', () => {

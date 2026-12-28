@@ -82,6 +82,7 @@ let state = initial(),
   temp = null
 let enlarged = false
 let running = null
+let settled = 0
 let worker = null
 let previewTimer
 function cancelCalculation() {
@@ -185,6 +186,7 @@ function change(patch, nextPlan = null, pendingPlan = null) {
 }
 function historyStep(from, to) {
   if (!from.length) return
+  notify('')
   to.push(state)
   state = { ...from.pop(), snake: state.snake, bannerDismissed: state.bannerDismissed }
   brush = plan = goal = projection = runTool = null
@@ -2492,7 +2494,8 @@ function act(action) {
     case 'pathSource': {
       const c = editablePath(i)
       if (!c) return
-      const next = { ...c, converted: !c.converted }
+      const { proven, ...path } = c
+      const next = { ...path, converted: !c.converted }
       if (adjustment) return assign(i, next)
       modal.close()
       return change({ board: editTile(state.board, i, next, atlasRules(state).cap) })
@@ -2503,10 +2506,11 @@ function act(action) {
       const tiles = (changed) => state.board.flatMap((c, j) => (changed(c, next.board[j]) ? [coord(j)] : []))
       const kept = tiles((before, after) => !before && after)
       const rebuilt = tiles((before, after) => after?.converted && !before.converted)
+      settled = performance.now() + 400
       modal.close()
       change(next)
       return notify(
-        `${kept.length ? 'Kept ' + kept.join(', ') + '. ' : ''}${rebuilt.join(' and ')} ${rebuilt.length > 1 ? 'take' : 'takes'} no new Paths, so here’s another plan.`,
+        `${kept.length ? 'Kept ' + kept.join(', ') + '. ' : ''}${rebuilt.join(' and ')} ${rebuilt.length > 1 ? 'take' : 'takes'} no new Paths.`,
       )
     }
     case 'level':
@@ -2541,8 +2545,7 @@ function act(action) {
         return
       }
       const path = editablePath(editing)
-      if (path && adjustment) return assign(editing, matchExits(state.board, path, editing, i))
-      return assign(editing, path ? { ...path, mask: i } : tile('path', 1, i))
+      return assign(editing, path ? matchExits(adjustment ? state.board : [], path, editing, i) : tile('path', 1, i))
     }
     case 'offer':
       return x === 'path' ? choosePath('pathOffer') : handAdd(tile(x))
@@ -2693,7 +2696,7 @@ $('.controls').addEventListener('contextmenu', (e) => {
 })
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]')
-  if (el && !el.disabled) act(el.dataset.act)
+  if (el && !el.disabled && e.timeStamp > settled) act(el.dataset.act)
   if (e.target === modal) {
     const r = modal.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) modal.close()

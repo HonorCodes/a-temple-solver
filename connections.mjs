@@ -37,7 +37,7 @@ export function reachable(b, from = 76) {
 export function unsureAnchors(before, b, i, card, active = reachable(b)) {
   if (!needsAnchor(card.id)) return []
   const anchors = adj[i].filter((j) => active.has(j) && carries(b, i, card, j))
-  const proven = (j) => j === 76 || !before[j] || b[j].converted === false
+  const proven = (j) => j === 76 || !before[j] || b[j].proven
   return anchors.some(proven) ? [] : anchors
 }
 
@@ -45,8 +45,10 @@ export function matchExits(b, card, i, mask) {
   const before = b[i]
   if (card.mask === mask) return card
   if (before?.id === 'path' && before.mask === mask) return before
-  const rebuilt = adj[i].every((j) => !(mask & direction(i, j)) || connects(before, b[j], i, j))
-  return { ...card, mask, ...(rebuilt ? { converted: true } : {}) }
+  const { seen, proven, ...path } = card
+  const leads = (j) => !(mask & direction(i, j)) || connects(before, b[j], i, j)
+  if (before?.seen && before.mask & ~mask && adj[i].every(leads)) return { ...path, mask, converted: true }
+  return { ...path, mask, ...(proven && !(card.mask & ~mask) ? { proven } : {}) }
 }
 export function needsConnection(c) {
   return !!c && c.id !== 'architect' && !restricted.includes(c.id)

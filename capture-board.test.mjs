@@ -31,19 +31,22 @@ function litTemple(tiles, mask = 15) {
   return { board, hand, select, light, read }
 }
 
+const dim = { converted: true }
+const green = { converted: false, proven: true }
+
 test('green tiles show which Paths still take new Paths while a Path card is selected', () => {
   const { board, hand, select, read } = litTemple([75, 77, 57, 59])
   assert.deepEqual(read(), {}, 'no card is selected')
   select(1)
-  assert.deepEqual(read(), { 67: true, 58: false, 49: true })
+  assert.deepEqual(read(), { 67: dim, 58: green, 49: dim })
   hand.partial = true
-  assert.deepEqual(read(), { 67: true, 58: false, 49: true }, 'a cropped hand still shows the selected card')
+  assert.deepEqual(read(), { 67: dim, 58: green, 49: dim }, 'a cropped hand still shows the selected card')
   hand.items[1] = null
   assert.deepEqual(read(), {})
   hand.items[1] = { id: 'path', mask: 15 }
   delete board[57]
   delete board[59]
-  assert.deepEqual(read(), { 67: true, 49: true }, 'covered tiles prove nothing')
+  assert.deepEqual(read(), { 67: dim, 49: dim }, 'covered tiles prove nothing')
   select(0)
   assert.deepEqual(read(), {}, 'two cards look selected')
   select(1, [0, 0, 0])
@@ -53,7 +56,7 @@ test('green tiles show which Paths still take new Paths while a Path card is sel
 test('a lone entrance is enough to trust the dark tiles, a picture that contradicts itself is not', () => {
   const alone = litTemple([75, 77])
   alone.select(1)
-  assert.deepEqual(alone.read(), { 67: true, 58: true, 49: true })
+  assert.deepEqual(alone.read(), { 67: dim, 58: dim, 49: dim })
   const dark = litTemple([])
   dark.select(1)
   assert.deepEqual(dark.read(), {}, 'nothing lights up, not even beside the entrance')
@@ -70,7 +73,12 @@ test('a green tile beside two Paths does not say which of them it belongs to', (
   board[57] = { id: 'path', mask: 15 }
   delete board[68]
   select(1)
-  assert.deepEqual(read(), { 49: false, 57: false }, 'F8 is covered, so E7 and E8 stay open')
+  assert.deepEqual(read(), { 49: green, 57: green }, 'F8 is covered, so E7 and E8 stay open')
+  delete board[48]
+  delete board[56]
+  assert.deepEqual(read(), { 49: green }, 'D8 lights up for D7 or E8')
+  delete board[58]
+  assert.deepEqual(read(), {}, 'E7 is covered itself')
 })
 
 function grid(w, h, x, y, dx, dy) {
