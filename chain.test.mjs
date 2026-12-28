@@ -33,8 +33,8 @@ import {
   restore,
   runLayout,
   skipFight,
-  spareMedallion,
 } from './state.mjs'
+import { spareMedallion } from './wishes.mjs'
 import { applyCapture } from './capture-state.mjs'
 import { layoutStatus, roomsIn } from './target.mjs'
 import { encounterPlan, newEncounter, canMark, planEncounter } from './encounters.mjs'
@@ -706,7 +706,7 @@ test('the future route shows the rest of the Snake around the Paths that are the
   assert.equal(spareMedallion({ ...state, board, inventory: supply }), null)
 })
 
-test('the Smithy chain reserves pairs while building and releases excess Uromoti', () => {
+test('the Smithy chain keeps its pairs and lets go of a medallion it cannot use', () => {
   const board = start()
   board[30] = tile('architect')
   board[67] = tile('path')
@@ -715,7 +715,7 @@ test('the Smithy chain reserves pairs while building and releases excess Uromoti
   const inventory = ['add:golem', 'add:golem', 'add:smithy', 'add:smithy', 'upgrade', 'lock']
   const saved = { ...state, board, inventory }
   assert.equal(spareMedallion(saved), null)
-  assert.equal(spareMedallion({ ...saved, inventory: inventory.with(5, 'add:smithy') })?.n, 5)
+  assert.equal(spareMedallion({ ...saved, inventory: inventory.with(5, 'reward') })?.n, 5)
   for (const mode of [{ rush: true }, { smithies: true }, { snake: false }])
     assert.equal(snakeGuide(board, { ...saved, ...mode }), null)
 })

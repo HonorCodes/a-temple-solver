@@ -34,3 +34,27 @@ export function reachable(b, from = 76) {
 export function needsConnection(c) {
   return !!c && c.id !== 'architect' && !restricted.includes(c.id)
 }
+
+export function looseTiles(b, active) {
+  const order = new Map()
+  const low = new Map()
+  const cuts = new Set()
+  function visit(i, parent) {
+    order.set(i, order.size)
+    low.set(i, order.get(i))
+    let children = 0
+    for (const j of linked(b, i)) {
+      if (j === parent) continue
+      if (order.has(j)) low.set(i, Math.min(low.get(i), order.get(j)))
+      else {
+        children++
+        visit(j, i)
+        low.set(i, Math.min(low.get(i), low.get(j)))
+        if (parent >= 0 && low.get(j) >= order.get(i)) cuts.add(i)
+      }
+    }
+    if (parent < 0 && children > 1) cuts.add(i)
+  }
+  if (b[76]) visit(76, -1)
+  return [...active].filter((i) => i !== 76 && b[i].id !== 'architect' && !cuts.has(i) && !b[i].locked)
+}

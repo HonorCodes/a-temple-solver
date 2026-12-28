@@ -22,9 +22,9 @@ import {
   restore,
   roomMedallions,
   skipFight,
-  spareMedallion,
   waystonePlan,
 } from './state.mjs'
+import { spareMedallion } from './wishes.mjs'
 import { encounterPlan, newEncounter } from './encounters.mjs'
 
 function established() {
@@ -98,7 +98,7 @@ test('use the console early and preserve a productive farm well before the room 
   assert.equal(beginRun(plan.board).step, 'architect')
   assert.equal(skipFight(plan.board, state, 'architect'), false)
   assert.deepEqual(roomMedallions(state, plan), [{ item: 'extra', i: 58 }])
-  assert.equal(waystonePlan(state, plan).use, 0)
+  assert.equal(waystonePlan(state, plan).use, 1)
   const mature = { board: established() }
   assert.equal(beginRun(mature.board).step, 'architect')
   assert.equal(skipFight(mature.board, state, 'architect'), true)

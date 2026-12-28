@@ -20,14 +20,13 @@ import {
   forecast,
   recoveryPlan,
   chainFor,
-  farmingReserve,
   layoutFor,
   valuableFarm,
   roomCount,
 } from './engine.mjs'
 export { minimum }
 export const medallions = {
-  lock: ['Juatalotli', 'Prevents a room’s next destabilisation.'],
+  lock: ['Juatalotli', 'Protects a room or Path from its next destabilisation.'],
   upgrade: ['Quipolatl', 'Raises a room by one tier. Once per room'],
   reroll: ['Puhuarte', 'Rerolls all unplaced normal cards, including Paths.'],
   add: ['Uromoti', 'Add the room named on this medallion.'],
@@ -292,9 +291,6 @@ export function waystonePlan(state, plan, reroll = plan.reroll) {
   const { active, target } = waystoneSettings(state.waystones)
   const held = state.inventory.filter((k) => k === 'waystone').length
   if (active === 8) return { use: 0, reason: 'Eight modifiers active' }
-  const { step } = beginRun(plan.board, state)
-  if (state.rush || plan.route || (step !== 'update' && !skipFight(plan.board, state, step)))
-    return { use: 0, reason: 'Save for farming' }
   if (reroll) return { use: 0, reason: 'Finish the hand first' }
   if (!forecast(plan.board, state.farm).count) return { use: 0, reason: 'Add bonus rooms first' }
   if (!target && state.tryOne && held) return { use: 1, reason: 'One copy this run' }
@@ -359,7 +355,7 @@ export function recordPlan(state, plan, reroll = false) {
   }
 }
 
-const canRerollReward = (c) =>
+export const canRerollReward = (c) =>
   restricted.includes(c?.id) && !['access', 'reward', 'gems'].includes(c.id) && !c.locked && !c.wanted
 
 export function roomMedallions(state, plan) {
@@ -372,7 +368,7 @@ export function roomMedallions(state, plan) {
     const i = architect(board)
     if (!board[i].extra && !board[i].locked) actions.push({ item: 'extra', i })
   }
-  if (!plan.route && !state.rush && state.inventory.includes('reward')) {
+  if (state.inventory.includes('reward')) {
     const active = reachable(board)
     const i = [...active].find((j) => canRerollReward(board[j]))
     if (i !== undefined) actions.push({ item: 'reward', i })
@@ -387,7 +383,7 @@ export function recordRoomMedallion(state, plan, item, i, result) {
   const inventory = state.inventory.filter((_, j) => j !== n)
   const update = (layout) => {
     const board = layout.slice()
-    board[i] = item === 'extra' ? { ...board[i], extra: true } : tile(result)
+    board[i] = item === 'extra' ? { ...board[i], extra: true } : { ...tile(result), wanted: true }
     return board
   }
   const spend = plan.spend.map((s) => (s.n > n ? { ...s, n: s.n - 1 } : s))
@@ -396,42 +392,6 @@ export function recordRoomMedallion(state, plan, item, i, result) {
     patch: { board: update(state.board), inventory },
     plan: { ...plan, board: update(plan.board), spend, cards },
   }
-}
-
-export function spareMedallion(state, plan) {
-  const { inventory, waystones } = state
-  if (inventory.length < 6) return null
-  if (
-    plan &&
-    (plan.reroll || medallionUse(state, plan).inventory.length < 6 || roomMedallions(state, plan).length)
-  )
-    return null
-  const board = plan?.board ?? state.board
-  const rush = !state.recovering && (state.rush || !!plan?.route)
-  const copies = (item) => inventory.filter((k) => k === item).length
-  const spare = (item, reason) => ({ item, reason, n: inventory.lastIndexOf(item) })
-  if (copies('waystone')) {
-    if (waystones.active === 8) return spare('waystone', 'Eight mods active')
-    if (rush) return spare('waystone', 'Save space for the boss route')
-    if (state.limitSet && !waystones.target) return spare('waystone', 'Waystone mods off')
-    if (copies('waystone') > Math.max(1, waystones.target - waystones.active))
-      return spare('waystone', 'Spare copy')
-  }
-  if (state.smithies && !rush && state.atlasReady && copies('extra'))
-    return spare('extra', 'Keep space for Smithies')
-  if (copies('reward') && (rush || copies('reward') > 1 || !board.some(canRerollReward)))
-    return spare('reward', rush ? 'No help reaching the boss' : 'Save a slot for room cards')
-  if (copies('extra') > 1 || (copies('extra') && board.some((c) => c?.id === 'architect' && c.extra)))
-    return spare('extra', 'One per Architect')
-  const saved = rush ? {} : farmingReserve(board, state)
-  const duplicate = ['add:garrison', 'add:armoury', ...inventory].find(
-    (k) => k.startsWith('add:') && copies(k) > Math.max(1, saved[k.slice(4)] ?? 0),
-  )
-  if (duplicate) return spare(duplicate, 'Duplicate room')
-  if (copies('reroll') > 2) return spare('reroll', 'Keep two rerolls')
-  if (rush && copies('upgrade') > 1) return spare('upgrade', 'Make room for a reroll')
-  if (rush && copies('lock') > 1) return spare('lock', 'Keep one for the boss route')
-  return null
 }
 
 function restoreRun(state, saved) {

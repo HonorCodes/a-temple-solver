@@ -5,7 +5,8 @@ import { blank, encodeLayout, layoutBoard, layoutError, openTiles, parts, putRoo
 import { layoutGuide, layoutOf, layoutStatus } from './target.mjs'
 import { encounterPlan, newEncounter, planEncounter } from './encounters.mjs'
 import { calculatePlan } from './rush.mjs'
-import { initial, planTurn, restore, skipFight, spareMedallion } from './state.mjs'
+import { initial, planTurn, restore, skipFight } from './state.mjs'
+import { spareMedallion } from './wishes.mjs'
 
 const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
 const entries = (text) => text.trim().split(/\s+/).map((entry) => entry.split(':'))
@@ -99,7 +100,7 @@ test('every suggested move is legal and no layout tile ever gets the wrong room'
         const near = options(board, active).get(i)
         assert.ok(near && eligible(board, i, card, near, active), card.id + ' at ' + coord(i))
         if (cells[i] && card.id !== 'path') assert.equal(card.id, cells[i], coord(i))
-        if (card.source) assert.equal(card.id, cells[i], 'Uromoti spent off the layout')
+        if (card.source && cells.includes(card.id)) assert.equal(card.id, cells[i], 'Uromoti spent off the layout')
         const { landing } = layoutStatus(state.board, cells)
         const better = [...options(board, active)].filter(
           ([j, beside]) => cells[j] === card.id && !landing.has(j) && eligible(board, j, card, beside, active),
@@ -356,10 +357,14 @@ test('Sacrifice Room never takes a finished part of the layout and prefers to cl
 
 test('Uromoti copies the layout still needs are not offered up as spares', () => {
   const cells = draw('E8:path E7:path D8:smithy D7:smithy F8:smithy')
+  const spare = (patch) => {
+    const state = following(cells, patch)
+    return spareMedallion(state, { board: state.board, spend: [] })
+  }
   const inventory = ['add:smithy', 'add:smithy', 'add:smithy', 'add:vault', 'add:vault', 'lock']
-  assert.equal(spareMedallion(following(cells, { inventory })).item, 'add:vault')
+  assert.equal(spare({ inventory }).item, 'add:vault')
   const placed = boardOf('E8:path E7:path D8:smithy D7:smithy F8:smithy')
   const all = ['add:smithy', 'add:smithy', 'lock', 'lock', 'upgrade', 'upgrade']
-  assert.equal(spareMedallion(following(cells, { inventory: all })), null)
-  assert.equal(spareMedallion(following(cells, { inventory: all, board: placed })).item, 'add:smithy')
+  assert.equal(spare({ inventory: all }), null)
+  assert.equal(spare({ inventory: all, board: placed }).item, 'add:smithy')
 })

@@ -2253,6 +2253,9 @@ summary {
   .actions .order {
     margin-top: 0;
   }
+  .actions > * + .order {
+    margin-top: 14px;
+  }
 }
 @media (max-width: 420px) {
   .runTools button {
@@ -2292,6 +2295,25 @@ button.instructionHint {
   font: inherit;
   color: inherit;
   text-align: inherit;
+  text-decoration: underline dotted var(--gold) 1.5px;
+  text-underline-offset: 0.23em;
+}
+button.wish {
+  display: inline-flex;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 7px;
+  border: 1px solid #494039;
+  border-radius: 6px;
+  background: #2a2623;
+  color: #e3d9ca;
+  text-decoration: none;
+}
+.wish .glyph {
+  width: 22px;
+  height: 22px;
+}
+.wish span {
   text-decoration: underline dotted var(--gold) 1.5px;
   text-underline-offset: 0.23em;
 }

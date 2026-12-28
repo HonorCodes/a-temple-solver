@@ -15,14 +15,18 @@ import {
   reachable,
   tile,
   turnCards,
+  defaultFarm,
   farmingReserve,
+  finishPlacements,
+  layoutFor,
+  roomCards,
   markSpentUpgrades,
   possibleDraws,
   solve,
   future,
 } from './engine.mjs'
 import { offered, restricted } from './rooms.mjs'
-import { pathAnchor } from './connections.mjs'
+import { looseTiles, pathAnchor } from './connections.mjs'
 
 const entrance = 76
 const gapCost = 10000
@@ -517,8 +521,63 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
   }
 }
 
+function roadCost(board, target) {
+  const costs = [gapCost, roomGapCost].flatMap((gap) =>
+    board.map((c) => (!c ? gap + 1 : gap === roomGapCost ? Infinity : c.id === 'path' ? 1 : 15)),
+  )
+  return distances(board, costs, target).distance[entrance]
+}
+
+function roadLeft(board) {
+  const route = bossRoute(board)
+  const locked = route.ready ? doorsNeed(board) : 0
+  return (route.tiles.length ? route.cost : 0) + roadCost(board, door) + locked * gapCost
+}
+
+const reachesBoss = (board) => bossRoute(board).ready && !doorsNeed(board)
+
+export function roadGains(board) {
+  const active = reachable(board)
+  const left = roadLeft(board)
+  const reached = reachesBoss(board)
+  return [...options(board, active)].flatMap(([i, near]) =>
+    roomCards.flatMap((card) => {
+      if (!eligible(board, i, card, near, active)) return []
+      const next = place(board, i, card)
+      const connected = reachable(next)
+      if (!connected.has(i) || royalAtRisk(next, connected) || [...active].some((j) => !connected.has(j))) return []
+      const gain = !reached && reachesBoss(next) ? left : left - roadLeft(next)
+      return gain > gapCost / 2 ? [{ id: card.id, i, gain }] : []
+    }),
+  )
+}
+
+function guardRoad(plan, inventory) {
+  const board = plan.board.slice()
+  const spend = plan.spend.slice()
+  const { stage } = plan.route
+  const fights = reachesBoss(board)
+  for (const [n, item] of inventory.entries()) {
+    if (item !== 'lock') continue
+    const road = fights ? board.map((c) => (c?.id === stage || c?.id === 'access' ? null : c)) : board
+    let pick
+    let most = roadLeft(road) + gapCost / 2
+    for (const i of looseTiles(road, reachable(road))) {
+      if (road[i].upgraded || restricted.includes(road[i].id)) continue
+      const without = road.slice()
+      without[i] = null
+      const cost = roadLeft(without)
+      if (cost > most) [pick, most] = [i, cost]
+    }
+    if (pick === undefined) break
+    board[pick] = { ...board[pick], locked: true }
+    spend.push({ n, i: pick })
+  }
+  return { ...plan, board, spend }
+}
+
 export function calculatePlan(state) {
-  const { hand, inventory, rush, farm } = state
+  const { hand, inventory, rush, farm = defaultFarm } = state
   const board = markSpentUpgrades(state.board)
   const rules = atlasRules(state)
   if (!hand)
@@ -528,7 +587,9 @@ export function calculatePlan(state) {
     rules.recovering = true
     if (!royalAtRisk(board)) rules.reserve = farmingReserve(board, state)
   }
-  return rush || royalAtRisk(board)
-    ? rushPlan(board, hand, inventory, rules.cap, rules)
-    : solve(board, hand, inventory, farm, rules)
+  if (!rush && !royalAtRisk(board)) return solve(board, hand, inventory, farm, rules)
+  const plan = rushPlan(board, hand, inventory, rules.cap, rules)
+  if (plan.reroll || royalAtRisk(plan.board) || rules.recovering) return plan
+  if (rush) return plan.route.tiles.length ? guardRoad(plan, inventory) : plan
+  return finishPlacements(plan, inventory, farm, { ...rules, layout: layoutFor(state)?.cells })
 }
