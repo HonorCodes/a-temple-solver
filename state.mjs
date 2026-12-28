@@ -3,10 +3,13 @@ import { encodeLayout, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import { calculatePlan, doorsNeed } from './rush.mjs'
 import { followLayout } from './planner.mjs'
+import { unsureAnchors } from './connections.mjs'
 import {
   afterRun,
   adjustTiers,
+  markSpentUpgrades,
   minimum,
+  place,
   recordedRoom,
   atlasRules,
   atziriDoor,
@@ -52,6 +55,7 @@ export const initial = () => ({
   inventory: [],
   waystones: waystoneSettings(),
   turn: 1,
+  scanned: 0,
   phase: 'setup',
   snake: true,
   bannerDismissed: false,
@@ -101,6 +105,7 @@ export function restore(raw) {
     inventory,
     waystones,
     turn,
+    scanned,
     phase,
     snake,
     bannerDismissed,
@@ -149,7 +154,8 @@ export function restore(raw) {
     !cards.every((c) => offered.includes(c.id))
   )
     throw Error()
-  const layout = board.map((c) => (c === null ? null : cleanTile(c)))
+  const cells = board.map((c) => (c === null ? null : cleanTile(c)))
+  const layout = scanned === undefined ? cells.map(forgetProof) : cells
   if (layout[76]) delete layout[76].converted
   const { cells: target } = readCode(savedLayout)
   const migrated = cards.length !== hand.length || items.length !== inventory.length
@@ -159,6 +165,7 @@ export function restore(raw) {
     inventory: items,
     waystones: waystoneSettings(waystones),
     turn,
+    scanned: Number.isSafeInteger(scanned) && scanned > 0 && scanned <= turn ? scanned : 0,
     consoleUsed: consoleUsed === true,
     encounter:
       phase === 'plan' && !(consoleUsed && encounter?.kind === 'console')
@@ -305,11 +312,20 @@ function openTemple(settings, added) {
   return { active: count, target, remaining: remaining - 1 }
 }
 
+const markPlaced = (before, board) =>
+  board.map((c, i) => (c?.id === 'path' && !before[i] ? { ...c, converted: false } : c))
+
+function forgetProof(c) {
+  if (c?.converted !== false) return c
+  const { converted, ...path } = c
+  return path
+}
+
 export function submitHand(state, board, reroll = false, added = 0) {
   return {
     ...trackTurn(state, board, reroll),
     waystones: reroll ? state.waystones : openTemple(state.waystones, added),
-    board,
+    board: reroll ? markPlaced(state.board, board) : board.map(forgetProof),
     hand: [],
     redraw: 0,
     tryOne: false,
@@ -352,6 +368,39 @@ export function recordPlan(state, plan, reroll = false) {
     ...submitHand(state, plan.board, reroll, waystone.use),
     inventory,
     redraw: reroll ? plan.skipped.length : 0,
+  }
+}
+
+export function unsureMoves(state, plan) {
+  let board = state.board
+  return plan.moves.flatMap(({ index, i }) => {
+    const card = plan.cards[index]
+    const anchors = unsureAnchors(state.board, board, i, card)
+    board = place(board, i, card)
+    return anchors.length ? [i] : []
+  })
+}
+
+export function refuse(state, plan, i) {
+  const step = plan.moves.findIndex((m) => m.i === i)
+  if (step < 0) return null
+  const placed = plan.moves.slice(0, step)
+  const { cap } = atlasRules(state)
+  const built = placed.reduce((board, { index, i }) => {
+    const { id, t, mask } = plan.cards[index]
+    return place(board, i, tile(id, t, mask), cap)
+  }, markSpentUpgrades(state.board))
+  const anchors = unsureAnchors(state.board, built, i, plan.cards[plan.moves[step].index])
+  if (!anchors.length) return null
+  const board = markPlaced(state.board, built)
+  for (const j of anchors) board[j] = { ...board[j], converted: true }
+  const used = new Set(placed.map(({ index }) => index))
+  const spent = new Set(placed.map(({ index }) => plan.cards[index].source))
+  return {
+    board,
+    hand: state.hand.filter((_, n) => !used.has(n)),
+    inventory: state.inventory.filter((_, n) => !spent.has(n + 1)),
+    ...(placed.length ? { turnStart: state.turnStart ?? forecast(state.board).count } : {}),
   }
 }
 

@@ -810,7 +810,7 @@ test('Atziri requires both Royal Access and E1, even if the Architect is reachab
   assert.equal(bossRoute(board).ready, false)
   for (const i of [67, 58, 49, 40, 31, 22, 13]) board[i] = tile('path')
   const plan = rushPlan(board, [tile('path', 1, 5), tile('armoury')], [])
-  assert.deepEqual(plan.moves, [{ index: 0, i: 4 }])
+  assert.deepEqual(plan.moves, [{ index: 1, i: 4 }], 'a room always fits, a Path only beside an original one')
   assert.equal(plan.route.stage, 'atziri')
   assert.equal(plan.route.ready, true)
   assert.ok(!plan.route.tiles.includes(75))

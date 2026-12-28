@@ -4,9 +4,11 @@ import {
   adj,
   connects,
   canExtendFrom,
+  carries,
   direction,
   linked,
   looseTiles,
+  needsAnchor,
   reachable,
   pathAnchor,
   pairedRoom,
@@ -570,9 +572,7 @@ export function eligible(b, i, card, near, active) {
   const { id, mask } = card
   if (b[i] || !offered.includes(id)) return false
   if (id === 'sacrifice' && b.some((c) => c?.id === 'sacrifice')) return false
-  if (id === 'path')
-    return (i === 76 && !!(mask & 4)) || near.some((j) => pathAnchor(b[j]) && mask & direction(i, j))
-  if (id === 'generator') return near.some((j) => pathAnchor(b[j]) && connects(card, b[j], i, j))
+  if (needsAnchor(id)) return (i === 76 && id === 'path' && !!(mask & 4)) || near.some((j) => carries(b, i, card, j))
   if (
     id === 'spymaster' &&
     adj[i].some((j) => b[j]?.id === 'garrison' && (has(b, j, 'commander') || commanderInChain(b, j)))

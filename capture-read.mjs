@@ -2,10 +2,10 @@ import { imageData, bestMatch, readLayout } from './capture-match.mjs'
 import {
   evenLight,
   locateBoard,
-  pathConflicts,
   raisedByMedallion,
   readGround,
   readLit,
+  readRebuilt,
   readStone,
   readTier,
 } from './capture-board.mjs'
@@ -40,11 +40,11 @@ export function readScreenshot(source, templates) {
   const { geometry, board, uncertain, hand, rewards } = result
   const lit = board ? readLit(image, geometry, board, rewards?.items.map((c) => c?.id)) : []
   if (rewards) for (const i of lit) board[i] = null
+  for (const [i, converted] of Object.entries(readRebuilt(image, geometry, board, hand))) board[i].converted = converted
   return {
     ...result,
     lit,
     uncertain: rewards ? uncertain.filter((i) => !lit.includes(i)) : uncertain,
-    conflicts: pathConflicts(image, geometry, board, hand),
     width: source.w,
     height: source.h,
   }

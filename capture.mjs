@@ -60,7 +60,7 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
       <div class="capture-drop">
         ${icon('camera')}
         <strong>Paste or drop a screenshot of ${atConsole ? 'the Architect’s console' : 'the Temple Console'}</strong>
-        <span>${atConsole ? 'Select a card in game first so the tiles light up.' : 'Keep the entrance or Atziri in view.'}</span>
+        <span>${atConsole ? 'Select a card in game first so the tiles light up.' : 'Keep the entrance or Atziri in view. Select a Path card in game if you have one.'}</span>
       </div>
       ${message ? '<p role="alert" class="warning">' + message + '</p>' : ''}
       <div class="capture-actions">
@@ -120,12 +120,6 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
         if (!data.board && !data.hand && !data.inventory) return start(boardProblem(data))
         source = URL.createObjectURL(blob)
         result = data
-        for (const slot of Object.keys(data.conflicts ?? {})) {
-          const i = Number(slot)
-          const previous = saved[i]
-          if (previous && (previous.id !== 'path' || previous.converted)) delete data.conflicts[slot]
-          else if (!result.uncertain.includes(i)) result.uncertain.push(i)
-        }
         for (const key of keys) {
           if (data[key] && !data[key].partial) selected.add(key)
         }
@@ -354,10 +348,12 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
     modal.querySelector('#shotType').value = id || ''
     details(card)
   }
+  function wasRebuilt(card, i) {
+    const previous = saved[i]
+    return !!(card?.converted ?? (previous && (previous.id !== 'path' || previous.converted)))
+  }
   function checkPath() {
-    const source = modal.querySelector('#shotSource')
-    modal.querySelector('[data-shot="save"]').disabled =
-      !modal.querySelector('.pathlist .active') || source?.value === ''
+    modal.querySelector('[data-shot="save"]').disabled = !modal.querySelector('.pathlist .active')
   }
   function details(card) {
     const { key, i } = current
@@ -381,19 +377,15 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
           .join('') +
         '</div>'
       if (key === 'board' && i !== 76) {
-        const conflict = result.conflicts?.[i]
-        const previous = saved[i]
-        const converted = card?.converted ?? (previous && (previous.id !== 'path' || previous.converted))
         const row = document.createElement('div')
         row.className = 'capture-edit'
         const label = document.createElement('label')
-        label.textContent = conflict == null ? 'Path type' : coord(conflict) + ' isn’t green. Check this Path.'
+        label.textContent = 'Path type'
         const source = document.createElement('select')
         source.id = 'shotSource'
-        if (conflict != null) source.add(new Option('Choose Path type…', ''))
         source.add(new Option('Path card', 'original'))
-        source.add(new Option('Used to be a room', 'converted'))
-        if (converted) source.value = 'converted'
+        source.add(new Option('Rebuilt after a run', 'converted'))
+        if (wasRebuilt(card, i)) source.value = 'converted'
         label.append(source)
         row.append(label)
         detail.append(row)
@@ -420,9 +412,11 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
     const item =
       mode === 'clear' ? null : key === 'inventory' ? id : tile(id, t, id === 'path' ? Number(value) : 15)
     if (key === 'board') {
-      if (item?.id === 'path' && i !== 76)
-        item.converted = modal.querySelector('#shotSource').value === 'converted'
-      if (result.conflicts) delete result.conflicts[i]
+      if (item?.id === 'path' && i !== 76) {
+        const rebuilt = modal.querySelector('#shotSource').value === 'converted'
+        const seen = result.board[i]
+        if (rebuilt !== wasRebuilt(seen, i) || typeof seen?.converted === 'boolean') item.converted = rebuilt
+      }
       if (mode === 'keep') delete result.board[i]
       else result.board[i] = item
       result.uncertain = result.uncertain.filter((j) => j !== i)
@@ -445,7 +439,6 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
         modal.querySelector('#shotFinished').focus()
       }
       else if (input.id === 'shotType') details()
-      else if (input.id === 'shotSource') checkPath()
       else if (input.dataset.section) {
         if (input.checked) selected.add(input.dataset.section)
         else selected.delete(input.dataset.section)

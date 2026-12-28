@@ -1,4 +1,4 @@
-import { adj, coord, reachable } from './connections.mjs'
+import { adj, coord, needsAnchor, reachable } from './connections.mjs'
 
 export const entrance = 76
 const symbols = [
@@ -79,14 +79,18 @@ export const layoutOf = ({ custom, layout, rush, smithies }) =>
 
 export const isMatch = (id, c) => !!c && baseRoom(c.id) === id && !c.converted
 
+const holdsRoad = (board, cells, i) =>
+  cells[i] === 'path' && board[i]?.id === 'path' && adj[i].every((j) => board[j] || !needsAnchor(cells[j]))
+
 export function layoutStatus(board, cells) {
   const boss = board.findIndex((c) => c?.id === 'architect')
   const home = cells.indexOf('architect')
   const wanted = roomsIn(cells)
   const missing = wanted.filter((i) => !board[i])
-  const blocked = wanted.filter((i) => board[i] && !isMatch(cells[i], board[i]))
+  const fits = (i) => isMatch(cells[i], board[i]) || holdsRoad(board, cells, i)
+  const blocked = wanted.filter((i) => board[i] && !fits(i))
   const active = reachable(board)
-  const works = (i) => active.has(i) && isMatch(cells[i], board[i])
+  const works = (i) => active.has(i) && fits(i)
   const done = wanted.filter(works).length
   const landing = new Set()
   if (home >= 0 && boss !== home) {
