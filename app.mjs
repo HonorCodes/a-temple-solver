@@ -967,15 +967,20 @@ function specialPanel() {
     <div class="row"><strong>Offered cards <small>${e.cards.length}</small></strong></div>
     ${picker(pool(state.board, e), 'special')}
     <div class="chips">${cards || 'Enter every card the console offers, even the ones you’ll skip.'}</div>`
+  const needsTiles = !altar && e.cards.length > 0 && !e.tiles.length
   const marked = altar
     ? '<p>Tap every room the game lets you sacrifice.</p>'
-    : `<div class="row"><strong>${hint('Highlighted tiles', 'Mark each tile the console highlights. The same tiles work for every card.')} <small>${e.tiles.length}</small></strong>${button('markSlots', icon('edit') + ' Mark tiles', 'small')}</div>`
+    : `<div class="row"><strong>${hint('Highlighted tiles', 'Mark each tile the console highlights. The same tiles work for every card.')} <small>${e.tiles.length}</small></strong>${needsTiles ? '' : button('markSlots', icon('edit') + ' Mark tiles', 'small')}</div>`
   return (
     header +
     choices +
     marked +
     `<div class="chips">${slots || (altar ? '' : 'Mark each highlighted tile once.')}</div>` +
-    `<div class="cta">${button('solveEvent', icon('spark') + (altar ? ' Check sacrifice' : ' Solve rewards'), 'primary', e.cards.length && e.tiles.length ? '' : 'disabled')}</div>` +
+    `<div class="cta">${
+      needsTiles
+        ? button('markSlots', icon('edit') + ' Mark the lit tiles', 'primary')
+        : button('solveEvent', icon('spark') + (altar ? ' Check sacrifice' : ' Solve rewards'), 'primary', e.cards.length && e.tiles.length ? '' : 'disabled')
+    }</div>` +
     (state.run && !altar ? button('skipRewards', 'Skip rewards', 'small finish') : '')
   )
 }
@@ -1009,7 +1014,8 @@ function eventAction(a, x, i) {
     case 'dropEvent':
       return updateEncounter({ cards: cards.filter((_, n) => n !== i) })
     case 'markSlots':
-      return $('.map').scrollIntoView({ block: 'start' })
+      $('.map').scrollIntoView({ block: 'start' })
+      return notify('Tap the tiles on the board that the game lights up.')
     case 'toggleReward': {
       const chosen = plan.moves.filter((m) => m.optional).map((m) => m.index)
       if (chosen.includes(i)) return updateEncounter({ picks: chosen.filter((n) => n !== i) })
