@@ -233,12 +233,18 @@ test('rooms cut off from the entrance do not count toward the layout', () => {
   assert.match(layoutGuide(facingAway, short).label, /complete/)
 })
 
-test('a room that turned into a Path is not mistaken for the Path the layout wants', () => {
+test('a rebuilt Path only blocks a layout while a Path or Generator still has to go beside it', () => {
   const cells = draw('E8:path E7:path D9:garrison')
   const board = boardOf('E8:path D9:garrison')
   board[at('E8')].converted = true
   assert.equal(layoutStatus(board, cells).done, 1)
-  assert.match(layoutGuide(board, cells).detail, /E8/)
+  assert.equal(layoutGuide(board, cells).label, 'E8 was rebuilt after a run')
+  board[at('E7')] = { ...tile('path'), converted: true }
+  assert.equal(layoutStatus(board, cells).done, 3)
+  assert.match(layoutGuide(board, cells).label, /complete/)
+  assert.equal(layoutGuide(board, draw('E8:path E7:path D7:generator D9:garrison')).label, 'E7 was rebuilt after a run')
+  assert.match(layoutGuide(board, draw('E8:path E7:commander D9:garrison')).detail, /what’s on E7/)
+  assert.equal(layoutGuide(board, draw('E8:path E7:path D7:commander D9:garrison')), null)
 })
 
 test('upgrades and protection go to the layout, never to spare rooms', async () => {
@@ -353,6 +359,9 @@ test('Sacrifice Room never takes a finished part of the layout and prefers to cl
   assert.deepEqual(cut(draw(layout + 'F8:surgeon F7:commander')), ['F7'], 'the taken tile goes before a spare')
   const free = encounterPlan(board, { ...newEncounter('altar', true), tiles }, true)
   assert.equal(free.moves.length, 1, 'without a layout any of them may go')
+  board[at('E6')] = { ...tile('path'), converted: true }
+  assert.deepEqual(cut(draw(layout + 'E6:path'), [at('E6')]), [], 'a rebuilt road tile still does its job')
+  assert.deepEqual(cut(draw(layout + 'E6:commander'), [at('E6')]), ['E6'])
 })
 
 test('Uromoti copies the layout still needs are not offered up as spares', () => {

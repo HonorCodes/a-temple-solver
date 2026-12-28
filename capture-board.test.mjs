@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { locateBoard, pathConflicts, raisedByMedallion, readGround, readTier } from './capture-board.mjs'
+import { locateBoard, raisedByMedallion, readGround, readRebuilt, readTier } from './capture-board.mjs'
 
 function frame(w, h, level = 7) {
   const g = new Float32Array(w * h).fill(level)
@@ -14,32 +14,95 @@ function frame(w, h, level = 7) {
   return { w, h, g, pixels, point }
 }
 
-test('a selected Path only flags missing green placements with a single visible source', () => {
+function litTemple(tiles, mask = 15) {
   const image = frame(460, 430)
-  const geometry = { x: 230, y: 25, dx: 22, dy: 19 }
-  const hand = { items: [{ id: 'path', mask: 15 }], positions: [{ x: 40, y: 70, size: 48 }] }
+  const hand = { items: [{ id: 'garrison' }, { id: 'path', mask }], positions: [30, 90].map((y) => ({ x: 40, y, size: 48 })) }
   const board = Array(81).fill(null)
-  for (const i of [76, 67, 58]) board[i] = { id: 'path', mask: 15 }
-  const check = () => pathConflicts(image, geometry, board, hand)
+  for (const i of [76, 67, 58, 49]) board[i] = { id: 'path', mask: 15 }
   function paint(x, y, size, rgb) {
     for (let row = y - size; row <= y + size; row++)
       for (let col = x - size; col <= x + size; col++) image.pixels.set(rgb, (row * image.w + col) * 4)
   }
-  paint(40, 70, 25, [220, 180, 50])
-  assert.deepEqual(check(), {})
-  for (const i of [75, 77, 66, 68, 57, 59]) {
-    const row = Math.floor(i / 9)
-    paint(230 + ((i % 9) - row) * 22, 25 + ((i % 9) + row) * 19, 6, [0, 32, 0])
-  }
-  assert.deepEqual(check(), { 58: 49 })
-  delete board[49]
-  assert.deepEqual(check(), {})
-  board[49] = null
+  const select = (n, size = 25, rgb = [220, 180, 50]) => paint(40, hand.positions[n].y, size, rgb)
+  const light = (i, rgb = [0, 32, 0]) =>
+    paint(230 + ((i % 9) - Math.floor(i / 9)) * 22, 25 + ((i % 9) + Math.floor(i / 9)) * 19, 6, rgb)
+  for (const i of tiles) light(i)
+  const read = () => readRebuilt(image, { x: 230, y: 25, dx: 22, dy: 19 }, board, hand)
+  return { board, hand, select, light, read }
+}
+
+const dim = { converted: true }
+const green = { converted: false, proven: true }
+
+test('green tiles show which Paths still take new Paths while a Path card is selected', () => {
+  const { board, hand, select, read } = litTemple([75, 77, 57, 59])
+  assert.deepEqual(read(), {}, 'no card is selected')
+  select(1)
+  assert.deepEqual(read(), { 67: dim, 58: green, 49: dim })
   hand.partial = true
-  assert.deepEqual(check(), {})
-  hand.partial = false
-  paint(40, 70, 25, [0, 0, 0])
-  assert.deepEqual(check(), {})
+  assert.deepEqual(read(), { 67: dim, 58: green, 49: dim }, 'a cropped hand still shows the selected card')
+  hand.items[1] = null
+  assert.deepEqual(read(), {})
+  hand.items[1] = { id: 'path', mask: 15 }
+  delete board[57]
+  delete board[59]
+  assert.deepEqual(read(), { 67: dim, 49: dim }, 'covered tiles prove nothing')
+  select(0)
+  assert.deepEqual(read(), {}, 'two cards look selected')
+  select(1, 25, [0, 0, 0])
+  assert.deepEqual(read(), {}, 'a selected room lights up other tiles')
+})
+
+test('the selected card is the one that stands out, however bright the picture is', () => {
+  const facts = { 67: dim, 58: green, 49: dim }
+  for (const [look, room, path, expected] of [
+    ['a dark picture', 0, 11, facts],
+    ['a bright picture', 12, 14, facts],
+    ['a bright picture without a selected card', 14, 14, {}],
+    ['a bright picture where one card is only a bit brighter', 13, 14, {}],
+  ]) {
+    const { select, read } = litTemple([75, 77, 57, 59])
+    select(0, room)
+    select(1, path)
+    assert.deepEqual(read(), expected, look)
+  }
+  const { hand, select, read } = litTemple([75, 77, 57, 59])
+  hand.positions[0].x = 10
+  select(1, 11)
+  assert.deepEqual(read(), {}, 'the other card is cut off')
+  hand.items.shift()
+  hand.positions.shift()
+  assert.deepEqual(read(), {}, 'the last card in a bright picture')
+  select(0)
+  assert.deepEqual(read(), facts, 'the last card, selected')
+})
+
+test('a lone entrance is enough to trust the dark tiles, a picture that contradicts itself is not', () => {
+  const alone = litTemple([75, 77])
+  alone.select(1)
+  assert.deepEqual(alone.read(), { 67: dim, 58: dim, 49: dim })
+  const dark = litTemple([])
+  dark.select(1)
+  assert.deepEqual(dark.read(), {}, 'nothing lights up, not even beside the entrance')
+  const stray = litTemple([75, 77, 57, 59, 20])
+  stray.select(1)
+  assert.deepEqual(stray.read(), {}, 'no Path leads to C3')
+  const covered = litTemple([75, 77, 57])
+  covered.select(1)
+  assert.deepEqual(covered.read(), {}, 'E7 cannot be both')
+})
+
+test('a green tile beside two Paths does not say which of them it belongs to', () => {
+  const { board, select, read } = litTemple([75, 77, 59, 50, 40, 56, 66, 48])
+  board[57] = { id: 'path', mask: 15 }
+  delete board[68]
+  select(1)
+  assert.deepEqual(read(), { 49: green, 57: green }, 'F8 is covered, so E7 and E8 stay open')
+  delete board[48]
+  delete board[56]
+  assert.deepEqual(read(), { 49: green }, 'D8 lights up for D7 or E8')
+  delete board[58]
+  assert.deepEqual(read(), {}, 'E7 is covered itself')
 })
 
 function grid(w, h, x, y, dx, dy) {

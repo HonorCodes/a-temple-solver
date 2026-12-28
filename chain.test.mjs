@@ -37,6 +37,7 @@ import {
 import { spareMedallion } from './wishes.mjs'
 import { applyCapture } from './capture-state.mjs'
 import { layoutStatus, roomsIn } from './target.mjs'
+import { rebuild } from './connections.mjs'
 import { encounterPlan, newEncounter, canMark, planEncounter } from './encounters.mjs'
 
 const state = { ...initial(), atlasReady: true }
@@ -337,7 +338,10 @@ test('temporary Paths can only be sacrificed when offered and the chain survives
   const broken = board.slice()
   broken[0] = null
   assert.deepEqual(encounterPlan(broken, offer, true).moves, [])
-  assert.ok(!canMark({ ...board, 10: { ...board[10], converted: true } }, 'altar', 10))
+  const worn = board.slice()
+  worn[10] = { ...board[10], converted: true }
+  assert.ok(canMark(worn, 'altar', 10))
+  assert.deepEqual(encounterPlan(worn, offer, true).moves, proposal.moves)
 })
 
 test('an old invalid medallion does not erase a temple or create a Sacrificial Chamber', () => {
@@ -546,6 +550,7 @@ test('a Snake with a few lost tiles goes on, one full of them builds around what
   const worn = ['A3', 'A5', 'A7', 'C9', 'C1', 'E1', 'G1', 'I2', 'I4', 'I6']
   assert.ok(!follows(lose(edge, worn)))
   assert.equal(snakeGuide(lose(edge, worn), state).label, 'Keep building on your chain')
+  assert.ok(follows(edge.map((c, i) => (worn.includes(coord(i)) ? rebuild(tile('path')) : c))), 'old road is no lost room')
 })
 
 test('temples that hold another chain keep building on it', () => {

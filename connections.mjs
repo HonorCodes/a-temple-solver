@@ -14,6 +14,9 @@ export const pairedRoom = {
 const anyNeighbor = new Set(['path', 'architect', ...restricted])
 export const canExtendFrom = (room) => room.id === 'path' || rooms[room.id].links.length > 0
 export const pathAnchor = (c) => c.id === 'path' && !c.converted
+export const needsAnchor = (id) => id === 'path' || id === 'generator'
+export const rebuild = ({ proven, ...path }) => (path.converted ? path : { ...path, converted: true, road: true })
+export const clearRebuilt = ({ road, ...path }) => ({ ...path, converted: false })
 export function connects(a, b, i, j) {
   if (!a || !b) return false
   if (a.id === 'generator' && b.id === 'path') return !!(b.mask & direction(j, i))
@@ -25,11 +28,29 @@ export function connects(a, b, i, j) {
     rooms[b.id].links.includes(a.id)
   )
 }
+export const carries = (b, i, card, j) =>
+  pathAnchor(b[j]) && (card.id === 'path' ? !!(card.mask & direction(i, j)) : connects(card, b[j], i, j))
 export const linked = (b, i) => adj[i].filter((j) => connects(b[i], b[j], i, j))
 export function reachable(b, from = 76) {
   const seen = new Set(b[from] ? [from] : [])
   for (const i of seen) for (const j of linked(b, i)) seen.add(j)
   return seen
+}
+export function unsureAnchors(before, b, i, card, active = reachable(b)) {
+  if (!needsAnchor(card.id)) return []
+  const anchors = adj[i].filter((j) => active.has(j) && carries(b, i, card, j))
+  const proven = (j) => j === 76 || !before[j] || b[j].proven
+  return anchors.some(proven) ? [] : anchors
+}
+
+export function matchExits(b, card, i, mask) {
+  const before = b[i]
+  if (card.mask === mask) return card
+  if (before?.id === 'path' && before.mask === mask) return before
+  const { seen, proven, ...path } = card
+  const leads = (j) => !(mask & direction(i, j)) || connects(before, b[j], i, j)
+  if (before?.seen && before.mask & ~mask && adj[i].every(leads)) return rebuild({ ...path, mask })
+  return { ...path, mask }
 }
 export function needsConnection(c) {
   return !!c && c.id !== 'architect' && !restricted.includes(c.id)

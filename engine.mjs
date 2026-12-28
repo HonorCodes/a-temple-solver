@@ -4,16 +4,18 @@ import {
   adj,
   connects,
   canExtendFrom,
+  carries,
   direction,
   linked,
   looseTiles,
+  needsAnchor,
   reachable,
   pathAnchor,
   pairedRoom,
   needsConnection,
 } from './connections.mjs'
 import { chooseLayout, layoutCells } from './layouts.mjs'
-import { isMatch, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
+import { fits, isMatch, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
 import {
   bridgeReserve,
   profileFor,
@@ -570,9 +572,7 @@ export function eligible(b, i, card, near, active) {
   const { id, mask } = card
   if (b[i] || !offered.includes(id)) return false
   if (id === 'sacrifice' && b.some((c) => c?.id === 'sacrifice')) return false
-  if (id === 'path')
-    return (i === 76 && !!(mask & 4)) || near.some((j) => pathAnchor(b[j]) && mask & direction(i, j))
-  if (id === 'generator') return near.some((j) => pathAnchor(b[j]) && connects(card, b[j], i, j))
+  if (needsAnchor(id)) return (i === 76 && id === 'path' && !!(mask & 4)) || near.some((j) => carries(b, i, card, j))
   if (
     id === 'spymaster' &&
     adj[i].some((j) => b[j]?.id === 'garrison' && (has(b, j, 'commander') || commanderInChain(b, j)))
@@ -683,7 +683,8 @@ export function adjustTiers(before, layout, cap = 3, edits = {}) {
   const next = layout.map((c, i) => {
     const old = before[i]
     if (c?.id !== 'path' || !old || i === 76 || c.converted !== undefined) return recordedRoom(c)
-    return old.id !== 'path' || old.converted ? { ...c, converted: true } : c
+    if (old.id !== 'path') return { ...c, converted: true }
+    return old.converted ? { ...c, converted: true, ...(old.road ? { road: true } : {}) } : c
   })
   function adjust(i, oldPower, newPower) {
     const c = next[i]
@@ -1356,10 +1357,9 @@ export function sacrificePlan(board, targets, cap = 3, rules = {}, farm = defaul
   let score = farmValue(board, active, rules)
   for (const i of targets) {
     const c = board[i]
-    if (!c || c.locked || i === 76 || (utility.has(c.id) && (c.id !== 'path' || c.converted)) || i === altar)
-      continue
+    if (!c || c.locked || i === 76 || (utility.has(c.id) && c.id !== 'path') || i === altar) continue
     const retire = obsoletePath(chain, i)
-    if ((chain?.core.has(i) && !chain.adaptive) || isMatch(rules.layout?.[i], c)) continue
+    if ((chain?.core.has(i) && !chain.adaptive) || (rules.layout && fits(board, rules.layout, i))) continue
     if (c.id === 'path' && !retire && (chain?.helper.has(i) || chain?.toBoss.has(i))) continue
     const copy = board.slice()
     copy[i] = null

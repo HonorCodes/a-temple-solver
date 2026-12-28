@@ -102,7 +102,7 @@ test('captures retain tile history only on the same room and infer new conversio
   assert.equal(next.board[49].wanted, true)
   assert.deepEqual(next.board[40], tile('commander'))
   assert.deepEqual(next.board[31], tile('armoury'))
-  assert.deepEqual(next.board[48], { ...tile('path', 1, 10), converted: true })
+  assert.deepEqual(next.board[48], { ...tile('path', 1, 10), converted: true, seen: true })
 })
 
 test('replacements can be read without charging another reroll or advancing the turn', () => {

@@ -5,6 +5,7 @@ import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
 import { spareMedallion, wishes } from './wishes.mjs'
+import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import {
   initial,
   beginRun,
@@ -24,6 +25,8 @@ import {
   endsTurnAtConsole,
   applyEncounter,
   finishRun,
+  refuse,
+  unsureMoves,
   restore,
   editTile,
   minimum,
@@ -35,11 +38,9 @@ import {
   atlasRules,
   device,
   coord,
-  adj,
   tile,
   paths,
   pathName,
-  direction,
   linked,
   reachable,
   disconnected,
@@ -81,6 +82,7 @@ let state = initial(),
   temp = null
 let enlarged = false
 let running = null
+let settled = 0
 let worker = null
 let previewTimer
 function cancelCalculation() {
@@ -184,6 +186,7 @@ function change(patch, nextPlan = null, pendingPlan = null) {
 }
 function historyStep(from, to) {
   if (!from.length) return
+  notify('')
   to.push(state)
   state = { ...from.pop(), snake: state.snake, bannerDismissed: state.bannerDismissed }
   brush = plan = goal = projection = runTool = null
@@ -199,7 +202,7 @@ const tool = (a, k, label, disabled = false) =>
 const name = (c) =>
   rooms[c.id].name +
   (c.id === 'path'
-    ? (c.converted ? ' · Used to be a room · ' : ' · ') + pathName(c.mask)
+    ? (c.converted ? ' · Rebuilt · ' : ' · ') + pathName(c.mask)
     : rooms[c.id].max > 1
       ? ' ' + roman[c.t]
       : '')
@@ -334,6 +337,7 @@ function renderBoard() {
             'cell',
             c ? 'filled' : '',
             c?.id === 'path' ? 'road' : '',
+            c?.converted ? 'rebuilt' : '',
             order >= 0 ? 'proposed' : '',
             upgrade ? 'upgrade' : '',
             gaps.includes(i) ? 'isolated' : '',
@@ -1081,7 +1085,9 @@ function changeRow(i) {
       ? 'Added'
       : after.id === 'path'
         ? after.converted
-          ? 'Converted'
+          ? c.id === 'path'
+            ? 'Rebuilt'
+            : 'Converted'
           : 'Path'
         : name(after)
   return button(
@@ -1218,6 +1224,15 @@ function placement(m, n, card) {
     `<b>${n + 1}</b>${glyph(card.id, card.mask)}<span>${rooms[card.id].name}${hint ? '<small>' + hint + '</small>' : ''}</span><strong>${coord(m.i)}</strong>`,
     'move',
   )
+}
+
+const canRefuse = () => (state.phase === 'review' && view === 'plan' && plan ? unsureMoves(state, plan) : [])
+function refusals() {
+  const tiles = canRefuse().map((i) => button('refused:' + i, coord(i), 'chip', `aria-label="${coord(i)} won’t fit in game"`))
+  if (!tiles.length) return ''
+  const detail =
+    'When a run hits a road tile you still need, the game rebuilds it. It still connects, but takes no new Paths. Tap the spot that didn’t work for a new plan.'
+  return `<div class="refusals">${hint('Won’t fit in game?', detail)}${tiles.join('')}</div>`
 }
 
 const rushing = () => state.rush && !state.recovering
@@ -1566,7 +1581,7 @@ function review() {
         : architectAdvice(plan.board) || chainHint(plan.board, keep)
   const recovery = state.rush || unsafe || boss ? '' : recoveryHint(true)
   return `<h2>Turn ${state.turn}</h2>${recovery}
-    <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in this order</h3>' + moves : ''}
+    <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in this order</h3>' + moves + refusals() : ''}
     ${spend}
     ${waystoneRow(waystone)}
     ${optional}
@@ -1862,9 +1877,9 @@ function pathSource(i) {
   const card = editablePath(i)
   if (!card) return ''
   const converted = !!card.converted
-  return `<p>If a room became this Path, mark it below. It connects rooms, but you can’t build new Paths from it.</p>${button(
+  return `<p>When a run hits a road tile you still need, the game rebuilds it. It still connects, but takes no new Paths.</p>${button(
     'pathSource:' + i,
-    'Used to be a room<span></span>',
+    'Rebuilt after a run<span></span>',
     'rushSwitch medProgress',
     `role="switch" aria-checked="${converted}"`,
   )}`
@@ -1905,28 +1920,11 @@ function inspect(i) {
     : c.id === 'path'
       ? '<p>This Path isn’t part of your layout. It helps you reach new tiles or takes a loss for your rooms.</p>'
       : '<p>This room isn’t part of your layout. Spare rooms take some of the losses.</p>'
+  const refusal = canRefuse().includes(i) ? button('refused:' + i, 'Won’t fit in game', 'secondary') : ''
   if (c.id === 'path' && !state.encounter && !state.run) {
-    const step = state.phase === 'review' && view === 'plan' ? plan?.moves.findIndex((m) => m.i === i) : -1
-    const anchors =
-      step >= 0
-        ? adj[i].filter((j) => {
-            const source = b[j]
-            return (
-              source?.id === 'path' &&
-              !source.converted &&
-              c.mask & direction(i, j) &&
-              plan.moves.findIndex((m) => m.i === j) < step
-            )
-          })
-        : []
-    const origin = anchors[0]
-    const correction =
-      anchors.length === 1 && origin !== 76 && state.board[origin]?.id === 'path'
-        ? `<p>Can’t place this Path? Check if the neighboring Path used to be a room.</p>${button('pathSource:' + origin, coord(origin) + ' used to be a room', 'secondary')}`
-        : ''
     return dialog(
       coord(i) + ' · Path',
-      `<div class="room-info">${glyph(c.id, c.mask)}<p>${pathName(c.mask)}</p></div>${reason}${pathSource(i)}${correction}${button('close', 'Done', 'primary')}`,
+      `<div class="room-info">${glyph(c.id, c.mask)}<p>${pathName(c.mask)}</p></div>${reason}${pathSource(i)}${refusal}${button('close', 'Done', 'primary')}`,
     )
   }
   const r = rooms[c.id]
@@ -1942,7 +1940,7 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole(state) && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${refusal}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole(state) && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
 }
 function spentUpgrade(i) {
@@ -2219,7 +2217,7 @@ function showGuide() {
  ${medallionGuide()}
  <details class="medGuide"><summary>Too many Paths?</summary>
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
- <p>If a room became a Path, tap it and turn on <strong>Used to be a room</strong>. It still connects rooms, but new Paths and Generators need an original Path. The solver remembers conversions you record after a run.</p>
+ <p>When a run hits a road tile you still need, the game rebuilds it as a simple Path. It still connects, but new Paths and Generators don’t fit beside it. If the game refuses a spot, tap it next to <strong>Won’t fit in game?</strong> for a new plan. A screenshot with a Path card selected marks the rebuilt tiles for you.</p>
  <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. If you draw <strong>Sacrifice Room</strong>, mark the tiles the game offers. The solver checks which cuts keep the rest connected.</p>
  <p>Your Snake grows around Paths, so you don’t need to clear them. In Smithies, with Snake off or with a different chain, <strong>Rush to clear space</strong> can start a temporary boss rush. Boss kills put more tiles at risk, including rooms you want to keep. The solver returns to farming once there’s space. You can switch back sooner.</p>
  <p><strong>Start over</strong> only resets this planner.</p>
@@ -2426,7 +2424,8 @@ function act(action) {
     case 'saveRun':
     case 'unchanged':
       if (adjustment.needsArchitect) return
-      const completed = completeRun(state, a === 'unchanged' ? adjustment.original : adjustment.board)
+      const { original, board: updated, changes } = adjustment
+      const completed = completeRun(state, a === 'unchanged' && changes.length ? original : updated)
       change(completed)
       if (completed.recovering === false) notify('Back to farming.')
       return reveal('.controls')
@@ -2495,10 +2494,23 @@ function act(action) {
     case 'pathSource': {
       const c = editablePath(i)
       if (!c) return
-      const next = { ...c, converted: !c.converted }
+      const next = c.converted ? clearRebuilt(c) : rebuild(c)
       if (adjustment) return assign(i, next)
       modal.close()
       return change({ board: editTile(state.board, i, next, atlasRules(state).cap) })
+    }
+    case 'refused': {
+      const next = canRefuse().includes(i) && refuse(state, plan, i)
+      if (!next) return
+      const tiles = (changed) => state.board.flatMap((c, j) => (changed(c, next.board[j]) ? [coord(j)] : []))
+      const kept = tiles((before, after) => !before && after)
+      const rebuilt = tiles((before, after) => after?.converted && !before.converted)
+      settled = performance.now() + 400
+      modal.close()
+      change(next)
+      return notify(
+        `${kept.length ? 'Kept ' + kept.join(', ') + '. ' : ''}${rebuilt.join(' and ')} ${rebuilt.length > 1 ? 'take' : 'takes'} no new Paths.`,
+      )
     }
     case 'level':
       return assign(editing, { ...preview()[editing], t: i })
@@ -2532,7 +2544,7 @@ function act(action) {
         return
       }
       const path = editablePath(editing)
-      return assign(editing, path ? { ...path, mask: i } : tile('path', 1, i))
+      return assign(editing, path ? matchExits(adjustment ? state.board : [], path, editing, i) : tile('path', 1, i))
     }
     case 'offer':
       return x === 'path' ? choosePath('pathOffer') : handAdd(tile(x))
@@ -2683,7 +2695,7 @@ $('.controls').addEventListener('contextmenu', (e) => {
 })
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]')
-  if (el && !el.disabled) act(el.dataset.act)
+  if (el && !el.disabled && e.timeStamp > settled) act(el.dataset.act)
   if (e.target === modal) {
     const r = modal.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) modal.close()

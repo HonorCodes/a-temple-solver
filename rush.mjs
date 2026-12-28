@@ -26,7 +26,7 @@ import {
   future,
 } from './engine.mjs'
 import { offered, restricted } from './rooms.mjs'
-import { looseTiles, pathAnchor } from './connections.mjs'
+import { looseTiles, pathAnchor, unsureAnchors } from './connections.mjs'
 
 const entrance = 76
 const gapCost = 10000
@@ -150,6 +150,7 @@ function comparePlans(a, b) {
   return (
     a.route.steps - b.route.steps ||
     Number(a.route.detour) - Number(b.route.detour) ||
+    (a.route.ready ? a.unsure - b.unsure : 0) ||
     a.moves.length - b.moves.length ||
     Number(a.openedEarly) - Number(b.openedEarly) ||
     Number(b.active.has(door)) - Number(a.active.has(door)) ||
@@ -187,6 +188,8 @@ function* placements(state, cards, cap, frontier) {
         active: connected,
         remaining: remaining.filter((n) => n !== index),
         moves: [...state.moves, { index, i }],
+        before: state.before,
+        unsure: state.unsure + Number(unsureAnchors(state.before, board, i, card, active).length > 0),
         stored: state.stored + Number(!!card.source),
         rewards: rewardValue(b, connected),
         rules: state.rules,
@@ -444,6 +447,8 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
   const active = reachable(board)
   const start = {
     board,
+    before: board,
+    unsure: 0,
     opened: active.has(board.findIndex((c) => c?.id === 'access')),
     openedEarly: false,
     route: bossRoute(board),

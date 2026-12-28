@@ -54,10 +54,10 @@ Monster item rarity rises from **25% to 52%**. Monster packs fall from **30% to 
 
 ## Plan your own turn
 
-1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. Right-click a tile to remove it during setup or after a run. If a room turned into a Path, tap that Path and turn on **Used to be a room**.
+1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. Right-click a tile to remove it during setup or after a run. If the game rebuilt a road tile, tap it and turn on **Rebuilt after a run**.
 2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room or Path for one destabilisation.
 3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
-4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
+4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card. If the game refuses a Path, tap its tile next to **Won’t fit in game?** for a new plan.
 5. **Check the orange cards.** Use Puhuarte in game and select **Rerolled in game**, or choose **Skip reroll** to keep it. Enter only the replacement cards. If you drew fewer, select **Solve now**. If you drew more, select **Cards** to add the rest.
 6. **Finish the hand.** Follow the final plan for blue upgrades, room protection and Waystone modifiers before opening the temple.
 7. Select **Done in game** once the board matches your temple. If a boss is within reach, record the fight or skip it.
@@ -79,7 +79,7 @@ Still on **Review**? Check **I followed the plan** if you finished the turn in g
 
 Any size works, from 720p to 4K ultrawide, also with several monitors in one picture. Screenshots stay on your device.
 
-A screenshot alone can’t tell how a Path got there. Select a Path card in game before taking the shot so the solver can check the green tiles. If it flags a mismatch, choose **Path card** or **Used to be a room**.
+Select a Path card in game before you take the shot, ideally one with many exits. The green tiles show which Paths still take new ones, and the solver marks the others for you. Without a selected card it can only tell when a Path lost exits.
 
 ### One plan for each stage
 
@@ -301,9 +301,11 @@ If you select **Rush to clear space** in one of the other strategies, the switch
 <details>
 <summary><strong>Why the game might reject a Path</strong></summary>
 
-One exit on the new card must point at an existing Path card. The exits do not have to match. A Generator needs a Path exit facing it.
+One exit on the new card must point at an existing Path. The exits do not have to match. A Generator needs a Path exit facing it.
 
-If a room became a Path, tap the tile and enable **Used to be a room**. It still connects rooms. New Paths and Generators need an original Path. Check this setting when you first enter an older layout.
+When a run hits a road tile you still need, the game rebuilds it as a simple Path. That happens to rooms and to your own Path cards. A rebuilt tile only keeps the exits it was using. It still connects, but new Paths and Generators don’t fit beside it. Rooms do.
+
+Tap the refused tile next to **Won’t fit in game?**, and the solver marks the rebuilt tile and plans around it. A screenshot with a Path card selected finds them for you. You can also tap a Path and turn on **Rebuilt after a run**.
 
 </details>
 

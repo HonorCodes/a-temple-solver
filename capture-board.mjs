@@ -1,6 +1,7 @@
 import { adj, direction, reachable } from './connections.mjs'
 
 const pitch = 6 / 7
+const entranceTile = 76
 
 function diamondFraction({ w, h, pixels }, cx, cy, dx, dy, inner, match) {
   if (cx < dx || cy < dy || cx + dx >= w || cy + dy >= h) return
@@ -19,33 +20,39 @@ function diamondFraction({ w, h, pixels }, cx, cy, dx, dy, inner, match) {
   return hits / samples
 }
 
-export function pathConflicts(image, geometry, board, hand) {
-  if (!board || !hand || hand.partial || !hand.items.some((c) => c?.id === 'path')) return {}
+function selectedCard(image, { items, positions }) {
   const gold = (r, g, b) => r > 135 && g > 90 && b < g * 0.8
-  const selected = hand.positions.flatMap(({ x, y, size }, i) =>
-    diamondFraction(image, x, y, size * 0.64, size * 0.55, 0.58, gold) > 0.05 ? [i] : [],
+  const frames = positions.map(({ x, y, size }) =>
+    diamondFraction(image, x, y, size * 0.64, size * 0.55, 0.58, gold),
   )
-  const card = hand.items[selected[0]]
-  if (selected.length !== 1 || card?.id !== 'path') return {}
+  const [brightest, next = 0.075] = [...frames].sort((a, b) => b - a)
+  return brightest > Math.max(0.05, 1.6 * next) ? items[frames.indexOf(brightest)] : null
+}
+
+export function readRebuilt(image, geometry, board, hand) {
+  const card = board && hand && selectedCard(image, hand)
+  if (card?.id !== 'path') return {}
   const { x, y, dx, dy } = geometry
   const active = reachable(board)
   const green = (r, g, b) => g > r + 6 && g > b + 7
-  const blocked = {}
-  let highlighted = 0
+  const rebuilt = new Set()
+  const lit = []
   for (let i = 0; i < 81; i++) {
     if (board[i] !== null) continue
     const cx = x + ((i % 9) - Math.floor(i / 9)) * dx
     const cy = y + ((i % 9) + Math.floor(i / 9)) * dy
     const color = diamondFraction(image, cx, cy, dx * 0.94, dy * 0.94, 0, green)
-    const sources = adj[i].filter((j) => active.has(j) && board[j].id === 'path' && card.mask & direction(i, j))
-    if (color > 0.06) {
-      if (!sources.length) return {}
-      highlighted++
-    } else if (color < 0.01 && sources.length === 1 && sources[0] !== 76) {
-      blocked[sources[0]] = i
-    }
+    const facing = adj[i].filter((j) => card.mask & direction(i, j) && (board[j] === undefined || board[j]?.id === 'path'))
+    if (color > 0.06) lit.push(facing)
+    else if (color < 0.01) for (const j of facing) if (active.has(j)) rebuilt.add(j)
   }
-  return highlighted >= 3 ? blocked : {}
+  const sources = lit.map((facing) => facing.filter((j) => !rebuilt.has(j)))
+  const plausible = !rebuilt.has(entranceTile) && sources.every((left) => left.length)
+  if (!plausible || (lit.length < 3 && !sources.some((left) => left.includes(entranceTile)))) return {}
+  const facts = Object.fromEntries([...rebuilt].map((j) => [j, { converted: true }]))
+  for (const [j, ...others] of sources)
+    if (!others.length && j !== entranceTile && active.has(j)) facts[j] = { converted: false, proven: true }
+  return facts
 }
 
 function rimLight({ w, h, pixels }, cx, cy, dx, dy) {

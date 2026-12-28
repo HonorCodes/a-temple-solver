@@ -76,7 +76,7 @@ function holdsOtherChain(board, { route }) {
   let beside = 0
   let lost = 0
   board.forEach((c, i) => {
-    if (c?.converted && route.has(i)) lost++
+    if (c?.converted && !c.road && route.has(i)) lost++
     if (!needsConnection(c) || c.id === 'path') return
     if (!route.has(i)) beside++
     else if (isMatch(route.get(i), c)) right++

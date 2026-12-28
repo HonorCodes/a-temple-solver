@@ -51,7 +51,6 @@ export function canMark(board, kind, i) {
   return (
     !!c &&
     !c.locked &&
-    !c.converted &&
     !['architect', 'sacrifice', 'sacrificial', ...restricted].includes(c.id)
   )
 }

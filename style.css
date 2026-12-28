@@ -716,6 +716,10 @@ dialog {
   box-shadow: none;
   background: #151413;
 }
+.cell.road.rebuilt {
+  --gold-edge: #8d7c60;
+  --road-floor: #2b2620;
+}
 .glyph.passage {
   filter: none;
   position: relative;
@@ -1391,6 +1395,15 @@ dialog details ol {
 .skip strong {
   color: var(--bright);
   font-size: 16px;
+}
+.refusals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 10px 0 14px;
+  color: var(--muted);
+  font-size: 14px;
 }
 .turn-details {
   margin-top: 14px;
