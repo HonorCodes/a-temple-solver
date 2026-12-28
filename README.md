@@ -79,7 +79,7 @@ Still on **Review**? Check **I followed the plan** if you finished the turn in g
 
 Any size works, from 720p to 4K ultrawide, also with several monitors in one picture. Screenshots stay on your device.
 
-Select a Path card in game before you take the shot, best one with many exits. The green tiles show which Paths still take new ones, and the solver marks the others for you. Without a selected card it can only tell when a Path lost exits.
+Select a Path card in game before you take the shot, ideally one with many exits. The green tiles show which Paths still take new ones, and the solver marks the others for you. Without a selected card it can only tell when a Path lost exits.
 
 ### One plan for each stage
 
