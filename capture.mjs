@@ -3,7 +3,7 @@ import { medallions, runLayout } from './state.mjs'
 import { coord, minimum, paths, pathName, tile } from './engine.mjs'
 import { icon, glyph, medal } from './icons.mjs'
 import { bossRoute } from './rush.mjs'
-import { applyCapture, applyRewards, confirmedTurn, openedTurn } from './capture-state.mjs'
+import { applyCapture, applyRewards, confirmedTurn, openedTurn, storedTile } from './capture-state.mjs'
 
 const action = (value, label, cls = '', attr = '') =>
   `<button type="button" class="${cls}" data-shot="${value}" ${attr}>${label}</button>`
@@ -160,7 +160,7 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
     if (!result.board) return ''
     const cells = saved.map((prior, i) => {
       const seen = Object.hasOwn(result.board, i)
-      const c = seen ? result.board[i] : prior
+      const c = seen ? storedTile(base, i, result.board[i]) : prior
       const flagged = result.uncertain.includes(i)
       const covered = !seen && result.hidden.includes(i)
       const title =
@@ -173,6 +173,7 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
         'cell ' +
           (c ? 'filled ' : '') +
           (c?.id === 'path' ? 'road ' : '') +
+          (c?.converted ? 'rebuilt ' : '') +
           (flagged ? 'check' : seen ? '' : 'unseen'),
         `title="${title}" aria-label="${title}" ${!seen && !flagged && !covered ? 'disabled' : ''}`,
       )
@@ -348,12 +349,16 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
     modal.querySelector('#shotType').value = id || ''
     details(card)
   }
-  function wasRebuilt(card, i) {
-    const previous = saved[i]
-    return !!(card?.converted ?? (previous && (previous.id !== 'path' || previous.converted)))
-  }
+  const wasRebuilt = (card, i) => !!storedTile(base, i, card).converted
+  const picked = () => Number(modal.querySelector('#shotDetail .active')?.dataset.shot.split(':')[1]) || 0
   function checkPath() {
-    modal.querySelector('[data-shot="save"]').disabled = !modal.querySelector('.pathlist .active')
+    const { i } = current
+    const mask = picked()
+    const source = modal.querySelector('#shotSource')
+    modal.querySelector('[data-shot="save"]').disabled = !mask
+    if (!source || source.dataset.chosen) return
+    const card = { ...tile('path', 1, mask || 15), converted: result.board[i]?.converted }
+    source.value = wasRebuilt(card, i) ? 'converted' : 'original'
   }
   function details(card) {
     const { key, i } = current
@@ -385,7 +390,6 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
         source.id = 'shotSource'
         source.add(new Option('Path card', 'original'))
         source.add(new Option('Rebuilt after a run', 'converted'))
-        if (wasRebuilt(card, i)) source.value = 'converted'
         label.append(source)
         row.append(label)
         detail.append(row)
@@ -407,16 +411,15 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
   function finishEdit(mode) {
     const { key, i } = current
     const id = modal.querySelector('#shotType').value
-    const value = modal.querySelector('#shotDetail .active')?.dataset.shot.split(':')[1]
-    const t = id === 'path' ? 1 : Number(value) || 1
-    const item =
-      mode === 'clear' ? null : key === 'inventory' ? id : tile(id, t, id === 'path' ? Number(value) : 15)
+    const value = picked()
+    const t = id === 'path' ? 1 : value || 1
+    const item = mode === 'clear' ? null : key === 'inventory' ? id : tile(id, t, id === 'path' ? value : 15)
     if (key === 'board') {
       if (item?.id === 'path' && i !== 76) {
+        const { converted, proven } = result.board[i] ?? {}
         const rebuilt = modal.querySelector('#shotSource').value === 'converted'
-        const seen = result.board[i]
-        if (rebuilt !== wasRebuilt(seen, i) || typeof seen?.converted === 'boolean') item.converted = rebuilt
-        if (!rebuilt && seen?.proven) item.proven = true
+        if (typeof converted === 'boolean' || rebuilt !== wasRebuilt(item, i)) item.converted = rebuilt
+        if (!rebuilt && proven) item.proven = true
       }
       if (mode === 'keep') delete result.board[i]
       else result.board[i] = item
@@ -440,6 +443,7 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
         modal.querySelector('#shotFinished').focus()
       }
       else if (input.id === 'shotType') details()
+      else if (input.id === 'shotSource') input.dataset.chosen = true
       else if (input.dataset.section) {
         if (input.checked) selected.add(input.dataset.section)
         else selected.delete(input.dataset.section)

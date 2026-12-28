@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { coord, matchExits, rebuild, unsureAnchors } from './connections.mjs'
+import { adj, coord, direction, matchExits, rebuild, unsureAnchors } from './connections.mjs'
 import { defaultFarm, eligible, layoutFor, options, paths, place, reachable, start, tile } from './engine.mjs'
-import { applyCapture } from './capture-state.mjs'
+import { applyCapture, storedTile } from './capture-state.mjs'
 import { layoutCells, chooseLayout } from './layouts.mjs'
 import { encodeLayout } from './target.mjs'
 import {
@@ -72,16 +72,19 @@ function spots(board, card) {
     .sort()
 }
 
-function playable(state) {
+function refusedInGame(state) {
   const plan = planTurn(state)
-  let board = state.board
-  for (const { index, i } of plan.moves) {
-    const active = reachable(board)
-    const near = options(board, active).get(i)
-    if (!near || !eligible(board, i, plan.cards[index], near, active)) return false
-    board = place(board, i, plan.cards[index], 4)
-  }
-  return true
+  const board = state.board.slice()
+  return plan.moves.flatMap(({ index, i }) => {
+    const card = plan.cards[index]
+    const joins = (j) =>
+      board[j]?.id === 'path' &&
+      !board[j].converted &&
+      (card.id === 'path' ? card.mask & direction(i, j) : board[j].mask & direction(j, i))
+    const fits = !['path', 'generator'].includes(card.id) || adj[i].some(joins)
+    board[i] = card
+    return fits ? [] : [card.id + '@' + coord(i)]
+  })
 }
 
 const placed = ({ moves, cards }) => moves.map(({ index, i }) => cards[index].id + '@' + coord(i))
@@ -143,8 +146,8 @@ test('exits only prove a loss when a screenshot or a placed card showed them bef
   const lost = { board: read({ E6: straight, E3: straight }) }
   assert.deepEqual(marked(current(applyCapture(updating(layout(beforeArchitect)), lost))), [])
   const typed = photo(beforeArchitect)
-  typed[at('E6')] = matchExits([], typed[at('E6')], at('E6'), 15)
-  assert.equal('seen' in typed[at('E6')], false)
+  typed[at('E6')] = matchExits([], { ...typed[at('E6')], proven: true }, at('E6'), 15)
+  assert.deepEqual(typed[at('E6')], tile('path'))
   assert.deepEqual(marked(current(applyCapture(updating(typed), lost))), ['E3'])
   const state = rushing({ E8: straight, E7: 15, C4: tile('architect') }, [tile('path')])
   const sent = { ...state, ...recordPlan(state, planTurn(state)) }
@@ -171,11 +174,47 @@ test('a run nobody confirmed still shows in the next screenshot', () => {
   const next = applyCapture(state, { board: read({ E6: straight, E3: straight, E7: straight | NW }) })
   assert.deepEqual(marked(next.board), ['E3', 'E6'])
   assert.equal(next.board[at('E3')].proven, undefined)
-  const covered = { ...state, board: photo({ E8: straight, E7: 15 }).map((c) => (c ? { ...c, proven: true } : c)) }
-  const grown = applyCapture(covered, { board: read({ E8: 15, E7: straight }) })
-  assert.equal(grown.board[at('E8')].proven, true, 'a new exit keeps the proof')
-  assert.equal(grown.board[at('E7')].proven, undefined, 'a proof does not outlive lost exits')
-  assert.equal(grown.board[at('E7')].converted, undefined, 'nothing is known beyond E7')
+  const short = applyCapture({ ...state, board: photo({ E8: straight, E7: 15 }) }, { board: read({ E8: 15, E7: straight }) })
+  assert.deepEqual(marked(short.board), [], 'nothing is known beyond E7')
+})
+
+test('green tiles only vouch for a Path until the next screenshot', () => {
+  const green = { [at('E8')]: { ...tile('path'), converted: false, proven: true } }
+  const state = { ...rushing({ E8: 15, C4: tile('architect') }, [tile('path')]), phase: 'plan' }
+  const first = applyCapture(state, { board: { ...read({ E9: 15 }), ...green } })
+  assert.equal(first.board[at('E8')].proven, true)
+  assert.deepEqual(unsureMoves(first, planTurn(first)), [])
+  const covered = applyCapture(first, { board: read({ E9: 15 }) })
+  assert.equal(covered.board[at('E8')].proven, true)
+  const later = applyCapture(first, { board: read({ E9: 15, E8: 15 }) })
+  assert.equal('proven' in later.board[at('E8')], false)
+  const plan = planTurn(later)
+  assert.deepEqual(unsureMoves(later, plan), plan.moves.map(({ i }) => i))
+})
+
+test('the screenshot dialog shows a tile the way it gets stored', () => {
+  const state = { ...initial(), phase: 'plan', turn: 9, board: photo({ ...beforeArchitect, D8: tile('smithy'), D7: rebuild(tile('path')) }) }
+  const card = (mask, facts) => ({ ...tile('path', 1, mask), ...facts })
+  const cases = [
+    ['E6', card(straight), true],
+    ['E6', card(straight | NW), false],
+    ['E6', card(straight, { converted: false }), false],
+    ['E6', card(straight | NW, { converted: true }), true],
+    ['D8', card(15), true],
+    ['D8', card(15, { converted: false, proven: true }), false],
+    ['D7', card(15), true],
+    ['D7', card(15, { converted: false }), false],
+    ['F8', card(15), false],
+  ]
+  for (const [name, seen, converted] of cases) {
+    const shown = storedTile(state, at(name), seen)
+    assert.equal(!!shown.converted, converted, name + JSON.stringify(seen))
+    assert.deepEqual(applyCapture(state, { board: { [at(name)]: seen } }).board[at(name)], shown)
+    const { board } = restore(JSON.stringify({ ...state, board: Object.assign(state.board.slice(), { [at(name)]: shown }) }))
+    assert.deepEqual(board[at(name)], { ...shown, locked: false })
+  }
+  assert.equal(storedTile(state, at('E6'), null), null)
+  assert.deepEqual(storedTile(state, at('F8'), { id: 'path' }), { id: 'path' })
 })
 
 test('the entrance is never rebuilt', () => {
@@ -227,6 +266,7 @@ test('a new shape for a rebuilt tile keeps what is known about it', () => {
   const shaped = (name) => editTile(board, at(name), tile('path', 1, straight), 4)[at(name)]
   assert.deepEqual(shaped('E8'), rebuild(tile('path', 1, straight)))
   assert.deepEqual(shaped('E7'), rebuilt(straight))
+  assert.deepEqual(rebuild({ ...tile('path'), proven: true }), { ...rebuilt(15), road: true })
 })
 
 test('only Paths that rely on older road tiles can be refused', () => {
@@ -324,7 +364,7 @@ test('a Path the player calls original can still be refused', () => {
   assert.deepEqual(restore(JSON.stringify(odd)).board[at('E8')], { ...rebuilt(15), locked: false })
 })
 
-test('no strategy places a Path or Generator beside a rebuilt road tile', () => {
+test('no strategy places a Path or Generator where the game refuses it', () => {
   let seed = 7
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n
   const rooms = ['garrison', 'commander', 'armoury', 'smithy', 'golem', 'generator', 'alchemy', 'synth']
@@ -335,6 +375,6 @@ test('no strategy places a Path or Generator beside a rebuilt road tile', () => 
       for (const name of ['E8', 'E7', 'E6', 'D7', 'F7', 'E5']) board[at(name)] = random(3) ? rebuilt(15) : tile('path')
       const hand = Array.from({ length: 6 }, () => (random(2) ? tile('path', 1, paths[random(11)]) : tile(rooms[random(8)])))
       const state = { ...initial(), farm: defaultFarm, ...mode, phase: 'review', turn: 9, board, hand }
-      assert.ok(playable(state), JSON.stringify({ mode, game }))
+      assert.deepEqual(refusedInGame(state), [], JSON.stringify({ mode, game }))
     }
 })

@@ -1,4 +1,4 @@
-import { matchExits, rebuild } from './connections.mjs'
+import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { forecast, minimum, paths, recordedRoom, tile } from './engine.mjs'
 import { biomes, rooms, offered, medallionRooms } from './rooms.mjs'
 import { medallions, recordPlan, runLayout } from './state.mjs'
@@ -24,12 +24,11 @@ function readTile(card, previous) {
 }
 
 function readPath(board, card, previous, next, i) {
-  const matched = previous?.id === 'path' ? matchExits(board, previous, i, next.mask) : next
-  const { proven = card.proven, ...path } = matched
+  const { proven, ...path } = previous?.id === 'path' ? matchExits(board, previous, i, next.mask) : next
   if (card.mask) path.seen = true
   if (card.converted) return rebuild(path)
-  if (card.converted === false) path.converted = false
-  return proven && !path.converted ? { ...path, proven } : path
+  if (card.converted === false) return { ...clearRebuilt(path), ...(card.proven ? { proven: true } : {}) }
+  return path
 }
 
 function readBoard(state, cells) {
@@ -58,6 +57,8 @@ function readBoard(state, cells) {
   })
   return edits
 }
+
+export const storedTile = (state, i, card) => readBoard(state, { [i]: card })?.[i] ?? card
 
 function updateRun(state, edits) {
   const run = { ...state.run, edits: { ...state.run.edits } }

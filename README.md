@@ -79,7 +79,7 @@ Still on **Review**? Check **I followed the plan** if you finished the turn in g
 
 Any size works, from 720p to 4K ultrawide, also with several monitors in one picture. Screenshots stay on your device.
 
-Select a Path card in game before you take the shot. The green tiles show which Paths still take new ones, and the solver marks the others for you. Without a selected card it can only tell when a Path lost exits.
+Select a Path card in game before you take the shot, best one with many exits. The green tiles show which Paths still take new ones, and the solver marks the others for you. Without a selected card it can only tell when a Path lost exits.
 
 ### One plan for each stage
 
@@ -305,7 +305,7 @@ One exit on the new card must point at an existing Path. The exits do not have t
 
 When a run hits a road tile you still need, the game rebuilds it as a simple Path. That happens to rooms and to your own Path cards. A rebuilt tile only keeps the exits it was using. It still connects, but new Paths and Generators don’t fit beside it. Rooms do.
 
-Tap the refused tile next to **Won’t fit in game?**, and the solver marks the rebuilt tile and plans around it. A screenshot with a Path card selected finds all of them at once. You can also tap a Path and turn on **Rebuilt after a run**.
+Tap the refused tile next to **Won’t fit in game?**, and the solver marks the rebuilt tile and plans around it. A screenshot with a Path card selected finds them for you. You can also tap a Path and turn on **Rebuilt after a run**.
 
 </details>
 

@@ -5,7 +5,7 @@ import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
 import { spareMedallion, wishes } from './wishes.mjs'
-import { matchExits, rebuild } from './connections.mjs'
+import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import {
   initial,
   beginRun,
@@ -2217,7 +2217,7 @@ function showGuide() {
  ${medallionGuide()}
  <details class="medGuide"><summary>Too many Paths?</summary>
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
- <p>When a run hits a road tile you still need, the game rebuilds it as a simple Path. It still connects, but new Paths and Generators don’t fit beside it. If the game refuses a spot, tap it next to <strong>Won’t fit in game?</strong> for a new plan. A screenshot with a Path card selected marks every rebuilt tile at once.</p>
+ <p>When a run hits a road tile you still need, the game rebuilds it as a simple Path. It still connects, but new Paths and Generators don’t fit beside it. If the game refuses a spot, tap it next to <strong>Won’t fit in game?</strong> for a new plan. A screenshot with a Path card selected marks the rebuilt tiles for you.</p>
  <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. If you draw <strong>Sacrifice Room</strong>, mark the tiles the game offers. The solver checks which cuts keep the rest connected.</p>
  <p>Your Snake grows around Paths, so you don’t need to clear them. In Smithies, with Snake off or with a different chain, <strong>Rush to clear space</strong> can start a temporary boss rush. Boss kills put more tiles at risk, including rooms you want to keep. The solver returns to farming once there’s space. You can switch back sooner.</p>
  <p><strong>Start over</strong> only resets this planner.</p>
@@ -2494,8 +2494,7 @@ function act(action) {
     case 'pathSource': {
       const c = editablePath(i)
       if (!c) return
-      const { proven, ...path } = c
-      const next = c.converted ? { ...path, converted: false } : rebuild(path)
+      const next = c.converted ? clearRebuilt(c) : rebuild(c)
       if (adjustment) return assign(i, next)
       modal.close()
       return change({ board: editTile(state.board, i, next, atlasRules(state).cap) })
