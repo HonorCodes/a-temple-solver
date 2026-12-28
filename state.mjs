@@ -3,7 +3,7 @@ import { encodeLayout, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import { calculatePlan, doorsNeed } from './rush.mjs'
 import { followLayout } from './planner.mjs'
-import { unsureAnchors } from './connections.mjs'
+import { rebuild, unsureAnchors } from './connections.mjs'
 import {
   afterRun,
   adjustTiers,
@@ -91,6 +91,7 @@ function cleanTile(c) {
   return recordedRoom({
     ...tile(c.id, c.t, c.mask),
     ...(c.id === 'path' && typeof c.converted === 'boolean' ? { converted: c.converted } : {}),
+    ...(c.id === 'path' && c.converted && c.road === true ? { road: true } : {}),
     ...(c.id === 'path' && c.seen === true ? { seen: true } : {}),
     ...(c.id === 'path' && c.proven === true && !c.converted ? { proven: true } : {}),
     locked: c.locked === true,
@@ -392,7 +393,7 @@ export function refuse(state, plan, i) {
   const anchors = unsureAnchors(state.board, built, i, plan.cards[plan.moves[step].index])
   if (!anchors.length) return null
   const board = markPlaced(state.board, built)
-  for (const j of anchors) board[j] = { ...board[j], converted: true }
+  for (const j of anchors) board[j] = rebuild(board[j])
   const used = new Set(placed.map(({ index }) => index))
   const spent = new Set(placed.map(({ index }) => plan.cards[index].source))
   return {

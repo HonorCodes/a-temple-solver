@@ -5,7 +5,7 @@ import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
 import { spareMedallion, wishes } from './wishes.mjs'
-import { matchExits } from './connections.mjs'
+import { matchExits, rebuild } from './connections.mjs'
 import {
   initial,
   beginRun,
@@ -2495,7 +2495,7 @@ function act(action) {
       const c = editablePath(i)
       if (!c) return
       const { proven, ...path } = c
-      const next = { ...path, converted: !c.converted }
+      const next = c.converted ? { ...path, converted: false } : rebuild(path)
       if (adjustment) return assign(i, next)
       modal.close()
       return change({ board: editTile(state.board, i, next, atlasRules(state).cap) })

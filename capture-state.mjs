@@ -1,4 +1,4 @@
-import { matchExits } from './connections.mjs'
+import { matchExits, rebuild } from './connections.mjs'
 import { forecast, minimum, paths, recordedRoom, tile } from './engine.mjs'
 import { biomes, rooms, offered, medallionRooms } from './rooms.mjs'
 import { medallions, recordPlan, runLayout } from './state.mjs'
@@ -27,7 +27,8 @@ function readPath(board, card, previous, next, i) {
   const matched = previous?.id === 'path' ? matchExits(board, previous, i, next.mask) : next
   const { proven = card.proven, ...path } = matched
   if (card.mask) path.seen = true
-  if (typeof card.converted === 'boolean') path.converted = card.converted
+  if (card.converted) return rebuild(path)
+  if (card.converted === false) path.converted = false
   return proven && !path.converted ? { ...path, proven } : path
 }
 

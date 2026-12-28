@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { coord, unsureAnchors, matchExits } from './connections.mjs'
-import { defaultFarm, eligible, options, paths, place, reachable, start, tile } from './engine.mjs'
+import { coord, matchExits, rebuild, unsureAnchors } from './connections.mjs'
+import { defaultFarm, eligible, layoutFor, options, paths, place, reachable, start, tile } from './engine.mjs'
 import { applyCapture } from './capture-state.mjs'
 import { layoutCells, chooseLayout } from './layouts.mjs'
 import { encodeLayout } from './target.mjs'
 import {
   beginRun,
   completeRun,
+  editTile,
   initial,
   planTurn,
   recordPlan,
@@ -109,7 +110,7 @@ test('a Path that lost its unused exits was rebuilt', () => {
 test('choosing the old exits again takes the mark back', () => {
   const board = photo(beforeArchitect)
   const wrong = matchExits(board, board[at('E3')], at('E3'), straight)
-  assert.deepEqual(wrong, rebuilt(straight))
+  assert.deepEqual(wrong, { ...rebuilt(straight), road: true })
   assert.equal(matchExits(board, wrong, at('E3'), 15), board[at('E3')])
   const mark = rebuilt(straight | SE)
   assert.equal(matchExits(board, mark, at('E5'), straight | SE), mark)
@@ -202,6 +203,32 @@ test('green tiles can clear a wrong mark until the temple is entered again', () 
   }
 })
 
+test('the road a run rebuilt does not count as lost rooms and never ends a new Snake', () => {
+  const names = ['A7', 'A8', 'A9', 'B9', 'C9', 'D9']
+  const lay = (card) => photo({ ...Object.fromEntries(names.map((name) => [name, card])), F4: tile('architect') })
+  const dark = Object.fromEntries(names.map((name) => [at(name), rebuilt(15)]))
+  const reload = (board) => {
+    const state = { ...initial(), farm: defaultFarm, phase: 'review', turn: 9, board }
+    return restore(JSON.stringify(applyCapture(state, { board: dark })))
+  }
+  const road = reload(lay(15))
+  assert.deepEqual(marked(road.board), names)
+  assert.ok(layoutFor(road))
+  const lost = applyCapture(updating(lay(tile('smithy'))), {
+    board: Object.fromEntries(names.map((name) => [at(name), tile('path')])),
+  })
+  const rooms = reload(current(lost))
+  assert.deepEqual(marked(rooms.board), names)
+  assert.equal(layoutFor(rooms), null, 'six lost rooms do')
+})
+
+test('a new shape for a rebuilt tile keeps what is known about it', () => {
+  const board = layout({ E8: rebuild(tile('path')), E7: rebuilt(15) })
+  const shaped = (name) => editTile(board, at(name), tile('path', 1, straight), 4)[at(name)]
+  assert.deepEqual(shaped('E8'), rebuild(tile('path', 1, straight)))
+  assert.deepEqual(shaped('E7'), rebuilt(straight))
+})
+
 test('only Paths that rely on older road tiles can be refused', () => {
   const board = layout(beforeArchitect)
   const names = (after, name, card) => unsureAnchors(board, after, at(name), card).map(coord)
@@ -227,7 +254,7 @@ test('one tap on a refused Path finds another spot in both reported turns', () =
   const four = rushing(beforeArchitect, [tile('path')])
   const plan = planTurn(four)
   const next = { ...four, ...refuse(four, plan, at('D4')) }
-  assert.equal(next.board[at('E4')].converted, true)
+  assert.deepEqual(next.board[at('E4')], rebuild(four.board[at('E4')]))
   assert.ok(!placed(planTurn(next)).includes('path@D4'))
   assert.equal(four.board[at('E4')].converted, undefined)
   const five = rushing(afterArchitect, [tile('path', 1, SE | SW), tile('path', 1, NE | SE | NW)])

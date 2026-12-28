@@ -15,7 +15,7 @@ import {
   needsConnection,
 } from './connections.mjs'
 import { chooseLayout, layoutCells } from './layouts.mjs'
-import { isMatch, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
+import { fits, isMatch, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
 import {
   bridgeReserve,
   profileFor,
@@ -683,7 +683,8 @@ export function adjustTiers(before, layout, cap = 3, edits = {}) {
   const next = layout.map((c, i) => {
     const old = before[i]
     if (c?.id !== 'path' || !old || i === 76 || c.converted !== undefined) return recordedRoom(c)
-    return old.id !== 'path' || old.converted ? { ...c, converted: true } : c
+    if (old.id !== 'path') return { ...c, converted: true }
+    return old.converted ? { ...c, converted: true, ...(old.road ? { road: true } : {}) } : c
   })
   function adjust(i, oldPower, newPower) {
     const c = next[i]
@@ -1356,10 +1357,9 @@ export function sacrificePlan(board, targets, cap = 3, rules = {}, farm = defaul
   let score = farmValue(board, active, rules)
   for (const i of targets) {
     const c = board[i]
-    if (!c || c.locked || i === 76 || (utility.has(c.id) && (c.id !== 'path' || c.converted)) || i === altar)
-      continue
+    if (!c || c.locked || i === 76 || (utility.has(c.id) && c.id !== 'path') || i === altar) continue
     const retire = obsoletePath(chain, i)
-    if ((chain?.core.has(i) && !chain.adaptive) || isMatch(rules.layout?.[i], c)) continue
+    if ((chain?.core.has(i) && !chain.adaptive) || (rules.layout && fits(board, rules.layout, i))) continue
     if (c.id === 'path' && !retire && (chain?.helper.has(i) || chain?.toBoss.has(i))) continue
     const copy = board.slice()
     copy[i] = null

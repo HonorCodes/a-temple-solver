@@ -359,6 +359,9 @@ test('Sacrifice Room never takes a finished part of the layout and prefers to cl
   assert.deepEqual(cut(draw(layout + 'F8:surgeon F7:commander')), ['F7'], 'the taken tile goes before a spare')
   const free = encounterPlan(board, { ...newEncounter('altar', true), tiles }, true)
   assert.equal(free.moves.length, 1, 'without a layout any of them may go')
+  board[at('E6')] = { ...tile('path'), converted: true }
+  assert.deepEqual(cut(draw(layout + 'E6:path'), [at('E6')]), [], 'a rebuilt road tile still does its job')
+  assert.deepEqual(cut(draw(layout + 'E6:commander'), [at('E6')]), ['E6'])
 })
 
 test('Uromoti copies the layout still needs are not offered up as spares', () => {
