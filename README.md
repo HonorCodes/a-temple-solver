@@ -193,7 +193,7 @@ Place **Smithies** near Paths. Add **Golem Works** beside them and a **Generator
 
 **For crafting**, bring matching equipment with 20% quality. Use the forge on that item instead of taking the Infuser. You can raise its quality further, but the forge can corrupt it.
 
-Quipolatl raises a tier II Smithy to tier III, or to tier IV with Transcendent Progress. Cards and Uromoti the forges can’t use go around them to take the losses. Leave a Path exit for the next Generator. Check the power supply after each run. Losing one Generator can lower several rooms.
+Quipolatl raises a tier II Smithy to tier III. With Transcendent Progress it also raises a tier III Smithy to tier IV. Cards and Uromoti the forges can’t use go around them to take the losses. Leave a Path exit for the next Generator. Check the power supply after each run. Losing one Generator can lower several rooms.
 
 After all 36 Atlas points, skip the Architect to reduce losses. Leave room for repairs. The counter tracks active Smithies and how many have reached tier IV. **Room estimate** still measures progress toward your total room target.
 
@@ -246,7 +246,7 @@ The counter starts at ten when you add your first modifier. Adjust it if you sta
 
 #### Upgrade a room
 
-Add one **Quipolatl** for each copy you have. If you’ve unlocked **Transcendent Progress**, turn it on in the medallion picker. The solver picks the rooms that gain the most and keeps spare copies for later.
+Add one **Quipolatl** for each copy you have. If you’ve unlocked **Transcendent Progress**, turn it on in the medallion picker. The solver favors tier III → IV upgrades and keeps spare copies for later. For Smithies it picks the upgrade that gains the most.
 
 After placing the cards, use one medallion on each blue tile. The tier shown includes the upgrade. You can upgrade several rooms in one turn, once per room. An early upgrade still counts when a room gains a new neighbor or power.
 

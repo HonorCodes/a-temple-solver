@@ -74,8 +74,9 @@ test('two Juatalotli in Rush go to two different tiles and none is spent before 
   const used = targets(plan, state.inventory, 'lock')
   assert.equal(new Set(used).size, used.length)
   assert.ok(used.length >= 1)
-  const redraw = calculatePlan({ ...state, hand: hand('synth', 'vault', 'surgeon') })
-  if (redraw.reroll) assert.deepEqual(targets(redraw, state.inventory, 'lock'), [])
+  const redraw = calculatePlan({ ...state, hand: hand('vault', 'vault') })
+  assert.equal(redraw.reroll, true)
+  assert.deepEqual(redraw.spend, [])
 })
 
 test('Rush rerolls a reward it does not need, keeps the good ones and never touches Royal Access', () => {
@@ -163,6 +164,14 @@ test('drawn cards shelter the forges before stored rooms, and a lone tier I Smit
   const drawn = calculatePlan({ ...lone, hand: hand('commander', 'corruption', 'surgeon') })
   assert.ok(drawn.spend.length < spent)
   assert.ok(drawn.moves.length >= spent)
+})
+
+test('side rooms never close the last way out of the temple', () => {
+  const rest = temple('E9:path E8:path E7:path D8:smithy:3 F8:smithy:3 F9:smithy:3 D7:generator:2 A1:architect')
+  const board = rest.map((c) => c ?? tile('vault'))
+  board[at('D6')] = null
+  const state = { ...review(smithies, 'E9:path'), board, hand: hand('thaumaturge') }
+  assert.equal(calculatePlan(state).board[at('D6')], null)
 })
 
 test('side rooms leave open tiles for the next Smithy, Golem Works and Generator', () => {

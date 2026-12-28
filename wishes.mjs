@@ -88,13 +88,13 @@ function openRooms(state, board, goal) {
   return { gains, later: (id) => Number(supply[id] > 0), supply, exact: !!layout, raise }
 }
 
-const outlooks = new WeakMap()
+let latest
 function outlook(state, start, architectDefeated, settled) {
   const goal = goalOf(state)
   const { layout, snake, atlasReady, progress, inventory, farm } = state
-  const key = [goal, architectDefeated, settled, layout, snake, atlasReady, progress, farm?.target, inventory].join()
-  const known = outlooks.get(start)
-  if (known?.key === key) return known
+  const asked = [goal, architectDefeated, settled, layout, snake, atlasReady, progress, farm?.target, inventory]
+  const key = JSON.stringify([asked, start])
+  if (latest?.key === key) return latest
   const board = settled ? start : afterRun(start, { ...atlasRules(state), architectDefeated }).board
   const { gains, later, supply = {}, exact, raise } = openRooms(state, board, goal)
   const free = gains.filter(({ i }) => !start[i]).sort((a, b) => b.gain - a.gain)
@@ -108,9 +108,8 @@ function outlook(state, start, architectDefeated, settled) {
   }
   const equals = [...best.values()].filter(({ share }) => share === 1).length
   const any = goal === 'rush' && equals > roomCards.length / 2
-  const next = { key, goal, board, best, any, roomWorth, exact, raise }
-  outlooks.set(start, next)
-  return next
+  latest = { key, goal, board, best, any, roomWorth, exact, raise }
+  return latest
 }
 
 function leftOver(state, plan) {

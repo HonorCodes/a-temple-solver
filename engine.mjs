@@ -1224,7 +1224,7 @@ function shelterForges(state, cards, rules) {
         if (!active.has(i) || [...best.active].some((j) => !active.has(j) || b[j].id !== best.b[j].id)) continue
         const next = { ...best, b, active, moves: [...best.moves, { index: n, i }] }
         const gain = outlook(next) - now - (cards[n].source ? leastGain.stored : leastGain.drawn)
-        if (gain <= most || crowdsForges(best, next)) continue
+        if (gain <= most || crowdsForges(best, next) || !canKeepGrowing(next)) continue
         most = gain
         pick = { ...next, remaining: best.remaining.filter((m) => m !== n) }
       }
