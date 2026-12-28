@@ -1286,10 +1286,10 @@ function roomActions(actions) {
 }
 
 function wishList(turn) {
-  const chips = wishes(state, turn).map(
-    ({ item, reason }) =>
-      `<span class="chip wish">${medal(item)}${hint(item === 'add' ? 'Uromoti · any room' : titleOf(item), reason)}</span>`,
-  )
+  const chips = wishes(state, turn).map(({ item, reason }) => {
+    const label = item === 'add' ? 'Uromoti · any room' : titleOf(item)
+    return `<button type="button" class="instructionHint wish" aria-description="${reason}">${medal(item)}<span>${label}</span></button>`
+  })
   if (!chips.length) return ''
   const title = hint('Look for', 'Best first. Medallions drop once you’ve defeated the Architect for the first time.')
   return `<h3 class="order">${title}</h3><div class="chips">${chips.join('')}</div>`

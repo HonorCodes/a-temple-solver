@@ -1043,17 +1043,6 @@ footer {
   width: 14px;
   height: 14px;
 }
-.wish {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid #494039;
-}
-.wish .instructionHint::before {
-  content: '';
-  position: absolute;
-  inset: -3px;
-}
 #hand .row {
   min-height: 36px;
 }
@@ -2306,6 +2295,25 @@ button.instructionHint {
   font: inherit;
   color: inherit;
   text-align: inherit;
+  text-decoration: underline dotted var(--gold) 1.5px;
+  text-underline-offset: 0.23em;
+}
+button.wish {
+  display: inline-flex;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 7px;
+  border: 1px solid #494039;
+  border-radius: 6px;
+  background: #2a2623;
+  color: #e3d9ca;
+  text-decoration: none;
+}
+.wish .glyph {
+  width: 22px;
+  height: 22px;
+}
+.wish span {
   text-decoration: underline dotted var(--gold) 1.5px;
   text-underline-offset: 0.23em;
 }
