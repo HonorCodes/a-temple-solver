@@ -131,14 +131,16 @@ test('a box over a tile never turns into a room', () => {
   assert.deepEqual(result.lit, [29, 45])
 })
 
-test('faint cards that only show in the overexposed original are kept', () => {
-  const cards = ['smithy', 'golem', 'commander', 'vault']
-  const frame = drawConsole(40, { rooms: board, cards, rim: [36, 30, 20] })
-  assert.equal(read(frame).hand, null)
+test('faint cards that only show in the overexposed original are kept, rewards too', () => {
   const bright = (v) => 255 * Math.min(1, (v / 255) ** 2.2 * 3) ** (1 / 2.2)
-  const result = read({ ...frame, data: frame.data.map((v, i) => (i % 4 === 3 ? v : Math.round(bright(v)))) })
-  assert.deepEqual(ids(result.hand), cards)
-  assert.deepEqual(roomsIn(result.board), board)
+  for (const [cards, key] of [[['smithy', 'golem', 'commander', 'vault'], 'hand'], [offer, 'rewards']]) {
+    const frame = drawConsole(40, { rooms: board, cards, rim: [36, 30, 20] })
+    assert.equal(read(frame)[key], null)
+    const result = read({ ...frame, data: frame.data.map((v, i) => (i % 4 === 3 ? v : Math.round(bright(v)))) })
+    assert.deepEqual(ids(result[key]), cards)
+    assert.equal(result[key === 'hand' ? 'rewards' : 'hand'], null)
+    assert.deepEqual(roomsIn(result.board), board)
+  }
 })
 
 test('the tile under the cursor stays empty although the game previews the card on it', () => {

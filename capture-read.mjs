@@ -29,8 +29,9 @@ function readCorrected(image, first, templates) {
   const corrected = imageData(evenLight(image, stone))
   const second = readOnce(corrected, templates)
   if (!second.geometry || second.uncertain.length > (stone.off ? open + 3 : open - 1)) return null
-  const [hand, inventory] = ['hand', 'inventory'].map((key) => fullerTray(second[key], first[key]))
-  return [corrected, { ...second, hand: second.rewards ? null : hand, inventory }]
+  const [hand, rewards, inventory] = ['hand', 'rewards', 'inventory'].map((key) => fullerTray(second[key], first[key]))
+  const cards = fullerTray(rewards, hand)
+  return [corrected, { ...second, hand: cards === hand ? hand : null, rewards: cards === hand ? null : rewards, inventory }]
 }
 
 export function readScreenshot(source, templates) {

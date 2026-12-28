@@ -112,7 +112,8 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
           const next = readable && applyRewards(openedTurn(state, plan), data)
           if (next) {
             modal.close()
-            return apply(next, rewardNote(data, next))
+            const corrected = next.board.some((c, i) => c?.id !== state.board[i]?.id || c?.mask !== state.board[i]?.mask)
+            return apply(next, rewardNote(data, next) || (corrected ? 'Your board now matches the screenshot too.' : ''))
           }
           if (atConsole || state.run) return start(consoleProblem(data))
         }
@@ -145,16 +146,15 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
     if (data.rewards) return 'The Architect isn’t connected on your board. Check your layout, then paste again.'
     return 'No offered cards or lit tiles found. Select a card in game, then paste again.'
   }
-  function rewardNote({ rewards, hidden, uncertain }, { board, encounter }) {
+  function rewardNote({ rewards, hidden, uncertain }, { encounter }) {
     const unread = rewards?.items.flatMap((c, i) => (c ? [] : [i + 1])) ?? []
-    const corrected = board.some((c, i) => c?.id !== state.board[i]?.id || c?.mask !== state.board[i]?.mask)
     if (!encounter.cards.length) return 'No offered cards found. Tap the ones you see.'
     if (!encounter.tiles.length)
       return 'No lit tiles found. Select a card in game and paste again, or mark them yourself.'
     if (rewards?.partial) return 'The card list is cut off. Check for missing cards.'
     if (unread.length) return 'Couldn’t read card ' + unread.join(' and ') + '. Tap it in the list.'
     if (hidden.length || uncertain.length) return 'Part of the board is covered. Check for lit tiles there.'
-    return corrected ? 'Your board now matches the screenshot too.' : ''
+    return ''
   }
   function heading(key, count) {
     const checked = selected.has(key)
@@ -241,7 +241,7 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
         })
       }
     }
-    if (result.rewards) Object.assign(patch, { rewards: result.rewards.items, lit: result.lit })
+    if (result.rewards) Object.assign(patch, { rewards: result.rewards, lit: result.lit })
     next = check.length ? null : applyCapture(base, patch)
     const solve =
       next &&
@@ -493,7 +493,10 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
         case 'apply':
           if (!next || next === base) return
           modal.close()
-          apply(hit.hasAttribute('data-solve') ? { ...next, phase: 'review', redraw: 0 } : next)
+          apply(
+            hit.hasAttribute('data-solve') ? { ...next, phase: 'review', redraw: 0 } : next,
+            next.encounter?.kind === 'console' ? rewardNote(result, next) : '',
+          )
       }
     },
     { signal },

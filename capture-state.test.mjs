@@ -339,7 +339,7 @@ test('a console screenshot fills in the offered cards and lit tiles in one undoa
   assert.deepEqual(next.encounter.cards, [{ id: 'access' }, { id: 'reward' }, { id: 'reward' }])
   assert.deepEqual(next.encounter.tiles, [0, 10])
   assert.equal(next.encounter.review, false)
-  assert.equal(next.run, state.run)
+  assert.deepEqual(next.run, state.run)
   assert.deepEqual(state.encounter.cards, [])
   assert.deepEqual(restore(JSON.stringify(next)).encounter.cards, next.encounter.cards)
   assert.ok(planEncounter(next).moves.length)
@@ -371,6 +371,15 @@ test('a console screenshot corrects the saved board but leaves unclear tiles alo
   const cut = applyRewards(state, { board: { 49: null }, rewards: offer('reward'), lit: [0] })
   assert.equal(cut.board[49].id, 'path')
   assert.deepEqual(cut.encounter.cards, [{ id: 'reward' }])
+})
+
+test('an after-run edit on a tile the picture corrects is dropped, others stay', () => {
+  const state = atConsole()
+  state.run = { ...state.run, edits: { 57: tile('garrison'), 49: null } }
+  state.board[57] = tile('smithy')
+  const next = applyRewards(state, { board: { 57: null }, rewards: offer('reward'), lit: [57] })
+  assert.deepEqual(next.run.edits, { 49: null })
+  assert.deepEqual(Object.keys(state.run.edits), ['49', '57'])
 })
 
 test('cards or tiles missing from the picture keep what was entered by hand', () => {
@@ -416,6 +425,6 @@ test('rewards only open where the console can be used', () => {
   assert.equal(open({ run: { ...atConsole().run, step: 'atziri' } }), undefined)
   assert.equal(open({ encounter: newEncounter('altar', false) }), undefined)
   const setup = { ...initial(), board: atConsole().board }
-  const next = applyCapture(setup, { board: { 0: null }, rewards: picture.rewards.items, lit: [0] })
+  const next = applyCapture(setup, { board: { 0: null }, rewards: picture.rewards, lit: [0] })
   assert.deepEqual([next.phase, next.encounter.tiles, next.encounter.cards], ['plan', [0], [{ id: 'reward' }]])
 })

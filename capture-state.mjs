@@ -108,6 +108,8 @@ export function applyRewards(state, { board, uncertain = [], rewards, lit = [] }
   const cells = Object.fromEntries(Object.entries(board ?? {}).filter(([i]) => !uncertain.includes(Number(i))))
   const edits = readBoard({ ...state, run: null }, cells)
   const seen = { ...state, board: Object.assign(state.board.slice(), edits) }
+  const kept = ([i]) => seen.board[i]?.id === state.board[i]?.id
+  if (state.run) seen.run = { ...state.run, edits: Object.fromEntries(Object.entries(state.run.edits).filter(kept)) }
   if (state.pending) seen.pending = { ...state.pending, sent: forecast(seen.board).count }
   return fillConsole(seen, rewards, lit) ?? fillConsole(state, rewards, lit)
 }
@@ -150,6 +152,6 @@ export function applyCapture(state, capture) {
       next.encounter = newEncounter('altar', next.atlasReady)
   }
   if (capture.rewards && next.phase === 'plan' && !next.run)
-    return fillConsole(next, { items: capture.rewards }, capture.lit ?? []) ?? next
+    return fillConsole(next, capture.rewards, capture.lit ?? []) ?? next
   return next
 }
