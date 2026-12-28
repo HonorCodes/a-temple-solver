@@ -22,10 +22,11 @@ function diamondFraction({ w, h, pixels }, cx, cy, dx, dy, inner, match) {
 
 function selectedCard(image, { items, positions }) {
   const gold = (r, g, b) => r > 135 && g > 90 && b < g * 0.8
-  const selected = positions.flatMap(({ x, y, size }, i) =>
-    diamondFraction(image, x, y, size * 0.64, size * 0.55, 0.58, gold) > 0.05 ? [i] : [],
+  const frames = positions.map(({ x, y, size }) =>
+    diamondFraction(image, x, y, size * 0.64, size * 0.55, 0.58, gold),
   )
-  return selected.length === 1 ? items[selected[0]] : null
+  const [brightest, next = 0.075] = [...frames].sort((a, b) => b - a)
+  return brightest > Math.max(0.05, 1.6 * next) ? items[frames.indexOf(brightest)] : null
 }
 
 export function readRebuilt(image, geometry, board, hand) {

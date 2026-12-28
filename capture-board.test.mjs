@@ -23,7 +23,7 @@ function litTemple(tiles, mask = 15) {
     for (let row = y - size; row <= y + size; row++)
       for (let col = x - size; col <= x + size; col++) image.pixels.set(rgb, (row * image.w + col) * 4)
   }
-  const select = (n, rgb = [220, 180, 50]) => paint(40, hand.positions[n].y, 25, rgb)
+  const select = (n, size = 25, rgb = [220, 180, 50]) => paint(40, hand.positions[n].y, size, rgb)
   const light = (i, rgb = [0, 32, 0]) =>
     paint(230 + ((i % 9) - Math.floor(i / 9)) * 22, 25 + ((i % 9) + Math.floor(i / 9)) * 19, 6, rgb)
   for (const i of tiles) light(i)
@@ -49,8 +49,32 @@ test('green tiles show which Paths still take new Paths while a Path card is sel
   assert.deepEqual(read(), { 67: dim, 49: dim }, 'covered tiles prove nothing')
   select(0)
   assert.deepEqual(read(), {}, 'two cards look selected')
-  select(1, [0, 0, 0])
+  select(1, 25, [0, 0, 0])
   assert.deepEqual(read(), {}, 'a selected room lights up other tiles')
+})
+
+test('the selected card is the one that stands out, however bright the picture is', () => {
+  const facts = { 67: dim, 58: green, 49: dim }
+  for (const [look, room, path, expected] of [
+    ['a dark picture', 0, 11, facts],
+    ['a bright picture', 12, 14, facts],
+    ['a bright picture without a selected card', 14, 14, {}],
+    ['a bright picture where one card is only a bit brighter', 13, 14, {}],
+  ]) {
+    const { select, read } = litTemple([75, 77, 57, 59])
+    select(0, room)
+    select(1, path)
+    assert.deepEqual(read(), expected, look)
+  }
+  const { hand, select, read } = litTemple([75, 77, 57, 59])
+  hand.positions[0].x = 10
+  select(1, 11)
+  assert.deepEqual(read(), {}, 'the other card is cut off')
+  hand.items.shift()
+  hand.positions.shift()
+  assert.deepEqual(read(), {}, 'the last card in a bright picture')
+  select(0)
+  assert.deepEqual(read(), facts, 'the last card, selected')
 })
 
 test('a lone entrance is enough to trust the dark tiles, a picture that contradicts itself is not', () => {
