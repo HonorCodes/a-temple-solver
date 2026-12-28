@@ -3,7 +3,7 @@ import { medallions, runLayout } from './state.mjs'
 import { coord, minimum, paths, pathName, tile } from './engine.mjs'
 import { icon, glyph, medal } from './icons.mjs'
 import { bossRoute } from './rush.mjs'
-import { applyCapture, confirmedTurn } from './capture-state.mjs'
+import { applyCapture, applyRewards, confirmedTurn, openedTurn } from './capture-state.mjs'
 
 const action = (value, label, cls = '', attr = '') =>
   `<button type="button" class="${cls}" data-shot="${value}" ${attr}>${label}</button>`
@@ -11,9 +11,16 @@ const keys = ['board', 'hand', 'inventory']
 const headings = { board: 'Temple', hand: 'Room cards', inventory: 'Medallions' }
 const formats = ['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/bmp']
 const accepted = formats.join(',')
+const problems = {
+  picture: 'This file doesn’t open as a picture. Save it as a PNG or JPEG.',
+  icons: 'The room icons didn’t load. Check your connection and try again.',
+  hidden: 'Your browser scrambles pictures to stop tracking. Allow canvas for this page or use another browser.',
+  small: 'This picture is too small to read. Use the original, not a preview.',
+  unclear: 'Many tiles are hard to read. Use the original screenshot and turn HDR off.',
+}
 let dispose
 
-export function openCapture({ state, plan, file, modal, dialog, name, titleOf, roman, apply }) {
+export function openCapture({ state, plan, file, atConsole, modal, dialog, name, titleOf, roman, apply }) {
   dispose?.()
   const session = new AbortController()
   const { signal } = session
@@ -52,8 +59,8 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
       `
       <div class="capture-drop">
         ${icon('camera')}
-        <strong>Paste or drop a Temple Console screenshot</strong>
-        <span>Keep the entrance or Atziri in view.</span>
+        <strong>Paste or drop a screenshot of ${atConsole ? 'the Architect’s console' : 'the Temple Console'}</strong>
+        <span>${atConsole ? 'Select a card in game first so the tiles light up.' : 'Keep the entrance or Atziri in view.'}</span>
       </div>
       ${message ? '<p role="alert" class="warning">' + message + '</p>' : ''}
       <div class="capture-actions">
@@ -83,24 +90,33 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
   }
   function read(blob) {
     reading++
-    if (!formats.includes(blob.type)) return start('Choose a PNG, JPEG or WebP screenshot.')
-    if (blob.size > 40 * 1024 * 1024) return start('Choose an image under 40 MB.')
+    if (!formats.includes(blob.type)) return start(problems.picture)
+    if (blob.size > 150 * 1024 * 1024)
+      return start('This file is over 150 MB. Crop it to the game or save it as a JPEG.')
     show(
       'Reading screenshot',
       '<div class="capture-reading" role="status">Looking for tiles, cards and medallions…</div>',
     )
-    const failed = () => {
+    const failed = (problem) => {
       worker?.terminate()
-      start('Couldn’t read this image. Try a full PNG screenshot.')
+      start(problems[problem] ?? 'Couldn’t read this picture. Reload the page and try again.')
     }
     try {
       worker = new Worker(new URL('./capture-worker.mjs', import.meta.url), { type: 'module' })
       worker.onerror = failed
       worker.onmessage = ({ data }) => {
         worker.terminate()
-        if (data.error) return failed()
-        if (!data.board && !data.hand && !data.inventory)
-          return start('No temple found. Include more of the board and try again.')
+        if (data.error) return failed(data.error)
+        if (atConsole || (data.rewards && state.phase !== 'setup' && (state.run || !data.uncertain.length))) {
+          const readable = !data.hand && (data.rewards || data.lit.length)
+          const next = readable && applyRewards(openedTurn(state, plan), data)
+          if (next) {
+            modal.close()
+            return apply(next, rewardNote(data, next))
+          }
+          if (atConsole || state.run) return start(consoleProblem(data))
+        }
+        if (!data.board && !data.hand && !data.inventory) return start(boardProblem(data))
         source = URL.createObjectURL(blob)
         result = data
         for (const slot of Object.keys(data.conflicts ?? {})) {
@@ -118,6 +134,27 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
     } catch {
       failed()
     }
+  }
+  function boardProblem({ width }) {
+    return width < 700 ? problems.small : 'No temple found. Show the whole board with Atziri or the entrance in view.'
+  }
+  function consoleProblem(data) {
+    if (data.hand) return 'These are your own room cards. Paste a screenshot of the Architect’s console.'
+    if (!data.board) return boardProblem(data)
+    if (data.rewards && state.consoleUsed) return 'You already used this console. Paste again once the run is over.'
+    if (data.rewards) return 'The Architect isn’t connected on your board. Check your layout, then paste again.'
+    return 'No offered cards or lit tiles found. Select a card in game, then paste again.'
+  }
+  function rewardNote({ rewards, hidden, uncertain }, { board, encounter }) {
+    const unread = rewards?.items.flatMap((c, i) => (c ? [] : [i + 1])) ?? []
+    const corrected = board.some((c, i) => c?.id !== state.board[i]?.id || c?.mask !== state.board[i]?.mask)
+    if (!encounter.cards.length) return 'No offered cards found. Tap the ones you see.'
+    if (!encounter.tiles.length)
+      return 'No lit tiles found. Select a card in game and paste again, or mark them yourself.'
+    if (rewards?.partial) return 'The card list is cut off. Check for missing cards.'
+    if (unread.length) return 'Couldn’t read card ' + unread.join(' and ') + '. Tap it in the list.'
+    if (hidden.length || uncertain.length) return 'Part of the board is covered. Check for lit tiles there.'
+    return corrected ? 'Your board now matches the screenshot too.' : ''
   }
   function heading(key, count) {
     const checked = selected.has(key)
@@ -204,6 +241,7 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
         })
       }
     }
+    if (result.rewards) Object.assign(patch, { rewards: result.rewards.items, lit: result.lit })
     next = check.length ? null : applyCapture(base, patch)
     const solve =
       next &&
@@ -214,7 +252,7 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
       next.hand.length &&
       (!next.rush || bossRoute(next.board).tiles.length)
     const missing = keys
-      .filter((k) => !result[k])
+      .filter((k) => !result[k] && !(k === 'hand' && result.rewards))
       .map((k) => headings[k])
       .join(' · ')
     const twoChambers =
@@ -226,6 +264,8 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
         : twoChambers
           ? 'You already have a Sacrificial Chamber. For the red card, choose Sacrifice Room.'
           : 'Check for duplicate chambers or invalid cards.'
+    const unclear = selected.has('board') && result.uncertain.length > 15
+    const blurry = unclear && (result.width < 700 ? problems.small : problems.unclear)
     const cta = check.length
       ? action('check', 'Check ' + check.length + (check.length === 1 ? ' slot' : ' slots'), 'primary')
       : action(
@@ -244,6 +284,7 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
           ${tray('hand')}${tray('inventory')}
           ${missing ? '<p class="capture-note">' + missing + ' unchanged</p>' : ''}
           ${issue ? '<p class="warning">' + issue + '</p>' : ''}
+          ${blurry ? '<p class="warning">' + blurry + '</p>' : ''}
           <p class="capture-note">Tap a tile or slot to correct it.</p>
         </div>
       </div>
@@ -426,7 +467,7 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
         case 'clipboard':
           return clipboard()
         case 'restart':
-          return openCapture({ state, plan, modal, dialog, name, titleOf, roman, apply })
+          return openCapture({ state, plan, atConsole, modal, dialog, name, titleOf, roman, apply })
         case 'check':
           return edit(...check[0])
         case 'board':
@@ -463,7 +504,7 @@ export function openCapture({ state, plan, file, modal, dialog, name, titleOf, r
     (event) => {
       event.preventDefault()
       const image = event.dataTransfer.files[0]
-      if (image) openCapture({ state, plan, file: image, modal, dialog, name, titleOf, roman, apply })
+      if (image) openCapture({ state, plan, file: image, atConsole, modal, dialog, name, titleOf, roman, apply })
     },
     { signal },
   )

@@ -73,9 +73,13 @@ Check the preview, tap any highlighted slots, then choose **Apply & solve**. **A
 
 **One screenshot per turn is enough.** After a run, wait for the next hand. Paste the new board and cards together, then confirm the changes. Finish any boss prompts first. If your hand includes a red **Sacrifice Room** card, the solver opens that step before the rest of your cards.
 
+**After the Architect**, select one of his cards in game so the tiles light up. Paste that screenshot and the offered cards and lit tiles fill in. Check them, then select **Solve rewards**.
+
 Still on **Review**? Check **I followed the plan** if you finished the turn in game. This records the planned upgrades and Waystone modifiers once. Leave it unchecked to correct the current turn.
 
-Screenshots stay on your device. A screenshot alone can’t tell how a Path got there. Select a Path card in game before taking the shot so the solver can check the green tiles. If it flags a mismatch, choose **Path card** or **Used to be a room**.
+Any size works, from 720p to 4K ultrawide, also with several monitors in one picture. Screenshots stay on your device.
+
+A screenshot alone can’t tell how a Path got there. Select a Path card in game before taking the shot so the solver can check the green tiles. If it flags a mismatch, choose **Path card** or **Used to be a room**.
 
 ### One plan for each stage
 
@@ -118,7 +122,7 @@ Select **Atziri Rush** to farm Atziri for Zerphi’s Infamy and Atziri’s Commu
 
 1. In a level 75+ temple, mark the Architect where he appears in game. Add Royal Access only if it’s already on your board. Lock the layout and enter your cards.
 2. Watch the teal route as you add cards. Dashed tiles show gaps. When the hand can finish the route, the board shows the number of placements. Select **Solve rush** and follow the numbers.
-3. Select **Architect defeated** after the fight. Enter all the cards you see, including Royal Access if offered. Mark the highlighted tiles once and select **Solve rewards**. Rush can use another reward to close a gap.
+3. Select **Architect defeated** after the fight. Paste a screenshot of his console with a card selected, or enter every card and mark the highlighted tiles yourself. Select **Solve rewards**. Rush can use another reward to close a gap.
 4. **Keep Royal Access separate until you can also reach E1.** You can reach E1 first or finish both routes in one turn. A vault can connect the two. Entering with only Royal Access connected risks losing the chamber on exit.
 5. When both connect to the entrance, complete the Royal Access ritual. Its door and the Architect’s stay locked until you complete half of the temple’s rooms. Rush adds rooms in front of them or links the ones behind. If it can’t, it keeps Royal Access apart until your next hand. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
 
@@ -198,7 +202,7 @@ After all 36 Atlas points, skip the Architect to reduce losses. Leave room for r
 Match the Architect’s Chamber during setup. When you connect it, the solver asks about the fight. Select **Architect defeated** to enter the rewards. If you’re already at the console, you can also open it from the map in **Plan**. Selecting **Finish turn** clears unused cards.
 
 1. Check the level range. Use **Before Doryani** for the early console without a fight. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
-2. Tap each offered card, once per copy. Mark the highlighted tiles **once for the whole hand**. You can edit the cards without losing your tile selection.
+2. Paste a screenshot with a card selected to fill in the offered cards and highlighted tiles. Or tap each offered card, once per copy, and mark the highlighted tiles **once for the whole hand**. You can edit the cards without losing your tile selection.
 3. Select **Solve rewards**. Check **Optional** before placing the numbered cards. Tap a reward to add it at the suggested tile. Tap it again to remove it. When the temple closes, mark the Architect’s tile, even if he stayed put.
 
 Leave spare slots empty. Farming favors nearby currency and Lineage gems. After all 36 Atlas points, choose Royal Access under **Optional** if you want the fight. Rush prioritizes Royal Access and can add a vault along the way.

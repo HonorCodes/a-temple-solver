@@ -23,6 +23,7 @@ function inventory(width, height, columns, rows) {
       }
     }
   }
+  for (let y = 360; y < 384; y++) image.g.fill(30, y * width + columns.at(-1) + 30, y * width + columns.at(-1) + 44)
   return readTrays(image, board, templates, (_, types, x, y) => {
     if (types[0].kind === 'room') return ['Commander', 0.82]
     const level = image.g[Math.round(y - 7) * width + x]
@@ -43,6 +44,10 @@ test('the medallion panel can sit inside a window or at a clipped edge', () => {
     ])
     assert.equal(bag.partial, false)
   }
+})
+
+test('a second monitor or black bar beside the game does not make the bag look cropped', () => {
+  for (const width of [1320, 3000]) assert.equal(inventory(width, 890, [1144, 1227], [426, 509]).partial, width === 1320)
 })
 
 test('a clipped frame needs a recognizable symbol to complete the bag', () => {

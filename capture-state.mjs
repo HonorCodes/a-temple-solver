@@ -1,7 +1,7 @@
-import { minimum, paths, recordedRoom, tile } from './engine.mjs'
-import { rooms, offered, medallionRooms } from './rooms.mjs'
+import { forecast, minimum, paths, recordedRoom, tile } from './engine.mjs'
+import { biomes, rooms, offered, medallionRooms } from './rooms.mjs'
 import { medallions, recordPlan, runLayout } from './state.mjs'
-import { chamber, newEncounter } from './encounters.mjs'
+import { canMark, canUseConsole, chamber, newEncounter, pool } from './encounters.mjs'
 
 const singleRooms = new Set(['architect', 'access', 'sacrifice'])
 const inventoryItems = new Set([
@@ -78,6 +78,40 @@ export function confirmedTurn(state, plan) {
   return { ...state, ...turn }
 }
 
+const earlyRewards = ['reward', 'augments', 'uniques']
+
+function fillConsole(state, rewards, lit) {
+  const { encounter, board } = state
+  if (encounter ? encounter.kind !== 'console' : state.run?.step === 'atziri' || !canUseConsole(state)) return null
+  const event = { ...newEncounter('console', state.atlasReady), ...encounter, review: false, picks: undefined }
+  const keep = !rewards || (rewards.partial && event.cards.length)
+  const ids = (keep ? event.cards : rewards.items).flatMap((c) => (c ? [c.id] : []))
+  if (ids.some((id) => biomes.includes(id))) event.secrets = true
+  if (ids.includes('access')) event.area = '75+'
+  else if (event.area === 'Present' && ids.some((id) => !earlyRewards.includes(id))) event.area = 'Below 75'
+  const allowed = pool(board, event)
+  if (!allowed.length) return null
+  event.cards = ids
+    .filter((id, i) => allowed.includes(id) && (id !== 'access' || ids.indexOf(id) === i))
+    .slice(0, 12)
+    .map((id) => ({ id }))
+  event.tiles = (lit.length ? lit : event.tiles).filter((i) => canMark(board, 'console', i))
+  return { ...state, phase: 'plan', encounter: event }
+}
+
+export function openedTurn(state, plan) {
+  if (state.phase !== 'review' || !plan || plan.reroll) return state
+  return { ...state, ...recordPlan(state, plan) }
+}
+
+export function applyRewards(state, { board, uncertain = [], rewards, lit = [] }) {
+  const cells = Object.fromEntries(Object.entries(board ?? {}).filter(([i]) => !uncertain.includes(Number(i))))
+  const edits = readBoard({ ...state, run: null }, cells)
+  const seen = { ...state, board: Object.assign(state.board.slice(), edits) }
+  if (state.pending) seen.pending = { ...state.pending, sent: forecast(seen.board).count }
+  return fillConsole(seen, rewards, lit) ?? fillConsole(state, rewards, lit)
+}
+
 export function applyCapture(state, capture) {
   if (state.encounter || (state.run && state.run.step !== 'update')) return state
   const { board, hand, inventory } = capture
@@ -115,5 +149,7 @@ export function applyCapture(state, capture) {
     if (cards.length < hand.length && !next.run && next.phase === 'plan' && chamber(next.board) >= 0)
       next.encounter = newEncounter('altar', next.atlasReady)
   }
+  if (capture.rewards && next.phase === 'plan' && !next.run)
+    return fillConsole(next, { items: capture.rewards }, capture.lit ?? []) ?? next
   return next
 }
