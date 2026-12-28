@@ -1043,6 +1043,17 @@ footer {
   width: 14px;
   height: 14px;
 }
+.wish {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #494039;
+}
+.wish .instructionHint::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+}
 #hand .row {
   min-height: 36px;
 }
@@ -2252,6 +2263,9 @@ summary {
   }
   .actions .order {
     margin-top: 0;
+  }
+  .actions > * + .order {
+    margin-top: 14px;
   }
 }
 @media (max-width: 420px) {

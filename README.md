@@ -55,7 +55,7 @@ Monster item rarity rises from **25% to 52%**. Monster packs fall from **30% to 
 ## Plan your own turn
 
 1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. Right-click a tile to remove it during setup or after a run. If a room turned into a Path, tap that Path and turn on **Used to be a room**.
-2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room for one destabilisation.
+2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room or Path for one destabilisation.
 3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
 4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card.
 5. **Check the orange cards.** Use Puhuarte in game and select **Rerolled in game**, or choose **Skip reroll** to keep it. Enter only the replacement cards. If you drew fewer, select **Solve now**. If you drew more, select **Cards** to add the rest.
@@ -193,7 +193,7 @@ Place **Smithies** near Paths. Add **Golem Works** beside them and a **Generator
 
 **For crafting**, bring matching equipment with 20% quality. Use the forge on that item instead of taking the Infuser. You can raise its quality further, but the forge can corrupt it.
 
-With Transcendent Progress, spend Quipolatl to reach tier IV. Leave a Path exit for the next Generator. Check the power supply after each run. Losing one Generator can lower several rooms.
+Quipolatl raises a tier II Smithy to tier III, or to tier IV with Transcendent Progress. Cards and Uromoti the forges can’t use go around them to take the losses. Leave a Path exit for the next Generator. Check the power supply after each run. Losing one Generator can lower several rooms.
 
 After all 36 Atlas points, skip the Architect to reduce losses. Leave room for repairs. The counter tracks active Smithies and how many have reached tier IV. **Room estimate** still measures progress toward your total room target.
 
@@ -223,18 +223,22 @@ If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber
 
 ### Choose which medallions to keep
 
-Open **Turn details** to see why the solver saved a copy. If all six slots stay full, the solver can suggest a spare by name. To make room for a better drop, discard that copy in game first. Then select **Discarded it** in the solver.
+Each turn ends with **Look for**, up to three medallions that would help most next, best first. Tap a name to see why. The list follows your strategy and your board, and Uromoti shows the room to pick up.
 
-- **Rush** · Keep **Puhuarte** for stalled hands and **Uromoti** for a missing link. Check the room named on each Uromoti.
-- **Building** · Keep room cards for repairs. Use **Quipolatl** for upgrades and **Juatalotli** to prevent a valuable room’s next destabilisation.
-- **Smithies** · Keep Uromoti copies for Smithies, Golem Works and Generators. Save Quipolatl for tier IV.
-- **Full Temple** · Keep repairs and protection. Add **Zantipi** when you can handle harder runs.
+If all six slots stay full, the solver names a copy you can spare. Discard it in game first to make room for a better drop. Then select **Discarded it** in the solver. **Turn details** shows why it saved the others.
+
+- **Rush** · **Estazunti** adds a reward tile, so Royal Access lands closer more often. **Uromoti** and **Puhuarte** close gaps. **Juatalotli** protects the loose end of your road. Let **Quipolatl** go first.
+- **Smithies** · Pick up Uromoti for Smithies, Golem Works and Generators, then Puhuarte. **Quipolatl** raises a Smithy to tier III or IV.
+- **Full Temple** · Pick up Uromoti that fit your Snake, then Quipolatl. Add **Zantipi** when you can handle harder runs.
+- **Custom** · Pick up Uromoti for rooms your layout still needs, then Puhuarte.
+
+Only the Architect and Atziri drop **Juatalotli**, so it shows up on the list when you’re about to fight one of them.
 
 #### Set a Waystone limit
 
 Select **Try one** to spend a single Zantipi without setting a recurring limit. For automatic recommendations, open **Add Medallion… → Waystone mods**. Match the active modifiers in game. Leave **Limit** at **Off** to save your copies or set it to a number you can handle.
 
-Once you have bonus rooms, the solver can recommend **Zantipi** up to your limit, even while you build. It saves your copies for later on Rush and boss runs.
+Once you have bonus rooms, the solver recommends **Zantipi** up to your limit in every strategy. The Architect and Atziri aren’t affected by the modifiers.
 
 Each Zantipi adds one random Waystone modifier, up to eight. The modifiers reroll on each opening. The temple loses one modifier every ten openings. Lowering the limit stops further use until the count falls below it. Active modifiers stay in place.
 
@@ -242,7 +246,7 @@ The counter starts at ten when you add your first modifier. Adjust it if you sta
 
 #### Upgrade a room
 
-Add one **Quipolatl** for each copy you have. If you’ve unlocked **Transcendent Progress**, turn it on in the medallion picker. The solver favors tier III → IV upgrades and keeps spare copies for later.
+Add one **Quipolatl** for each copy you have. If you’ve unlocked **Transcendent Progress**, turn it on in the medallion picker. The solver picks the rooms that gain the most and keeps spare copies for later.
 
 After placing the cards, use one medallion on each blue tile. The tier shown includes the upgrade. You can upgrade several rooms in one turn, once per room. An early upgrade still counts when a room gains a new neighbor or power.
 

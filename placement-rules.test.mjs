@@ -445,7 +445,6 @@ test('switching strategies on a saved temple changes the objective and preserves
   const forges = switchTo('smithies')
   const workingForges = (plan) => plan.board.filter((c) => c?.id === 'smithy' && c.t >= 3).length
   assert.ok(workingForges(forges) > workingForges(full))
-  assert.ok(forges.board.some((c) => c?.id === 'smithy' && c.t === 4))
   assert.deepEqual(
     forges.spend.map(({ n }) => n),
     [0],

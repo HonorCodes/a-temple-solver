@@ -4,6 +4,7 @@ import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
+import { spareMedallion, wishes } from './wishes.mjs'
 import {
   initial,
   beginRun,
@@ -11,7 +12,6 @@ import {
   medallionUse,
   roomMedallions,
   recordRoomMedallion,
-  spareMedallion,
   waystoneSettings,
   recordPlan,
   planTurn,
@@ -1164,6 +1164,7 @@ function planning() {
     const panel = state.encounter ? specialPanel() : adjustment ? updatePanel() : bossPanel()
     return (
       panel +
+      (state.run ? wishList({ board: adjustment?.board ?? state.board, spend: [], settled: !!adjustment }) : '') +
       button('medals', icon('medal') + ' Medallions · ' + state.inventory.length + '/6', 'small tracker')
     )
   }
@@ -1219,18 +1220,22 @@ function placement(m, n, card) {
   )
 }
 
+const rushing = () => state.rush && !state.recovering
+
 function savedMedallions(items, waystone) {
   const reasons = {
     waystone: waystone.reason,
-    upgrade: plan.reroll
-      ? 'Wait for the new cards'
-      : plan.route
-        ? 'Save for farming'
-        : 'No further bonus upgrade',
+    upgrade: rushing()
+      ? 'No help in Rush'
+      : plan.reroll
+        ? 'Wait for the new cards'
+        : state.rush
+          ? 'Save for farming'
+          : 'No further bonus upgrade',
     lock: plan.reroll
       ? 'Wait for the new cards'
-      : plan.route
-        ? 'Save for farming'
+      : rushing()
+        ? 'Save for the end of your road'
         : 'Save for a valuable room',
     reroll: state.skipReroll
       ? 'Skipped this draw'
@@ -1278,6 +1283,16 @@ function roomActions(actions) {
       )
     })
     .join('')
+}
+
+function wishList(turn) {
+  const chips = wishes(state, turn).map(
+    ({ item, reason }) =>
+      `<span class="chip wish">${medal(item)}${hint(item === 'add' ? 'Uromoti · any room' : titleOf(item), reason)}</span>`,
+  )
+  if (!chips.length) return ''
+  const title = hint('Look for', 'Best first. Medallions drop once you’ve defeated the Architect for the first time.')
+  return `<h3 class="order">${title}</h3><div class="chips">${chips.join('')}</div>`
 }
 
 function slotAdvice(spare) {
@@ -1535,6 +1550,7 @@ function review() {
   const skip = !moves && !reroll && !shut && (state.hand.length || state.rush)
   const keepRooms = state.rush || reroll ? '' : preserve(plan.board)
   const visit = reroll ? '' : visitRooms(plan.board)
+  const looking = wishList(plan)
   const actions = roomMedallions(state, plan)
   const spare = spareMedallion(state, plan)
   const optional = roomActions(actions) + slotAdvice(spare)
@@ -1555,6 +1571,7 @@ function review() {
     ${waystoneRow(waystone)}
     ${optional}
     ${visit}
+    ${looking}
     ${keepRooms}
     ${!reroll && projection.spies.length ? button('view:after', icon('info') + ' Spymaster at risk · ' + projection.spies.map(coord).join(', '), 'small warning spyNotice') : ''}
     ${advice}
@@ -2111,20 +2128,20 @@ function showAtlas(choice = 3) {
   )
 }
 function bagAdvice() {
-  if (state.rush) return 'Keep Puhuarte and Uromoti for gaps. Leave Zantipi for farming.'
-  if (state.smithies) return 'Save Smithies, Golem Works and Generators. Keep Quipolatl for tier IV.'
-  if (state.custom) return 'Keep Uromoti for rooms your layout still needs. Pass on spare Hayoxi and Zantipi first.'
+  if (rushing()) return 'Keep Estazunti, Puhuarte, Juatalotli and Uromoti for gaps. Let Quipolatl go first.'
+  if (state.smithies) return 'Keep Puhuarte and Uromoti for Smithies, Golem Works and Generators. Pass on Hayoxi first.'
+  if (state.custom) return 'Keep Puhuarte and Uromoti for rooms your layout still needs. Pass on Hayoxi first.'
   if (forecast(state.board, state.farm).stage === 'Farming')
     return 'Keep repairs and protection. Take Zantipi only up to your limit.'
-  return 'Keep Uromoti, Puhuarte and Quipolatl. Pass on spare Hayoxi and Zantipi first.'
+  return 'Keep Uromoti that fit your temple and Quipolatl. Pass on Hayoxi first.'
 }
 
 function medallionGuide() {
   const tips = {
     add: 'Keep missing links for repairs or a shorter boss route.',
     reroll: 'Place numbered rooms first. Reroll all orange cards, including Paths. Enter the new draw.',
-    upgrade: 'Use one per blue tile. Favor III → IV with Transcendent Progress.',
-    lock: 'Prevent a room’s next destabilisation. Pick one without Quipolatl.',
+    upgrade: 'Use one per blue tile. Tier IV needs Transcendent Progress. It doesn’t help in Rush.',
+    lock: 'Protects a room or Path from its next destabilisation. Pick one without Quipolatl. Only the Architect and Atziri drop it.',
     extra: 'Apply to the Architect before opening. Mark all highlighted slots after the fight.',
     reward: 'Reroll a placed reward before opening. Keep Royal Access.',
     waystone:
@@ -2135,7 +2152,7 @@ function medallionGuide() {
     ${Object.entries(tips)
       .map(([key, tip]) => `<div>${medal(key)}<span><strong>${titleOf(key)}</strong> ${tip}</span></div>`)
       .join('')}
-    <p>Use room medallions before opening. Check Turn details for saved copies. If you discard a spare in game, select <strong>Discarded it</strong> here.</p>
+    <p>Each turn shows what to look for next. Use room medallions before opening. Check Turn details for saved copies. If you discard a spare in game, select <strong>Discarded it</strong> here.</p>
   </details>`
 }
 
@@ -2176,7 +2193,7 @@ function showGuide() {
  <details class="medGuide"><summary>Where does the loot come from?</summary>
  <p><strong>Full Temple.</strong> Clear packs and rares for currency, gold and valuable gear. Check Armouries, Smithies and connected vaults. Garrisons add packs. Legion Barracks add rares. Commanders make rares tougher and increase their drops.</p>
  <p><strong>Smithies.</strong> Take Vaal Infusers from tier III and IV forges and sell them on the Currency Exchange. Kill tier IV Smithy bosses for extra Infusers. You can take the Infuser without bringing an item to craft on.</p>
- <p>Connect Golem Works to Smithies. Power them with a Generator through Paths. Save Quipolatl for tier IV.</p>
+ <p>Connect Golem Works to Smithies. Power them with a Generator through Paths. Quipolatl raises a Smithy to tier III or IV. Spare cards go around the forges to take the losses.</p>
  <p><strong>Optional crafting.</strong> You can leave the Infuser and use the Masterwork Forge on matching gear at 20% quality. It can raise quality further or corrupt the item.</p>
  <p><strong>Atziri Rush.</strong> Take the fastest route to Atziri’s Vault. Pick up nearby rewards along the way.</p>
  <p><strong>Rarity.</strong> Alchemy Labs and Treasure Vaults boost monster item rarity. Smithies raise chest rarity. Sacrificial Chambers add rare chests. Tier IV Alchemy bosses drop extra Soul Cores, but the encounter can cost the Lab.</p>

@@ -1,4 +1,4 @@
-import { adj, connects, direction, linked, pathAnchor, reachable } from './connections.mjs'
+import { adj, connects, direction, linked, looseTiles, pathAnchor, reachable } from './connections.mjs'
 import { rooms, offered } from './rooms.mjs'
 import {
   afterRun,
@@ -7,9 +7,11 @@ import {
   finishPlacements,
   forecast,
   lootValue,
+  lossRate,
   markSpentUpgrades,
   options,
   place,
+  roomCards,
   royalAtRisk,
   tile,
   totals,
@@ -25,7 +27,6 @@ const lostLab = 130
 const sealedTile = 60
 const cutOff = 120
 const [freePaths, pathCost] = [16, 5]
-const lossRate = 1 / 8
 const [shortlist, width] = [40, 9]
 const steps = Array.from({ length: 14 }, (_, n) => 0.62 ** n)
 
@@ -175,7 +176,7 @@ function grow(state, card, index, i, goal, cap) {
     active,
     remaining: state.remaining.filter((n) => n !== index),
     moves: [...state.moves, { index, i }],
-    stored: state.stored + Number(!!card.source),
+    stored: state.stored + Number(!!card.source && !card.idle),
   }
   next.score = appraise(next, goal)
   return next
@@ -223,30 +224,6 @@ function targetMoves(state, cards, goal, cap) {
     }
   }
   return next
-}
-
-function looseTiles(b, active) {
-  const order = new Map()
-  const low = new Map()
-  const cuts = new Set()
-  function visit(i, parent) {
-    order.set(i, order.size)
-    low.set(i, order.get(i))
-    let children = 0
-    for (const j of linked(b, i)) {
-      if (j === parent) continue
-      if (order.has(j)) low.set(i, Math.min(low.get(i), order.get(j)))
-      else {
-        children++
-        visit(j, i)
-        low.set(i, Math.min(low.get(i), low.get(j)))
-        if (parent >= 0 && low.get(j) >= order.get(i)) cuts.add(i)
-      }
-    }
-    if (parent < 0 && children > 1) cuts.add(i)
-  }
-  visit(entrance, -1)
-  return [...active].filter((i) => i !== entrance && b[i].id !== 'architect' && !cuts.has(i) && !b[i].locked)
 }
 
 function expectedLoss({ b, active }, { cells }) {
@@ -307,7 +284,8 @@ function addSpares(state, cards, goal, cap, rules) {
     return add(next, next.remaining.filter((n) => indexes.includes(n)))
   }
   const kept = ['sacrifice', 'spymaster']
-  const spare = ({ remaining }) => remaining.filter((n) => !cards[n].source && !kept.includes(cards[n].id))
+  const free = ({ source, idle, id }) => (!source || idle) && !kept.includes(id)
+  const spare = ({ remaining }) => remaining.filter((n) => free(cards[n]))
   const rooms = add(state, spare(state).filter((n) => cards[n].id !== 'path'))
   return add(rooms, spare(rooms).filter((n) => cards[n].id === 'path'))
 }
@@ -325,12 +303,28 @@ function wantsReroll(state, hand, inventory, goal, rules) {
   return 1 - (1 - chance) ** left > (left > 1 ? 0.55 : 0.7)
 }
 
+function opening(board, remaining, goal) {
+  const state = { b: board, active: reachable(board), remaining, moves: [], stored: 0 }
+  state.score = appraise(state, goal)
+  return state
+}
+
+export function layoutGains(board, layout, rules) {
+  const goal = goalFor(board, layout)
+  const worth = (state) => outlook(state, goal) + lootValue(totals(state.b, state.active, rules))
+  const start = opening(board, [...roomCards.keys()], goal)
+  return targetMoves(start, roomCards, goal, rules.cap).flatMap((next) => {
+    const { index, i } = next.moves[0]
+    const { id } = roomCards[index]
+    return goal.cells[i] === id ? [{ id, i, gain: worth(next) - worth(start) }] : []
+  })
+}
+
 function search(board, cards, playable, goal, cap) {
   const doors = [...goal.exits].filter(([i, exit]) => exit && !board[i])
   const uses = ({ id, mask }) => (id === 'path' ? doors.filter(([, exit]) => (mask & exit) === exit).length : 0)
   const remaining = playable.slice().sort((x, y) => uses(cards[x]) - uses(cards[y]))
-  let best = { b: board, active: reachable(board), remaining, moves: [], stored: 0 }
-  best.score = appraise(best, goal)
+  let best = opening(board, remaining, goal)
   let beam = [best]
   for (let depth = 0; depth < cards.length && beam.length; depth++) {
     const seen = new Set()
@@ -353,7 +347,7 @@ function search(board, cards, playable, goal, cap) {
 }
 
 function layoutPlan(board, hand, inventory, layout, farm, rules) {
-  const cards = turnCards(hand, inventory)
+  const cards = turnCards(hand, inventory).map((c) => ({ ...c, idle: !!c.source && !layout.cells.includes(c.id) }))
   const goal = goalFor(board, layout)
   const playable = cards.flatMap((c, i) => (offered.includes(c.id) ? [i] : []))
   let best = search(board, cards, playable, goal, rules.cap)

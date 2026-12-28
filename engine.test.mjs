@@ -1814,7 +1814,7 @@ test('Zantipi tops up a farm on the turn it reaches the target and keeps spare c
   assert.equal(medallionUse(state, calculatePlan(state)).waystone.use, 0)
 })
 
-test('Zantipi waits for consent and a regular run with bonus rooms', () => {
+test('Zantipi waits for consent and bonus rooms, and boss runs use it too', () => {
   const state = { ...initial(), inventory: ['waystone'], farm: { ...defaultFarm, target: 1 } }
   state.board[67] = tile('commander')
   const next = () => recordPlan(state, calculatePlan(state))
@@ -1825,15 +1825,18 @@ test('Zantipi waits for consent and a regular run with bonus rooms', () => {
   assert.deepEqual(next().inventory, [])
   state.farm = { ...defaultFarm, target: 1 }
   state.board[75] = tile('architect')
-  assert.deepEqual(next().inventory, ['waystone'])
+  assert.equal(next().run.step, 'architect')
+  assert.deepEqual(next().inventory, [])
   state.rush = true
-  assert.deepEqual(next().inventory, ['waystone'])
+  assert.deepEqual(next().inventory, [])
+  state.board[67] = tile('path')
+  assert.deepEqual(next().inventory, ['waystone'], 'nothing to boost without rooms')
   state.rush = false
   for (let i = 4; i <= 67; i += 9) state.board[i] = tile('path')
   state.board[75] = tile('access')
   state.board[77] = tile('commander')
   assert.equal(next().run.step, 'atziri')
-  assert.deepEqual(next().inventory, ['waystone'])
+  assert.deepEqual(next().inventory, [])
 })
 
 test('one modifier expires per ten openings, including Rush and excluding redraws and run edits', () => {

@@ -12,22 +12,23 @@ import {
   medallionUse,
   roomMedallions,
   recordRoomMedallion,
-  spareMedallion,
 } from './state.mjs'
+import { spareMedallion } from './wishes.mjs'
 
 const hand = (...ids) => ids.map((id) => tile(id))
 const reload = (state) => restore(JSON.stringify(state))
+const spareAfter = (state) => spareMedallion(state, { board: state.board, spend: [] })
 
-test('Rush offers a spare upgrade or lock when six slots stay full', () => {
+test('Rush offers a spare upgrade when six slots stay full', () => {
   const inventory = ['lock', 'lock', 'lock', 'upgrade', 'upgrade', 'upgrade']
   const state = { ...initial(), phase: 'review', rush: true, inventory, hand: hand('alchemy') }
   state.board[67] = tile('architect')
   const plan = calculatePlan(state)
   assert.equal(spareMedallion(state, plan)?.n, 5)
   assert.deepEqual(recordPlan(state, plan).inventory, inventory)
-  assert.equal(spareMedallion({ ...state, inventory: Array(6).fill('lock') })?.item, 'lock')
-  assert.equal(spareMedallion({ ...state, inventory: inventory.slice(1) }), null)
-  assert.equal(spareMedallion({ ...state, rush: false }), null)
+  assert.equal(spareAfter({ ...state, inventory: Array(6).fill('lock') })?.item, 'lock')
+  assert.equal(spareAfter({ ...state, inventory: inventory.slice(1) }), null)
+  assert.equal(spareAfter({ ...state, rush: false })?.reason, 'Spare copy')
 })
 
 test('correcting an entered tier IV room to its base tier clears the inferred medallion', () => {
@@ -284,12 +285,30 @@ test('Hayoxi records one visible result without retargeting a planned upgrade or
   assert.deepEqual(roomMedallions({ ...s, run: {} }, p), [])
 })
 
+test('a rerolled reward stays as it is, the next Hayoxi goes to another one', () => {
+  for (const mode of [{}, { rush: true }, { smithies: true }]) {
+    const s = { ...initial(), ...mode, phase: 'review', inventory: ['reward', 'reward'] }
+    s.board[67] = tile('path')
+    s.board[66] = tile('augments')
+    s.board[68] = tile('tablets')
+    s.board[13] = tile('architect')
+    const plan = calculatePlan(s)
+    const [first] = roomMedallions(s, plan)
+    const used = recordRoomMedallion(s, plan, 'reward', first.i, 'uniques')
+    const next = reload({ ...s, ...used.patch })
+    const [second] = roomMedallions(next, used.plan)
+    assert.notEqual(second.i, first.i)
+    const both = recordRoomMedallion(next, used.plan, 'reward', second.i, 'extraction')
+    assert.deepEqual(roomMedallions({ ...next, ...both.patch, inventory: ['reward'] }, both.plan), [])
+  }
+})
+
 test('Hayoxi can replace an unwanted Extraction or Terraforming room without rerolling a chosen reward', () => {
   const s = { ...initial(), inventory: ['reward', 'lock', 'lock', 'upgrade', 'upgrade', 'extra'] }
   for (const id of ['extraction', ...biomes]) {
     s.board[67] = tile(id)
     assert.deepEqual(roomMedallions(s, calculatePlan(s)), [{ item: 'reward', i: 67 }])
-    assert.equal(spareMedallion(s), null)
+    assert.notEqual(spareMedallion(s)?.item, 'reward')
     s.board[67].wanted = true
     assert.deepEqual(roomMedallions(s, calculatePlan(s)), [])
   }
@@ -303,12 +322,15 @@ test('a full bag suggests just one replaceable copy without silently deleting an
   const inventory = ['reward', 'upgrade', 'reward', 'lock', 'extra', 'lock']
   const s = { ...initial(), inventory }
   const p = calculatePlan(s)
-  assert.equal(spareMedallion(s, p).n, 2)
+  assert.ok(['reward', 'extra'].includes(spareMedallion(s, p).item))
   assert.deepEqual(recordPlan(s, p).inventory, inventory)
   assert.equal(spareMedallion({ ...s, inventory: inventory.slice(1) }), null)
   s.inventory = ['add:smithy', 'add:armoury', 'lock', 'reroll', 'add:armoury', 'upgrade']
-  assert.equal(spareMedallion(s).n, 4)
-  s.inventory = ['lock', 'lock', 'lock', 'upgrade', 'upgrade', 'upgrade']
+  assert.equal(spareAfter(s), null, 'the Snake needs both Armouries')
+  assert.equal(spareAfter({ ...s, snake: false }).item, 'add:armoury')
+  s.inventory = ['lock', 'lock', 'lock', 'upgrade', 'upgrade', 'reroll']
+  assert.equal(spareMedallion(s, p).n, 2)
+  s.inventory = ['lock', 'lock', 'reroll', 'upgrade', 'upgrade', 'add:garrison']
   assert.equal(spareMedallion(s, p), null)
 })
 
@@ -316,27 +338,20 @@ const bridgeCards = ['alchemy', 'alchemy', 'thaumaturge', 'thaumaturge', 'corrup
   (id) => 'add:' + id,
 )
 
-test('Full Temple saves the six Uromoti for H8 to H2 from the first turn', () => {
+test('Full Temple keeps every Uromoti its Snake still needs', () => {
   const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
-  assert.equal(spareMedallion(s), null)
+  assert.equal(spareAfter(s), null)
   assert.equal(spareMedallion(s, calculatePlan(s)), null)
   s.board[70] = tile('architect')
-  assert.equal(spareMedallion(s), null)
-  s.board[70] = tile('alchemy')
-  assert.equal(spareMedallion(s)?.n, 1)
-  s.board[70] = null
-  s.board[61] = tile('thaumaturge')
-  assert.equal(spareMedallion(s)?.n, 3)
+  assert.equal(spareAfter(s), null)
+  assert.equal(spareAfter({ ...s, inventory: [...bridgeCards.slice(0, 5), 'add:synth'] })?.n, 5)
+  assert.equal(spareAfter({ ...s, inventory: [...bridgeCards.slice(0, 4), 'add:corruption', 'add:corruption'] })?.n, 5)
 })
 
-test('only the Full Temple chain saves both pairs, and a third copy is spare', () => {
+test('only the Full Temple chain keeps both pairs', () => {
   const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
   for (const mode of [{ rush: true }, { smithies: true }, { snake: false }])
-    assert.equal(spareMedallion({ ...s, ...mode })?.n, 1)
-  for (const item of ['add:alchemy', 'add:thaumaturge']) {
-    const inventory = [...bridgeCards.slice(0, 5), item]
-    assert.equal(spareMedallion({ ...s, inventory })?.n, 5)
-  }
+    assert.ok(spareAfter({ ...s, ...mode }), JSON.stringify(mode))
 })
 
 test('a fresh limit prompts once, an explicit Off survives reload and Rush can free a slot', () => {
@@ -347,7 +362,11 @@ test('a fresh limit prompts once, an explicit Off survives reload and Rush can f
   const next = reload({ ...s, limitSet: true })
   assert.equal(medallionUse(next, p).waystone.suggest, false)
   assert.equal(spareMedallion(next, p), null)
-  assert.equal(spareMedallion({ ...s, rush: true }).item, 'waystone')
+  const rush = { ...s, rush: true }
+  assert.equal(spareMedallion(rush).item, 'upgrade')
+  const kept = { ...rush, inventory: s.inventory.with(2, 'lock') }
+  assert.equal(spareMedallion(kept).item, 'reward', 'one Zantipi stays to try')
+  assert.equal(spareMedallion({ ...kept, limitSet: true }).item, 'waystone')
 })
 
 test('Try one lasts a single opening, even after refreshing the review', () => {
