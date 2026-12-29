@@ -14,23 +14,37 @@ import { layoutGains } from './planner.mjs'
 import { roadGains } from './rush.mjs'
 import { medallionRooms, rooms } from './rooms.mjs'
 import { layoutOf, layoutSupply } from './target.mjs'
-import { beginRun, canRerollReward, medallionUse, roomMedallions, skipFight, waystoneSettings } from './state.mjs'
+import {
+  beginRun,
+  canRerollReward,
+  medallionUse,
+  mostModifiers,
+  openTemple,
+  roomMedallions,
+  skipFight,
+  waystoneSettings,
+} from './state.mjs'
 
 const bagSize = 6
 const wishCount = 3
-export const spareBelow = 15
+const leastWish = 15
+const someday = 4
+const sideRoom = 12
+const tooGood = 40
+const longestWait = 2
 const secondRoom = 0.6
 const laterRoom = 0.4
 const mostLinks = 4
 const tiers = ['', 'I', 'II', 'III', 'IV']
 const values = {
-  rush: { extra: 100, add: 45, reroll: 44, waystone: 35, lock: 30, upgrade: 0 },
-  smithies: { add: 100, waystone: 52, reroll: 40, lock: 35, upgrade: 30, extra: 0 },
-  custom: { add: 100, waystone: 52, reroll: 45, lock: 35, upgrade: 30, extra: 0 },
-  full: { add: 100, waystone: 52, lock: 35, upgrade: 34, reroll: 20, extra: 0 },
+  rush: { extra: 100, reroll: 75, add: 45, waystone: 35, lock: 20, upgrade: 0 },
+  smithies: { add: 100, reroll: 70, waystone: 52, upgrade: 40, lock: 8, extra: 0 },
+  custom: { add: 100, waystone: 52, upgrade: 50, reroll: 25, lock: 10, extra: 0 },
+  full: { add: 100, waystone: 52, upgrade: 50, reroll: 22, lock: 8, extra: 0 },
 }
-const dropOrder = ['upgrade', 'waystone', 'extra', 'reward', 'add', 'lock', 'reroll']
+const throwFirst = ['waystone', 'upgrade', 'extra', 'reward', 'add', 'lock', 'reroll']
 const kindOf = (item) => item.split(':')[0]
+const count = (list, item) => list.filter((k) => k === item).length
 
 const wishReasons = {
   rush: {
@@ -112,40 +126,37 @@ function outlook(state, start, architectDefeated, settled) {
   return latest
 }
 
-function leftOver(state, plan) {
-  const { inventory } = medallionUse(state, plan)
-  for (const { item } of roomMedallions(state, plan)) inventory.splice(inventory.indexOf(item), 1)
-  return inventory
-}
-
-function weigh(state, plan) {
-  const start = plan?.board ?? state.board
-  const settled = !!plan?.settled
-  const { step } = beginRun(start, state)
-  const fights = !settled && step !== 'update' && !skipFight(start, state, step)
-  const { goal, board, best, any, exact, raise, roomWorth } = outlook(state, start, fights && step === 'architect', settled)
-  const { active, target } = waystoneSettings(state.waystones)
-  const added = plan ? medallionUse(state, plan).waystone.use : 0
-  const modifiers = Math.max(0, target - active - added)
-  const undecided = !target && !active && !state.limitSet
+export function weigh(state, plan) {
+  const settled = !!plan.settled
+  const { step } = beginRun(plan.board, state)
+  const fights = !settled && step !== 'update' && !skipFight(plan.board, state, step)
+  const view = outlook(state, plan.board, fights && step === 'architect', settled)
+  const { goal, board, best, raise, roomWorth } = view
+  const { left, added } = medallionUse(state, plan)
+  const applied = roomMedallions(state, plan).map(({ n }) => n)
+  const { active, limit, remaining } = state.run ? waystoneSettings(state.waystones) : openTemple(state.waystones, added)
+  const modifiers = active + (state.run ? added : 0)
   const meets = goal === 'rush' || !skipFight(board, state, 'architect')
+  const extra = values[goal].extra || (meets ? 30 : 0)
+  const reward = board.some(canRerollReward) ? 20 : 0
+
+  function zantipi(copies) {
+    const over = modifiers + copies - limit
+    if (over < 0) return values[goal].waystone
+    const wait = remaining + 10 * over
+    return limit && wait <= longestWait ? values[goal].waystone / 2 ** wait : 0
+  }
   function worth(item, copies = 0) {
     const [kind, id] = item.split(':')
-    if (kind === 'add') return values[goal].add * roomWorth(id, copies)
-    if (kind === 'waystone') return copies < modifiers ? values[goal].waystone : undecided && !copies ? 20 : 0
-    if (kind === 'reward') return board.some(canRerollReward) ? 20 / 4 ** copies : 5
-    if (kind === 'extra') return (values[goal].extra || (meets ? 30 : 0)) / 3 ** copies
-    return values[goal][kind] / 2 ** copies
+    if (kind === 'waystone') return zantipi(copies)
+    if (kind === 'add') return Math.max(sideRoom, values[goal].add * roomWorth(id, copies))
+    if (kind === 'reward') return Math.max(someday, reward / 4 ** copies)
+    if (kind === 'extra') return Math.max(someday, extra / 3 ** copies)
+    return Math.max(someday, values[goal][kind] / 2 ** copies)
   }
-  function reason(kind, id) {
-    if (kind === 'extra') return extraReasons[goal === 'rush' ? 'rush' : 'farm']
-    if (kind === 'waystone') return `Adds a Waystone modifier. You have ${active + added} of ${target}.`
-    if (kind === 'reward') return 'Rerolls an Architect reward you don’t need.'
-    if (kind === 'upgrade') return raiseReason(raise, board[raise])
-    if (kind !== 'add') return wishReasons[goal][kind]
-    if (!id) return wishReasons.rush.any([...best.values()][0].i)
-    const fits = goal === 'full' && exact ? wishReasons.full.snake : wishReasons[goal].add
-    return fits(best.get(id).i, id)
+  function another(kind, held) {
+    const items = kind === 'add' ? medallionRooms.map((id) => 'add:' + id) : [kind]
+    return items.reduce((sum, item) => sum + worth(item, count(held, item)), 0) / items.length
   }
   function idleRooms(before, item) {
     if (goal !== 'rush' || !item.startsWith('add:') || best.has(item.slice(4))) return 0
@@ -153,68 +164,92 @@ function weigh(state, plan) {
   }
   const kinds = ['extra', 'reroll', 'reward']
   if (raise !== undefined) kinds.push('upgrade')
-  if (modifiers) kinds.push('waystone')
+  if (modifiers < limit) kinds.push('waystone')
   if (fights) kinds.push('lock')
-  return { goal, best, any, kinds, meets, worth, reason, idleRooms }
+  return {
+    ...view,
+    bag: left.filter(({ n }) => !applied.includes(n)),
+    slots: bagSize - (state.run ? added : 0),
+    kinds,
+    limit,
+    modifiers,
+    worth,
+    another,
+    idleRooms,
+  }
 }
 
-export function wishes(state, plan) {
-  if (plan.reroll) return []
-  const { best, any, kinds, worth, reason } = weigh(state, plan)
-  const held = leftOver(state, plan)
-  const named = [...best.keys()].map((id) => 'add:' + id).filter((item) => !held.includes(item))
-  const chosen = named
+function atLeast(number, mean) {
+  let odds = Math.exp(-mean)
+  let fewer = 0
+  for (let n = 0; n < number; n++) {
+    fewer += odds
+    odds *= mean / (n + 1)
+  }
+  return 1 - fewer
+}
+
+export function slotWorth({ slots, another }, held, { count: drops, shares }) {
+  if (!drops) return 0
+  const typical = [...shares].reduce((sum, [kind, share]) => sum + share * another(kind, held), 0) / drops
+  return atLeast(slots - held.length, drops) * typical
+}
+
+const useless = { upgrade: 'No help in Rush', reward: 'No reward to reroll', extra: 'No Architect fight planned' }
+function spareReason({ goal, limit, worth }, item, held) {
+  const kind = kindOf(item)
+  if (kind === 'waystone' && !limit) return 'Too hard for your build'
+  if (kind === 'waystone') return limit === mostModifiers ? 'Eight modifiers active' : `Your limit is ${limit}`
+  if (worth(item) <= (kind === 'add' ? sideRoom : someday)) return useless[kind] ?? roomReasons[goal]
+  return held.includes(item) ? 'Spare copy' : 'Makes room for a better one'
+}
+
+export function discards(view, drops, spared = []) {
+  const items = view.bag.map(({ item }) => item)
+  const bag = view.bag.map(({ item, n }, k) => {
+    const before = items.slice(0, k)
+    return { item, n, value: view.worth(item, count(before, item) + view.idleRooms(before, item)) }
+  })
+  const order = ({ item }) => throwFirst.indexOf(kindOf(item))
+  const kept = spared.slice()
+  const thrown = []
+  let left = bag
+  for (const worst of [...bag].sort((a, b) => a.value - b.value || order(a) - order(b) || b.n - a.n)) {
+    if (kept.includes(worst.item)) {
+      kept.splice(kept.indexOf(worst.item), 1)
+      continue
+    }
+    const rest = left.filter((m) => m !== worst)
+    if (worst.value && worst.value >= Math.min(tooGood, slotWorth(view, rest.map(({ item }) => item), drops))) break
+    thrown.push(worst)
+    left = rest
+  }
+  const held = left.map(({ item }) => item)
+  return { held, thrown: thrown.map((m) => ({ ...m, reason: spareReason(view, m.item, held) })) }
+}
+
+function wishReason({ goal, best, exact, raise, board, limit, modifiers }, kind, id) {
+  if (kind === 'extra') return extraReasons[goal === 'rush' ? 'rush' : 'farm']
+  if (kind === 'waystone') return `Adds a Waystone modifier for more loot. You have ${modifiers} of ${limit}.`
+  if (kind === 'reward') return 'Rerolls an Architect reward you don’t need.'
+  if (kind === 'upgrade') return raiseReason(raise, board[raise])
+  if (kind !== 'add') return wishReasons[goal][kind]
+  if (!id) return wishReasons.rush.any([...best.values()][0].i)
+  const fits = goal === 'full' && exact ? wishReasons.full.snake : wishReasons[goal].add
+  return fits(best.get(id).i, id)
+}
+
+export function wishes(view, held, least, canDrop) {
+  const { best, any, kinds, worth } = view
+  const wanted = (item) => !held.includes(item) && canDrop(kindOf(item)) && worth(item) >= Math.max(leastWish, least)
+  const except = medallionRooms.filter((id) => best.get(id)?.share !== 1)
+  const chosen = [...best.keys()]
+    .map((id) => 'add:' + id)
+    .filter(wanted)
     .slice(0, any ? 1 : 2)
     .map((item, n) => ({ item: any ? 'add' : item, value: worth(item) * secondRoom ** n }))
-  const ranked = [
-    ...chosen,
-    ...kinds.filter((item) => !held.includes(item)).map((item) => ({ item, value: worth(item) })),
-  ]
-  return ranked
-    .filter(({ value }) => value >= spareBelow)
+  return [...chosen, ...kinds.filter(wanted).map((item) => ({ item, value: worth(item) }))]
     .sort((a, b) => b.value - a.value)
     .slice(0, wishCount)
-    .map(({ item }) => ({ item, reason: reason(...item.split(':')) }))
-}
-
-function spareReason(state, { goal, meets }, item, copies) {
-  const kind = kindOf(item)
-  if (kind === 'waystone') {
-    const { active, target } = waystoneSettings(state.waystones)
-    if (active === 8) return 'Eight mods active'
-    if (target) return 'Limit reached'
-    return state.limitSet ? 'Waystone mods off' : 'Spare copy'
-  }
-  if (copies) return 'Spare copy'
-  if (kind === 'upgrade') return 'No help in Rush'
-  if (kind === 'reward') return 'No reward to reroll'
-  if (kind === 'extra' && !meets) return 'No Architect fight planned'
-  return roomReasons[goal]
-}
-
-export function spareMedallion(state, plan) {
-  const { inventory } = state
-  if (inventory.length < bagSize || plan?.reroll) return null
-  if (plan && leftOver(state, plan).length < bagSize) return null
-  const view = weigh(state, plan)
-  const rank = (item) => dropOrder.indexOf(kindOf(item))
-  const idle = ['waystone', 'extra', 'reward', view.goal === 'rush' ? 'upgrade' : '']
-  const [worst] = inventory
-    .map((item, n) => {
-      const copies = inventory.slice(0, n).filter((k) => k === item).length
-      return { item, n, copies, value: view.worth(item, copies + view.idleRooms(inventory.slice(0, n), item)) }
-    })
-    .filter(({ item }) => plan || idle.includes(kindOf(item)))
-    .sort((a, b) => a.value - b.value || rank(a.item) - rank(b.item) || b.n - a.n)
-  if (!worst || worst.value >= spareBelow) return null
-  return { item: worst.item, n: worst.n, reason: spareReason(state, view, worst.item, worst.copies) }
-}
-
-export function medallionWorth(state, plan) {
-  const held = leftOver(state, plan)
-  if (held.length >= bagSize && !spareMedallion(state, plan)) return () => 0
-  const { worth } = weigh(state, plan)
-  const value = (item) => worth(item, held.filter((k) => k === item).length)
-  const room = medallionRooms.reduce((sum, id) => sum + value('add:' + id), 0) / medallionRooms.length
-  return (kind) => (kind === 'add' ? room : value(kind))
+    .map(({ item }) => ({ item, reason: wishReason(view, ...item.split(':')), ...(item === 'add' ? { except } : {}) }))
 }

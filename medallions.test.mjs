@@ -9,26 +9,47 @@ import {
   demo,
   restore,
   recordPlan,
-  medallionUse,
   roomMedallions,
   recordRoomMedallion,
+  completeRun,
 } from './state.mjs'
-import { spareMedallion } from './wishes.mjs'
+import { advise, finishTurn } from './visits.mjs'
 
 const hand = (...ids) => ids.map((id) => tile(id))
 const reload = (state) => restore(JSON.stringify(state))
-const spareAfter = (state) => spareMedallion(state, { board: state.board, spend: [] })
-
-test('Rush offers a spare upgrade when six slots stay full', () => {
-  const inventory = ['lock', 'lock', 'lock', 'upgrade', 'upgrade', 'upgrade']
-  const state = { ...initial(), phase: 'review', rush: true, inventory, hand: hand('alchemy') }
-  state.board[67] = tile('architect')
+test('Done in game takes everything off the list that the turn used or threw away', () => {
+  const inventory = ['upgrade', 'waystone', 'reroll', 'upgrade', 'extra', 'upgrade']
+  const board = temple('E7-E8:path D8:golem:3 F8:commander:3 D7:smithy:3 F7:surgeon:3 E6:architect')
+  const state = { ...initial(), phase: 'review', rush: true, inventory, board }
   const plan = calculatePlan(state)
-  assert.equal(spareMedallion(state, plan)?.n, 5)
-  assert.deepEqual(recordPlan(state, plan).inventory, inventory)
-  assert.equal(spareAfter({ ...state, inventory: Array(6).fill('lock') })?.item, 'lock')
-  assert.equal(spareAfter({ ...state, inventory: inventory.slice(1) }), null)
-  assert.equal(spareAfter({ ...state, rush: false })?.reason, 'Spare copy')
+  assert.deepEqual(roomMedallions(state, plan), [{ item: 'extra', i: 49, n: 4 }])
+  const thrown = advise(state, plan).discards
+  assert.ok(thrown.length && thrown.every(({ item }) => item === 'upgrade'))
+  const next = finishTurn(state, plan)
+  assert.deepEqual(next.waystones, { active: 1, limit: 8, remaining: 9 })
+  assert.equal(next.board[49].extra, true)
+  assert.equal(next.inventory.length, 4 - thrown.length)
+  assert.ok(!next.inventory.includes('extra') && !next.inventory.includes('waystone'))
+  assert.deepEqual(next.inventory, inventory.filter((item, n) => !['waystone', 'extra'].includes(item) && !thrown.some((d) => d.n === n)))
+  assert.deepEqual(state.inventory, inventory)
+})
+
+test('a reroll uses only Puhuarte, and what the player kept is asked again next turn', () => {
+  const inventory = ['extra', 'waystone', 'reroll', 'reward', 'upgrade']
+  const board = temple('E8:path D8:garrison F8:augments E7:architect')
+  const state = { ...initial(), snake: false, atlasReady: true, phase: 'review', inventory, board, hand: hand('path', 'path'), kept: ['extra'] }
+  assert.deepEqual(reload(state).kept, ['extra'])
+  assert.deepEqual(reload({ ...state, kept: ['lock', 'extra', 3] }).kept, ['extra'])
+  const plan = calculatePlan(state)
+  assert.equal(plan.reroll, true)
+  const again = finishTurn(state, plan)
+  assert.deepEqual(again.inventory, ['extra', 'waystone', 'reward', 'upgrade'])
+  assert.deepEqual(again.waystones, state.waystones)
+  assert.ok(again.board.every((c) => !c?.extra))
+  const last = { ...state, skipReroll: true }
+  const running = { ...last, ...finishTurn(last, calculatePlan(last)) }
+  assert.deepEqual(running.kept, ['extra'], 'the run screen still knows')
+  assert.deepEqual(completeRun(running, running.board).kept, [])
 })
 
 test('correcting an entered tier IV room to its base tier clears the inferred medallion', () => {
@@ -154,7 +175,7 @@ test('a redraw defers room and Waystone spending until the new neighbors are kno
     phase: 'plan',
     hand: hand('alchemy', 'path', 'path'),
     inventory: ['reroll', 'upgrade', 'waystone'],
-    waystones: { active: 0, target: 1, remaining: 10 },
+    waystones: { active: 0, limit: 1, remaining: 10 },
   }
   const plan = calculatePlan(s)
   assert.deepEqual(plan.spend, [])
@@ -181,7 +202,7 @@ test('skipping the reroll keeps placements, then shows the final upgrade and Way
     snake: false,
     hand: hand('alchemy', 'path'),
     inventory: ['reroll', 'upgrade', 'waystone', 'waystone', 'lock'],
-    waystones: { active: 1, target: 2, remaining: 4 },
+    waystones: { active: 1, limit: 2, remaining: 4 },
   }
   const plan = calculatePlan(s)
   assert.equal(plan.reroll, true)
@@ -193,7 +214,7 @@ test('skipping the reroll keeps placements, then shows the final upgrade and Way
   assert.deepEqual(final.spend, [{ n: 1, i: 67 }])
   const run = recordPlan(s, final)
   assert.deepEqual(run.inventory, ['reroll', 'waystone', 'lock'])
-  assert.deepEqual(run.waystones, { active: 2, target: 2, remaining: 3 })
+  assert.deepEqual(run.waystones, { active: 2, limit: 2, remaining: 3 })
 })
 
 test('a full redraw saves Uromoti until the replacement cards are known', () => {
@@ -211,7 +232,7 @@ test('a full redraw saves Uromoti until the replacement cards are known', () => 
   assert.deepEqual(result.inventory, ['reroll', 'add:alchemy', 'lock', 'waystone', 'upgrade'])
   assert.equal(result.redraw, 2)
   assert.equal(result.board[67], null)
-  assert.equal(spareMedallion(s, p), null)
+  assert.deepEqual(advise(s, p).discards, [])
   const keep = calculatePlan({ ...s, skipReroll: true })
   assert.equal(keep.board[67].id, 'alchemy')
   assert.ok(keep.spend.some((m) => m.n === 2))
@@ -225,7 +246,7 @@ test('a full redraw saves Uromoti until the replacement cards are known', () => 
   assert.equal(redraw.board[58].id, 'thaumaturge')
 })
 
-test('Rush can redraw a misaligned Path but saves copies when the route opens', () => {
+test('Rush can redraw a misaligned Path, and uses the rest once the route opens', () => {
   const s = {
     ...initial(),
     rush: true,
@@ -240,22 +261,32 @@ test('Rush can redraw a misaligned Path but saves copies when the route opens', 
   const open = calculatePlan(next)
   assert.equal(open.route.ready, true)
   assert.equal(open.reroll, false)
-  assert.deepEqual(roomMedallions(next, open), [{ item: 'extra', i: 49 }])
-  assert.equal(medallionUse(next, open).waystone.use, 0)
+  assert.deepEqual(roomMedallions(next, open), [{ item: 'extra', i: 49, n: 0 }])
+  assert.deepEqual(finishTurn(next, open).inventory, [])
 })
 
-test('Estazunti applies before the fight and cannot be reapplied to the same Architect', () => {
+test('one Estazunti goes on the Architect before the fight, the next one waits for the next fight', () => {
   const s = { ...initial(), phase: 'review', rush: true, inventory: ['extra', 'extra', 'reward'] }
   s.board[67] = tile('architect')
-  const p = calculatePlan(s)
-  const used = recordRoomMedallion(s, p, 'extra', 67)
-  const next = reload({ ...s, ...used.patch })
+  const plan = calculatePlan(s)
+  assert.deepEqual(roomMedallions(s, plan).map(({ item, n }) => [item, n]), [['extra', 0]])
+  const next = reload({ ...s, ...finishTurn(s, plan) })
   assert.equal(s.board[67].extra, undefined)
-  assert.deepEqual(next.inventory, ['extra', 'reward'])
   assert.equal(next.board[67].extra, true)
-  assert.deepEqual(roomMedallions(next, calculatePlan(next)), [])
-  assert.equal(recordRoomMedallion(next, used.plan, 'extra', 67), null)
-  assert.equal(recordPlan(next, used.plan).run.step, 'architect')
+  assert.equal(next.run.step, 'architect')
+  assert.equal(next.inventory.filter((k) => k === 'extra').length, 1)
+  const again = { ...next, run: null, phase: 'review' }
+  assert.deepEqual(roomMedallions(again, calculatePlan(again)), [])
+})
+
+test('Estazunti stays in the bag while nobody fights the Architect', () => {
+  for (const mode of [{ smithies: true, atlasReady: true }, { rush: true }]) {
+    const s = { ...initial(), ...mode, phase: 'review', inventory: ['extra'] }
+    for (const [i, id, t] of [[67, 'path'], [66, 'smithy', 3], [68, 'smithy', 3], [58, 'path'], [mode.rush ? 3 : 49, 'architect']]) s.board[i] = tile(id, t)
+    const plan = calculatePlan(s)
+    assert.deepEqual(roomMedallions(s, plan), [])
+    assert.ok(finishTurn(s, plan).board.every((c) => !c?.extra))
+  }
 })
 
 test('Hayoxi records one visible result without retargeting a planned upgrade or touching Royal Access', () => {
@@ -268,38 +299,36 @@ test('Hayoxi records one visible result without retargeting a planned upgrade or
   s.board[75] = tile('augments')
   s.board[0] = tile('access')
   const p = calculatePlan(s)
-  assert.deepEqual(roomMedallions(s, p), [{ item: 'reward', i: 75 }])
-  assert.equal(recordRoomMedallion(s, p, 'reward', 0, 'reward'), null)
-  assert.equal(recordRoomMedallion(s, p, 'reward', 75, 'access'), null)
-  assert.equal(recordRoomMedallion(s, p, 'reward', 75, 'path'), null)
-  const used = recordRoomMedallion(s, p, 'reward', 75, 'gems')
+  assert.deepEqual(roomMedallions(s, p), [{ item: 'reward', i: 75, n: 0 }])
+  assert.equal(recordRoomMedallion(s, p, 0, 'reward'), null)
+  assert.equal(recordRoomMedallion(s, p, 75, 'access'), null)
+  assert.equal(recordRoomMedallion(s, p, 75, 'path'), null)
+  const used = recordRoomMedallion(s, p, 75, 'gems')
   assert.equal(used.patch.board[75].id, 'gems')
   assert.equal(used.plan.board[75].id, 'gems')
   assert.equal(used.plan.board[67].upgraded, true)
   assert.deepEqual(used.plan.spend, [{ n: 0, i: 67 }])
-  assert.deepEqual(recordPlan({ ...s, ...used.patch }, used.plan).inventory, [
-    'add:alchemy',
-    'waystone',
-    'lock',
-  ])
+  assert.deepEqual(recordPlan({ ...s, ...used.patch }, used.plan).inventory, ['add:alchemy', 'lock'])
+  assert.deepEqual(recordPlan(s, p).inventory, ['add:alchemy', 'lock'], 'also without entering the result')
   assert.deepEqual(roomMedallions({ ...s, run: {} }, p), [])
 })
 
-test('a rerolled reward stays as it is, the next Hayoxi goes to another one', () => {
+test('two Hayoxi go to two rewards, and a rerolled one stays as it is', () => {
   for (const mode of [{}, { rush: true }, { smithies: true }]) {
-    const s = { ...initial(), ...mode, phase: 'review', inventory: ['reward', 'reward'] }
+    const s = { ...initial(), ...mode, phase: 'review', inventory: ['reward', 'lock', 'reward'] }
     s.board[67] = tile('path')
     s.board[66] = tile('augments')
     s.board[68] = tile('tablets')
     s.board[13] = tile('architect')
     const plan = calculatePlan(s)
-    const [first] = roomMedallions(s, plan)
-    const used = recordRoomMedallion(s, plan, 'reward', first.i, 'uniques')
+    const actions = roomMedallions(s, plan)
+    assert.deepEqual(actions.map(({ i, n }) => [i, n]).sort(), [[66, actions.find((a) => a.i === 66).n], [68, actions.find((a) => a.i === 68).n]])
+    assert.deepEqual(actions.map(({ n }) => n).sort(), [0, 2])
+    assert.ok(!recordPlan(s, plan).inventory.includes('reward'))
+    const used = recordRoomMedallion(s, plan, actions[1].i, 'uniques')
     const next = reload({ ...s, ...used.patch })
-    const [second] = roomMedallions(next, used.plan)
-    assert.notEqual(second.i, first.i)
-    const both = recordRoomMedallion(next, used.plan, 'reward', second.i, 'extraction')
-    assert.deepEqual(roomMedallions({ ...next, ...both.patch, inventory: ['reward'] }, both.plan), [])
+    assert.deepEqual(next.inventory, ['reward', 'lock'])
+    assert.deepEqual(roomMedallions(next, used.plan).map(({ i }) => i), [actions[0].i])
   }
 })
 
@@ -307,8 +336,8 @@ test('Hayoxi can replace an unwanted Extraction or Terraforming room without rer
   const s = { ...initial(), inventory: ['reward', 'lock', 'lock', 'upgrade', 'upgrade', 'extra'] }
   for (const id of ['extraction', ...biomes]) {
     s.board[67] = tile(id)
-    assert.deepEqual(roomMedallions(s, calculatePlan(s)), [{ item: 'reward', i: 67 }])
-    assert.notEqual(spareMedallion(s)?.item, 'reward')
+    assert.deepEqual(roomMedallions(s, calculatePlan(s)), [{ item: 'reward', i: 67, n: 0 }])
+    assert.ok(advise(s, calculatePlan(s)).discards.every(({ item }) => item !== 'reward'))
     s.board[67].wanted = true
     assert.deepEqual(roomMedallions(s, calculatePlan(s)), [])
   }
@@ -316,73 +345,6 @@ test('Hayoxi can replace an unwanted Extraction or Terraforming room without rer
     s.board[67] = tile(id)
     assert.deepEqual(roomMedallions(s, calculatePlan(s)), [])
   }
-})
-
-test('a full bag suggests just one replaceable copy without silently deleting any', () => {
-  const inventory = ['reward', 'upgrade', 'reward', 'lock', 'extra', 'lock']
-  const s = { ...initial(), inventory }
-  const p = calculatePlan(s)
-  assert.ok(['reward', 'extra'].includes(spareMedallion(s, p).item))
-  assert.deepEqual(recordPlan(s, p).inventory, inventory)
-  assert.equal(spareMedallion({ ...s, inventory: inventory.slice(1) }), null)
-  s.inventory = ['add:smithy', 'add:armoury', 'lock', 'reroll', 'add:armoury', 'upgrade']
-  assert.equal(spareAfter(s), null, 'the Snake needs both Armouries')
-  assert.equal(spareAfter({ ...s, snake: false }).item, 'add:armoury')
-  s.inventory = ['lock', 'lock', 'lock', 'upgrade', 'upgrade', 'reroll']
-  assert.equal(spareMedallion(s, p).n, 2)
-  s.inventory = ['lock', 'lock', 'reroll', 'upgrade', 'upgrade', 'add:garrison']
-  assert.equal(spareMedallion(s, p), null)
-})
-
-const bridgeCards = ['alchemy', 'alchemy', 'thaumaturge', 'thaumaturge', 'corruption', 'armoury'].map(
-  (id) => 'add:' + id,
-)
-
-test('Full Temple keeps every Uromoti its Snake still needs', () => {
-  const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
-  assert.equal(spareAfter(s), null)
-  assert.equal(spareMedallion(s, calculatePlan(s)), null)
-  s.board[70] = tile('architect')
-  assert.equal(spareAfter(s), null)
-  assert.equal(spareAfter({ ...s, inventory: [...bridgeCards.slice(0, 5), 'add:synth'] })?.n, 5)
-  assert.equal(spareAfter({ ...s, inventory: [...bridgeCards.slice(0, 4), 'add:corruption', 'add:corruption'] })?.n, 5)
-})
-
-test('only the Full Temple chain keeps both pairs', () => {
-  const s = { ...initial(), atlasReady: true, inventory: bridgeCards }
-  for (const mode of [{ rush: true }, { smithies: true }, { snake: false }])
-    assert.ok(spareAfter({ ...s, ...mode }), JSON.stringify(mode))
-})
-
-test('a fresh limit prompts once, an explicit Off survives reload and Rush can free a slot', () => {
-  const s = { ...initial(), inventory: ['waystone', 'lock', 'upgrade', 'extra', 'reward', 'reroll'] }
-  s.board[67] = tile('garrison')
-  const p = calculatePlan(s)
-  assert.ok(medallionUse(s, p).waystone.suggest)
-  const next = reload({ ...s, limitSet: true })
-  assert.equal(medallionUse(next, p).waystone.suggest, false)
-  assert.equal(spareMedallion(next, p), null)
-  const rush = { ...s, rush: true }
-  assert.equal(spareMedallion(rush).item, 'upgrade')
-  const kept = { ...rush, inventory: s.inventory.with(2, 'lock') }
-  assert.equal(spareMedallion(kept).item, 'reward', 'one Zantipi stays to try')
-  assert.equal(spareMedallion({ ...kept, limitSet: true }).item, 'waystone')
-})
-
-test('Try one lasts a single opening, even after refreshing the review', () => {
-  const state = reload({
-    ...initial(),
-    phase: 'review',
-    tryOne: true,
-    inventory: ['waystone', 'waystone'],
-    hand: hand('garrison'),
-  })
-  const result = recordPlan(state, calculatePlan(state))
-  assert.deepEqual(result.waystones, { active: 1, target: 0, remaining: 9 })
-  assert.deepEqual(result.inventory, ['waystone'])
-  const next = { ...state, ...result, run: null }
-  assert.equal(medallionUse(next, calculatePlan(next)).waystone.use, 0)
-  assert.equal(next.tryOne, false)
 })
 
 test('a skipped reroll stays skipped after a reload and resets on a new hand', () => {
@@ -405,21 +367,22 @@ test('a skipped reroll stays skipped after a reload and resets on a new hand', (
 test('a migrated hand gets a fresh reroll decision while an unchanged review keeps its choices', () => {
   const review = {
     ...initial(), phase: 'review', snake: false, hand: hand('alchemy', 'path'),
-    inventory: ['reroll', 'upgrade'], skipReroll: true, tryOne: true,
+    inventory: ['reroll', 'upgrade'], skipReroll: true,
   }
   assert.equal(calculatePlan(reload(review)).reroll, false)
   const migrated = reload({ ...review, hand: [...review.hand, tile('access')] })
   assert.equal(migrated.phase, 'plan')
-  assert.equal(migrated.tryOne, false)
   assert.equal(calculatePlan(migrated).reroll, true)
 })
 
 function temple(layout) {
   const board = start()
+  const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
   for (const entry of layout.trim().split(/\s+/)) {
-    const [cell, id, value] = entry.split(':')
-    const i = 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
-    board[i] = id === 'path' ? tile(id, 1, Number(value ?? 15)) : tile(id, Number(value ?? 1))
+    const [cells, id, value] = entry.split(':')
+    const [first, last = first] = cells.split('-').map(at)
+    for (let i = first; i <= last; i += 9)
+      board[i] = id === 'path' ? tile(id, 1, Number(value ?? 15)) : tile(id, Number(value ?? 1))
   }
   return board
 }

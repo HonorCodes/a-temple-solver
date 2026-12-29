@@ -1039,6 +1039,10 @@ export function turnCards(hand, inventory) {
   })
   return cards
 }
+const crowdedBag = 4
+export const isCrowded = (inventory, cards, moves) =>
+  inventory.length - moves.filter(({ index }) => cards[index].source).length >= crowdedBag
+
 function upgradeOrder(room) {
   if (room.id === 'generator') return 0
   if (room.id === 'synth' || room.id === 'sacrifice') return 1

@@ -84,8 +84,8 @@ test('Rush rerolls a reward it does not need, keeps the good ones and never touc
   for (const id of ['augments', 'extraction', 'tablets', biomes[0]]) {
     const state = review(rush, road.replace('augments', id), { inventory: ['reward'] })
     const plan = calculatePlan(state)
-    assert.deepEqual(roomMedallions(state, plan), [{ item: 'reward', i: at('D8') }])
-    const used = recordRoomMedallion(state, plan, 'reward', at('D8'), 'gems')
+    assert.deepEqual(roomMedallions(state, plan), [{ item: 'reward', i: at('D8'), n: 0 }])
+    const used = recordRoomMedallion(state, plan, at('D8'), 'gems')
     assert.equal(used.patch.board[at('D8')].id, 'gems')
     assert.deepEqual(used.patch.inventory, [])
     assert.deepEqual(bossRoute(used.plan.board).tiles.length, plan.route.tiles.length)
@@ -96,17 +96,18 @@ test('Rush rerolls a reward it does not need, keeps the good ones and never touc
   }
 })
 
-test('every strategy adds Waystone modifiers up to the limit the player set, boss fight or not', () => {
+test('every strategy uses each Zantipi up to eight, or up to the limit the player set, boss fight or not', () => {
   const inventory = ['waystone', 'waystone', 'waystone']
   const fight = 'E9:path E8:path D8:garrison F8:armoury E7:architect'
-  for (const mode of [rush, {}, { snake: false }, smithies]) {
-    const state = review(mode, fight, { inventory, waystones: { active: 1, target: 3, remaining: 4 } })
-    const plan = planTurn(state)
-    assert.equal(medallionUse(state, plan).waystone.use, 2, JSON.stringify(mode))
-    assert.equal(recordPlan(state, plan).inventory.filter((k) => k === 'waystone').length, 1)
-    const off = { ...state, waystones: { active: 0, target: 0, remaining: 10 } }
-    assert.equal(medallionUse(off, plan).waystone.use, 0)
-  }
+  for (const mode of [rush, {}, { snake: false }, smithies])
+    for (const [active, limit, used] of [[0, 8, 3], [1, 3, 2], [7, 8, 1], [3, 3, 0], [4, 2, 0], [0, 0, 0]]) {
+      const state = review(mode, fight, { inventory, waystones: { active, limit, remaining: 4 } })
+      const plan = planTurn(state)
+      assert.equal(medallionUse(state, plan).added, used, JSON.stringify(mode))
+      const next = recordPlan(state, plan)
+      assert.equal(next.inventory.filter((k) => k === 'waystone').length, 3 - used)
+      assert.equal(next.waystones.active, active + used)
+    }
 })
 
 test('Rush leaves Quipolatl alone', () => {
@@ -194,20 +195,23 @@ test('side rooms leave open tiles for the next Smithy, Golem Works and Generator
   }
 })
 
-test('a stored room your layout never uses becomes a side room, the others wait for their tile', () => {
+test('a stored room without an open tile in your layout becomes a side room, the others wait for their tile', () => {
   const cells = blank()
   for (const [cell, id] of [['E8', 'path'], ['E7', 'path'], ['D8', 'garrison'], ['C8', 'commander'], ['F8', 'alchemy']])
     cells[at(cell)] = id
-  const inventory = ['add:vault', 'add:commander', 'add:garrison']
+  cells[at('B4')] = 'corruption'
+  cells[at('B5')] = 'sacrifice'
+  cells[at('E6')] = cells[at('E5')] = cells[at('D5')] = cells[at('C5')] = 'path'
+  const inventory = ['add:vault', 'add:commander', 'add:garrison', 'add:corruption']
   const custom = { custom: true, atlasReady: true, layout: encodeLayout(cells) }
-  const state = review(custom, 'E9:path E8:path E7:path D8:garrison F8:alchemy B1:architect', { inventory })
+  const state = review(custom, 'E9:path E8:path E7:path D8:garrison F8:alchemy H1:architect', { inventory })
   const plan = planTurn(state)
-  const spent = plan.spend.map((s) => inventory[s.n]).sort()
-  assert.deepEqual(spent, ['add:commander', 'add:vault'])
+  assert.deepEqual(plan.spend.map((s) => inventory[s.n]).sort(), ['add:commander', 'add:garrison', 'add:vault'])
   assert.equal(plan.board[at('C8')].id, 'commander')
-  const side = plan.spend.find((s) => inventory[s.n] === 'add:vault').i
-  assert.equal(cells[side], null)
+  for (const item of ['add:vault', 'add:garrison']) assert.equal(cells[plan.spend.find((s) => inventory[s.n] === item).i], null, item)
   replay(state, plan)
+  const { inventory: kept } = recordPlan(state, plan)
+  assert.deepEqual(kept, ['add:corruption'])
 })
 
 test('a farm that has to save Royal Access first still upgrades and protects its rooms', () => {

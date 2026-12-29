@@ -5,6 +5,7 @@ import { calculatePlan } from './rush.mjs'
 import { initial, demo, beginRun, runLayout, completeRun, restore, submitHand } from './state.mjs'
 import { newEncounter, planEncounter } from './encounters.mjs'
 import { applyCapture, applyRewards, confirmedTurn, openedTurn } from './capture-state.mjs'
+import { advise, finishTurn } from './visits.mjs'
 
 const reload = (state) => restore(JSON.stringify(state))
 const update = (state) => ({
@@ -39,11 +40,10 @@ test('a complete capture bypasses setup and preserves the tiers shown in game', 
 })
 
 test('partial board reads keep unobserved tiles and hidden trays, and clear only visible empty slots', () => {
-  const state = { ...demo(), phase: 'review', skipReroll: true, tryOne: true }
+  const state = { ...demo(), phase: 'review', skipReroll: true }
   const next = applyCapture(state, { board: { 67: null, 68: tile('alchemy', 2), 76: null } })
   assert.equal(next.phase, 'plan')
   assert.equal(next.skipReroll, false)
-  assert.equal(next.tryOne, false)
   assert.equal(next.board[67], null)
   assert.equal(next.board[68].t, 2)
   assert.deepEqual(next.board[76], tile('path'))
@@ -243,7 +243,7 @@ test('a screenshot Path correction applies only to the board and survives anothe
 test('a confirmed turn from Review carries upgrades and Waystone costs into the next screenshot once', () => {
   const state = {
     ...initial(), phase: 'review', snake: false, inventory: ['upgrade', 'waystone'],
-    hand: [tile('alchemy')], waystones: { active: 0, target: 1, remaining: 10 },
+    hand: [tile('alchemy')], waystones: { active: 0, limit: 1, remaining: 10 },
   }
   const capture = { board: { 67: tile('alchemy', 2) }, hand: [tile('path')], inventory: ['upgrade'] }
   const correction = applyCapture(state, capture)
@@ -256,7 +256,7 @@ test('a confirmed turn from Review carries upgrades and Waystone costs into the 
   assert.equal(confirmedTurn(saved, calculatePlan(saved)), null)
   const done = { ...saved, ...completeRun(saved, runLayout(saved).board) }
   assert.equal(done.turn, 2)
-  assert.deepEqual(done.waystones, { active: 1, target: 1, remaining: 9 })
+  assert.deepEqual(done.waystones, { active: 1, limit: 1, remaining: 9 })
   assert.equal(done.board[67].upgraded, true)
   assert.deepEqual(done.hand.map((c) => [c.id, c.mask]), [['path', 15]])
   assert.deepEqual(done.inventory, ['upgrade'])
@@ -394,4 +394,19 @@ test('rewards only open where the console can be used', () => {
   const setup = { ...initial(), board: atConsole().board }
   const next = applyCapture(setup, { board: { 0: null }, rewards: picture.rewards, lit: [0] })
   assert.deepEqual([next.phase, next.encounter.tiles, next.encounter.cards], ['plan', [0], [{ id: 'reward' }]])
+})
+
+test('a screenshot books the finished turn exactly like Done in game, discards included', () => {
+  const state = { ...initial(), phase: 'review', atlasReady: true, snake: false, turn: 4 }
+  for (const [i, id, t] of [[67, 'path'], [58, 'path'], [49, 'path'], [66, 'golem', 3], [68, 'commander', 3], [57, 'surgeon', 3], [59, 'smithy', 3], [9, 'architect']])
+    state.board[i] = tile(id, t)
+  state.inventory = ['reward', 'waystone', 'lock', 'reward', 'lock', 'reroll']
+  state.hand = [tile('garrison')]
+  const plan = calculatePlan(state)
+  assert.ok(advise(state, plan).discards.some(({ item }) => item === 'reward'))
+  const done = { ...state, ...finishTurn(state, plan) }
+  assert.ok(!done.inventory.includes('reward') && !done.inventory.includes('waystone'))
+  assert.equal(done.waystones.active, 1)
+  assert.deepEqual(confirmedTurn(state, plan), done)
+  assert.deepEqual(openedTurn(state, plan), done)
 })

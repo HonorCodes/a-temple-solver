@@ -6,6 +6,7 @@ import {
   eligible,
   finishPlacements,
   forecast,
+  isCrowded,
   lootValue,
   lossRate,
   markSpentUpgrades,
@@ -19,7 +20,7 @@ import {
   vulnerableSpies,
 } from './engine.mjs'
 import { buildOrder, layoutBoard } from './blueprint.mjs'
-import { entrance, isMatch, layoutStatus, roomsIn } from './target.mjs'
+import { entrance, isMatch, layoutStatus, layoutSupply, roomsIn } from './target.mjs'
 
 const readyWorth = [11, 6, 3, 1.5]
 const roomWorth = 110
@@ -291,6 +292,16 @@ function addSpares(state, cards, goal, cap, rules) {
   return add(rooms, spare(rooms).filter((n) => cards[n].id === 'path'))
 }
 
+function releaseStored({ b, moves, remaining }, cards, inventory, cells) {
+  const needed = isCrowded(inventory, cards, moves) ? {} : layoutSupply(b, cells)
+  const seen = {}
+  return cards.map((card, n) => {
+    if (!card.source || !remaining.includes(n)) return card
+    seen[card.id] = (seen[card.id] ?? 0) + 1
+    return { ...card, idle: seen[card.id] > (needed[card.id] ?? 0) }
+  })
+}
+
 function wantsReroll(state, hand, inventory, goal, rules) {
   if (rules.skipReroll || !inventory.includes('reroll')) return false
   const left = state.remaining.filter((n) => n < hand.length).length
@@ -367,7 +378,10 @@ function layoutPlan(board, hand, inventory, layout, farm, rules) {
     const held = search(board, cards, drawn, goal, rules.cap)
     if (wantsReroll(held, hand, inventory, goal, rules)) best = held
   }
-  if (!reroll) best = addSpares(fillLayout(best, cards, goal, rules.cap), cards, goal, rules.cap, rules)
+  if (!reroll) {
+    best = fillLayout(best, cards, goal, rules.cap)
+    best = addSpares(best, releaseStored(best, cards, inventory, layout.cells), goal, rules.cap, rules)
+  }
   const placed = best.b.slice()
   const spend = []
   for (const { index, i } of best.moves) {

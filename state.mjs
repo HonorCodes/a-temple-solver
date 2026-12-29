@@ -38,16 +38,21 @@ export const medallions = {
   reward: ['Hayoxi', 'Rerolls one Architect reward on your board before you open the temple.'],
   waystone: ['Zantipi', 'Add a random Waystone modifier. Max 8.'],
 }
+export const mostModifiers = 8
 export function waystoneSettings(saved) {
-  const validCount = (n) => Number.isInteger(n) && n >= 0 && n <= 8
+  const validCount = (n) => Number.isInteger(n) && n >= 0 && n <= mostModifiers
   const active = validCount(saved?.active) ? saved.active : 0
-  const target = validCount(saved?.target) ? saved.target : 0
+  const limit = validCount(saved?.limit) ? saved.limit : mostModifiers
   const remaining = saved?.remaining
   return {
     active,
-    target,
+    limit,
     remaining: active && Number.isInteger(remaining) && remaining > 0 && remaining <= 10 ? remaining : 10,
   }
+}
+function savedWaystones(saved, limitSet) {
+  const turnedOff = limitSet === true && saved?.target === 0 && !saved.active
+  return waystoneSettings({ ...saved, limit: saved?.limit ?? (turnedOff ? 0 : saved?.target || undefined) })
 }
 
 export const initial = () => ({
@@ -73,9 +78,8 @@ export const initial = () => ({
   pending: null,
   turnStart: null,
   redraw: 0,
-  limitSet: false,
-  tryOne: false,
   skipReroll: false,
+  kept: [],
   sacrifice: false,
   unoffered: [],
   farm: defaultFarm,
@@ -126,8 +130,8 @@ export function restore(raw) {
     turnStart,
     redraw,
     limitSet,
-    tryOne,
     skipReroll,
+    kept,
     sacrifice,
     unoffered,
     farm,
@@ -169,7 +173,7 @@ export function restore(raw) {
     board: layout,
     hand: cards.map(cleanTile),
     inventory: items,
-    waystones: waystoneSettings(waystones),
+    waystones: savedWaystones(waystones, limitSet),
     turn,
     consoleUsed: consoleUsed === true,
     encounter:
@@ -194,19 +198,15 @@ export function restore(raw) {
         : null,
     turnStart: roomCount(turnStart) ? turnStart : null,
     redraw: roomCount(turnStart) && roomCount(redraw) && redraw <= 12 ? redraw : 0,
-    limitSet: limitSet === true,
-    tryOne: false,
     skipReroll: false,
+    kept: Array.isArray(kept) ? kept.filter((k) => items.includes(k)) : [],
     sacrifice: sacrifice === true || (encounter?.kind === 'altar' && !run && chamber(layout) >= 0),
     unoffered: Array.isArray(unoffered) ? [...new Set(unoffered.filter((i) => Number.isInteger(i) && layout[i]))] : [],
     run: null,
   }
   if (phase === 'plan' && (run || (state.pending && !cards.length))) state.run = restoreRun(state, run)
   if (!state.run && (layout[76]?.id !== 'path' || !(layout[76].mask & 4))) state.phase = 'setup'
-  if (state.phase === 'review') {
-    state.tryOne = tryOne === true
-    state.skipReroll = skipReroll === true
-  }
+  if (state.phase === 'review') state.skipReroll = skipReroll === true
   return state
 }
 export function demo() {
@@ -340,22 +340,11 @@ export function skipFight(board, state, step) {
   return valuableFarm(board, state.farm, atlasRules(state))
 }
 
-export function waystonePlan(state, plan, reroll = plan.reroll) {
-  const { active, target } = waystoneSettings(state.waystones)
-  const held = state.inventory.filter((k) => k === 'waystone').length
-  if (active === 8) return { use: 0, reason: 'Eight modifiers active' }
-  if (reroll) return { use: 0, reason: 'Finish the hand first' }
-  if (!forecast(plan.board, state.farm).count) return { use: 0, reason: 'Add bonus rooms first' }
-  if (!target && state.tryOne && held) return { use: 1, reason: 'One copy this run' }
-  if (!target) return { use: 0, reason: 'Limit off', suggest: held > 0 && !state.limitSet && !active }
-  return { use: Math.min(held, Math.max(0, target - active)), reason: 'Limit reached' }
-}
-
-function openTemple(settings, added) {
-  const { active, target, remaining } = waystoneSettings(settings)
+export function openTemple(settings, added = 0) {
+  const { active, limit, remaining } = waystoneSettings(settings)
   const count = active + added
-  if (!count || remaining === 1) return { active: Math.max(0, count - 1), target, remaining: 10 }
-  return { active: count, target, remaining: remaining - 1 }
+  if (!count || remaining === 1) return { active: Math.max(0, count - 1), limit, remaining: 10 }
+  return { active: count, limit, remaining: remaining - 1 }
 }
 
 const markPlaced = (before, board) =>
@@ -376,7 +365,6 @@ export function submitHand(state, board, reroll = false, added = 0) {
     hand: [],
     redraw: 0,
     rushed: false,
-    tryOne: false,
     skipReroll: false,
     sacrifice: false,
     unoffered: [],
@@ -387,17 +375,13 @@ export function submitHand(state, board, reroll = false, added = 0) {
 }
 
 export function medallionUse(state, plan, reroll = plan.reroll) {
-  const copy = reroll ? state.inventory.indexOf('reroll') : -1
-  const waystone = waystonePlan(state, plan, reroll)
-  const spent = new Set(plan.spend.map((s) => s.n))
-  let left = waystone.use
-  const inventory = state.inventory.filter((item, i) => {
-    if (i === copy || spent.has(i)) return false
-    if (item !== 'waystone' || !left) return true
-    left--
-    return false
-  })
-  return { inventory, waystone }
+  const { active, limit } = waystoneSettings(state.waystones)
+  const copies = (item) => state.inventory.flatMap((k, n) => (k === item ? [n] : []))
+  const added = reroll ? [] : copies('waystone').slice(0, Math.max(0, limit - active))
+  const used = new Set([...plan.spend.map(({ n }) => n), ...added])
+  if (reroll) used.add(copies('reroll')[0])
+  const left = state.inventory.flatMap((item, n) => (used.has(n) ? [] : [{ item, n }]))
+  return { left, inventory: left.map(({ item }) => item), added: added.length }
 }
 
 export function canRecordExposedRun(state) {
@@ -410,13 +394,17 @@ export function recordExposedRun(state) {
   return canRecordExposedRun(state) ? submitHand(state, state.board) : null
 }
 
-export function recordPlan(state, plan, reroll = false) {
+export function recordPlan(state, plan, reroll = false, thrown = []) {
   if (royalAtRisk(plan.board) && (!reroll || !royalAtRisk(state.board))) return null
   if (reroll && (!state.inventory.includes('reroll') || !plan.reroll || !plan.skipped.length)) return null
-  const { inventory, waystone } = medallionUse(state, plan, reroll)
+  const { left, added } = medallionUse(state, plan, reroll)
+  const applied = reroll ? [] : roomMedallions(state, plan)
+  const gone = new Set([...applied.map(({ n }) => n), ...thrown])
+  const board = plan.board.slice()
+  for (const { item, i } of applied) if (item === 'extra') board[i] = { ...board[i], extra: true }
   return {
-    ...submitHand(state, plan.board, reroll, waystone.use),
-    inventory,
+    ...submitHand(state, board, reroll, added),
+    inventory: left.filter(({ n }) => !gone.has(n)).map(({ item }) => item),
     redraw: reroll ? plan.skipped.length : 0,
     sacrifice: reroll && !plan.sacrifice && holdsCard(state, plan.board),
     unoffered: reroll ? state.unoffered : [],
@@ -476,35 +464,29 @@ export const canRerollReward = (c) =>
 export function roomMedallions(state, plan) {
   if (state.run || state.encounter || plan.reroll) return []
   const { board } = plan
-  const next = beginRun(board, state)
-  const actions = []
-  const fight = next.step === 'architect' && !doorsNeed(board) && !skipFight(board, state, next.step)
-  if (fight && state.inventory.includes('extra')) {
-    const i = architect(board)
-    if (!board[i].extra && !board[i].locked) actions.push({ item: 'extra', i })
+  const { step } = beginRun(board, state)
+  const boss = architect(board)
+  const fights = step === 'architect' && !doorsNeed(board) && !skipFight(board, state, step)
+  const tiles = {
+    extra: fights && !board[boss].extra && !board[boss].locked ? [boss] : [],
+    reward: [...reachable(board)].filter((i) => canRerollReward(board[i])),
   }
-  if (state.inventory.includes('reward')) {
-    const active = reachable(board)
-    const i = [...active].find((j) => canRerollReward(board[j]))
-    if (i !== undefined) actions.push({ item: 'reward', i })
+  const pair = (item) => {
+    const copies = state.inventory.flatMap((k, n) => (k === item ? [n] : []))
+    return tiles[item].slice(0, copies.length).map((i, k) => ({ item, i, n: copies[k] }))
   }
-  return actions
+  return [...pair('extra'), ...pair('reward')]
 }
 
-export function recordRoomMedallion(state, plan, item, i, result) {
-  if (!roomMedallions(state, plan).some((a) => a.item === item && a.i === i)) return null
-  if (item === 'reward' && (!restricted.includes(result) || result === 'access')) return null
-  const n = state.inventory.indexOf(item)
-  const inventory = state.inventory.filter((_, j) => j !== n)
-  const update = (layout) => {
-    const board = layout.slice()
-    board[i] = item === 'extra' ? { ...board[i], extra: true } : { ...tile(result), wanted: true }
-    return board
-  }
+export function recordRoomMedallion(state, plan, i, result) {
+  const action = roomMedallions(state, plan).find((a) => a.item === 'reward' && a.i === i)
+  if (!action || !restricted.includes(result) || result === 'access') return null
+  const { n } = action
+  const update = (board) => board.with(i, { ...tile(result), wanted: true })
   const spend = plan.spend.map((s) => (s.n > n ? { ...s, n: s.n - 1 } : s))
   const cards = plan.cards.map((c) => (c.source > n + 1 ? { ...c, source: c.source - 1 } : c))
   return {
-    patch: { board: update(state.board), inventory },
+    patch: { board: update(state.board), inventory: state.inventory.filter((_, j) => j !== n) },
     plan: { ...plan, board: update(plan.board), spend, cards },
   }
 }
@@ -596,6 +578,7 @@ export function completeRun(state, board) {
   return {
     ...finishRun({ ...state, board }),
     rushed: state.rush && !!state.run?.atziri,
+    kept: [],
     board,
     run: null,
     consoleUsed: false,

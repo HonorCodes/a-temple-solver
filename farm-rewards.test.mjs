@@ -22,9 +22,9 @@ import {
   restore,
   roomMedallions,
   skipFight,
-  waystonePlan,
+  medallionUse,
 } from './state.mjs'
-import { spareMedallion } from './wishes.mjs'
+import { advise } from './visits.mjs'
 import { encounterPlan, newEncounter } from './encounters.mjs'
 
 function established() {
@@ -90,20 +90,20 @@ test('reroll a losing conversion and play a valuable one', () => {
 })
 
 test('use the console early and preserve a productive farm well before the room target', () => {
-  const state = { ...initial(), snake: false, inventory: ['extra', 'waystone'], waystones: { active: 0, target: 1 } }
+  const state = { ...initial(), snake: false, inventory: ['extra', 'waystone'], waystones: { active: 0, limit: 1 } }
   const board = start()
   board[58] = tile('architect')
   assert.equal(beginRun(board).step, 'update')
   const plan = solve(board, [tile('smithy')], state.inventory)
   assert.equal(beginRun(plan.board).step, 'architect')
   assert.equal(skipFight(plan.board, state, 'architect'), false)
-  assert.deepEqual(roomMedallions(state, plan), [{ item: 'extra', i: 58 }])
-  assert.equal(waystonePlan(state, plan).use, 1)
-  const mature = { board: established() }
+  assert.deepEqual(roomMedallions(state, plan), [{ item: 'extra', i: 58, n: 0 }])
+  assert.equal(medallionUse(state, plan).added, 1)
+  const mature = { board: established(), spend: [] }
   assert.equal(beginRun(mature.board).step, 'architect')
   assert.equal(skipFight(mature.board, state, 'architect'), true)
   assert.deepEqual(roomMedallions(state, mature), [])
-  assert.equal(waystonePlan(state, mature).use, 1)
+  assert.equal(medallionUse(state, mature).added, 1)
   assert.equal(skipFight(mature.board, { ...state, rush: true }, 'architect'), false)
   assert.equal(afterRun(mature.board).board[75].id, 'architect')
   assert.equal(afterRun(mature.board, { architectDefeated: true }).board[75], null)
@@ -201,10 +201,12 @@ test('Smithies saves core medallions and avoids a fight for unwanted offers', ()
   const state = forgePlan([], ['extra', 'add:smithy', 'add:smithy', 'add:golem', 'add:generator', 'upgrade'])
   state.board[67] = tile('architect')
   assert.equal(skipFight(state.board, state, 'architect'), true)
+  const thrown = () => advise(state, { board: state.board, spend: [] }).discards.map(({ item }) => item)
   assert.deepEqual(roomMedallions(state, { board: state.board }), [])
-  assert.equal(spareMedallion(state).item, 'extra')
+  for (const [i, id] of [[75, 'golem'], [77, 'commander']]) state.board[i] = tile(id, 3)
+  assert.deepEqual(thrown(), ['extra'])
   state.inventory[0] = 'add:golem'
-  assert.equal(spareMedallion(state), null)
+  assert.deepEqual(thrown(), [])
   assert.equal(skipFight(state.board, { ...state, smithies: false }, 'architect'), false)
 })
 
