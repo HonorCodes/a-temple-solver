@@ -569,6 +569,8 @@ function planningHint() {
   if (royalAtRisk(state.board) || beginRun(state.board, state).step === 'atziri') return rushNote(state.board)
   return recoveryHint() || chainHint(state.board)
 }
+const architectToo = (board) =>
+  meetsArchitect(board) && !skipFight(board, { ...state, run: { atziri: true } }, 'architect')
 const lockedDetail =
   'The Architect and Royal Access open once you complete half of the temple’s rooms. Paths don’t count, and you can’t reach rooms behind those doors.'
 function routeStatus(route, board) {
@@ -615,7 +617,7 @@ function rushAction(route, board) {
     'Complete the ritual at ' +
     at +
     (route.target === atziriDoor ? '. Defeat Atziri.' : '. Enter at E1 and defeat Atziri.') +
-    (meetsArchitect(board) ? ' Then take the Architect at ' + coord(architect(board)) + ' too.' : '')
+    (architectToo(board) ? ' Then take the Architect at ' + coord(architect(board)) + ' too.' : '')
   )
 }
 function rushNote(board) {
@@ -1044,7 +1046,7 @@ function sacrificeCard() {
 }
 const secondFree = 'Two bosses in one run cost no more rooms than one.'
 function skipAtziri(board = state.board) {
-  const both = meetsArchitect(board)
+  const both = architectToo(board)
   const detail =
     'Killing Atziri can cost you extra rooms. Royal Access usually disappears even if you skip the fight.' +
     (both ? ' If you do fight her, take the Architect too. ' + secondFree : '')
