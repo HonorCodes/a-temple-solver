@@ -6,6 +6,7 @@ import { restricted } from './rooms.mjs'
 import {
   applyEncounter,
   completeRun,
+  emptyTemple,
   leaveBoss,
   medallionUse,
   planTurn,
@@ -17,6 +18,7 @@ import {
 import { finishTurn } from './visits.mjs'
 
 const newHand = 5
+const fullHand = 6
 const entrance = 76
 const barracks = ['legion', 'transcendent']
 const kind = ({ id, mask }) => (id === 'path' ? id + mask : id)
@@ -27,11 +29,8 @@ const counted = (pairs) => joined(pairs.flatMap(([list, word]) => (list?.length 
 const isRed = (c) => c?.id === 'sacrificial'
 const isOwnRoom = ({ id }) => id !== 'architect' && !restricted.includes(id)
 const nothing = { moves: [], cards: [], spend: [] }
-function hasOpenTurn({ phase, hand, seen, begun, turnStart, redraw, run, encounter }) {
-  if (run || encounter || redraw) return false
-  return phase === 'review' || !!begun || Number.isInteger(turnStart) || (hand.length > 0 && !!seen?.at(-1))
-}
 const storedCard = (item) => (item.startsWith('add:') ? [{ card: tile(item.slice(4)), item }] : [])
+const hasOpenTurn = ({ phase, solved, run, encounter }) => !run && !encounter && (phase === 'review' || !!solved)
 
 function without(list, known) {
   const left = known.slice()
@@ -99,7 +98,7 @@ function contradicts(state, plan, { seen, used, cards, hand, strange, shown }) {
   const thrownIn = plan.moves.some(({ i, after }) => !after && i === plan.sacrifice?.i)
   const vanished = hand.length - cards.length + strange - covered - Number(thrownIn)
   const bought = used.flatMap(storedCard).length
-  const shuffled = !!state.seen?.at(-1) && outOfOrder(shown, state.hand.map(kind)) > strange + bought
+  const shuffled = outOfOrder(shown, state.hand.map(kind)) > strange + bought
   return { misfit: strange > 0 || vanished > 0, shuffled }
 }
 
@@ -124,13 +123,21 @@ function readTurn(state, plan, picture) {
   return { seen, added, gone, used, found, cards, shown, placed, hand, strange, stray, rerolled }
 }
 
+function matchesTyped({ hand: typed }, { cards, shown, placed, hand, gone }, bought) {
+  const absent = without(hand.map(kind), shown).length
+  const tooMany = cards.length + placed.length > fullHand + bought
+  return !tooMany && absent * 2 < typed.length && (gone < 2 || typed.length > 2)
+}
+
 function isSameTurn(state, plan, read) {
   const { added, gone, used, found, cards, strange, stray, rerolled } = read
+  const bought = used.flatMap(storedCard).length
+  const held = state.typed ? Math.max(fullHand, state.hand.length) : state.hand.length
+  const most = held + bought - added.length
+  if (cards && rerolled) return !gone && stray < 2 && cards.length <= most
+  if (cards && state.typed) return matchesTyped(state, read, bought)
   if (gone > 1 || stray > 1) return false
   if (!cards) return !gone
-  const most = state.hand.length + used.flatMap(storedCard).length - added.length
-  if (rerolled) return !gone && cards.length <= most
-  if (cards.length < newHand && !state.seen?.at(-1)) return true
   const { misfit, shuffled } = contradicts(state, plan, read)
   return strange < 2 && cards.length < most + 2 && !(misfit && (found || shuffled))
 }
@@ -317,6 +324,11 @@ function leaveTemple(played, seen) {
   return { ...run, architectDefeated: down }
 }
 
+function isOtherTemple({ board }, { board: seen }) {
+  const known = board.flatMap((c, i) => (c && i !== entrance && c.id !== 'architect' && seen[i] !== undefined ? [i] : []))
+  return known.filter((i) => seen[i]?.id === board[i].id).length * 2 < known.length
+}
+
 function nextTurn(state, plan, photo) {
   if (!photo.board) return null
   const waiting = hasOpenTurn(state)
@@ -324,8 +336,9 @@ function nextTurn(state, plan, photo) {
   const picture = findBoss(played, photo)
   const cards = picture.hand?.length ?? 0
   const { stray, used } = readTurn(waiting ? state : { ...played, hand: [] }, waiting ? plan : nothing, picture)
-  const drawn = Math.max(0, 6 - cards) + (used.includes('reroll') ? 6 : 0)
+  const drawn = Math.max(0, fullHand - cards) + (used.includes('reroll') ? fullHand : 0)
   const missed = stray > drawn + 1
+  if (missed && isOtherTemple(state, picture)) return takeOver(emptyTemple(state), photo)
   const run = leaveTemple(played, picture.board)
   const closed = { ...played, run, ...(missed ? { pending: null } : {}) }
   const tiles = settleTiles(picture, runLayout(closed).board, atlasRules(state).cap)
@@ -440,14 +453,23 @@ export function printOf({ board, hand, inventory, rewards, lit }) {
   return print
 }
 
-export function understand(state, plan, picture) {
+const remember = (next, print, hand) => ({
+  ...next,
+  seen: [...next.seen, print].slice(-10),
+  typed: !hand && next.typed,
+  solved: next.phase === 'review' || next.solved,
+})
+
+export function understand(current, plan, picture) {
+  const example = { ...emptyTemple(current), turn: 1, farm: { ...current.farm, history: [] } }
+  const state = current.example ? example : current
   const { seen = [] } = state
   const print = picture.print ?? printOf(picture)
   if ((picture.hand?.length || picture.rewards) && seen.slice(0, -1).includes(print))
     return { next: state, note: 'You already used this screenshot. Take a new one.' }
   const story = tell(state, plan, picture)
   if (!story?.next) return story
-  const next = story.next === state ? state : { ...story.next, seen: [...story.next.seen, print].slice(-10) }
+  const next = story.next === state ? state : remember(story.next, print, picture.hand)
   return { ...story, next, note: story.note + unseen(next, picture) }
 }
 

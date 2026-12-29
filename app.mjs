@@ -180,6 +180,7 @@ function change(patch, nextPlan = null, pendingPlan = null) {
   state = { ...state, ...patch }
   if (pendingPlan) pendingPlan.snapshot = state
   if (state.phase !== 'review') state.skipReroll = false
+  else state.solved = true
   view = 'plan'
   plan = nextPlan
   goal = null
@@ -2131,10 +2132,10 @@ function handAdd(c) {
   const hand = [...state.hand, c]
   if (hand.length === state.redraw && (!state.rush || bossRoute(state.board).tiles.length)) {
     enlarged = false
-    change({ hand, phase: 'review', redraw: 0 })
+    change({ hand, typed: true, phase: 'review', redraw: 0 })
     return reveal('.map')
   }
-  change({ hand })
+  change({ hand, typed: true })
 }
 function updateModifiers() {
   const list = $('#modifierList')
@@ -2676,9 +2677,9 @@ function act(action) {
     case 'pathOffer':
       return handAdd(tile('path', 1, i))
     case 'remove':
-      return change({ hand: state.hand.filter((_, n) => n !== i) })
+      return change({ hand: state.hand.filter((_, n) => n !== i), typed: true })
     case 'clear':
-      return change({ hand: [], sacrifice: false, unoffered: [] })
+      return change({ hand: [], typed: true, sacrifice: false, unoffered: [] })
     case 'medals':
       return showMedals()
     case 'spare': {

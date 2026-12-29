@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { afterRun, atlasRules, forecast, paths, place, playMoves, reachable, start, tile } from './engine.mjs'
 import { looseTiles } from './connections.mjs'
 import { medallionRooms, offered } from './rooms.mjs'
-import { applyEncounter, completeRun, initial, medallionUse, planTurn, restore } from './state.mjs'
+import { applyEncounter, completeRun, demo, initial, medallionUse, planTurn, restore, submitHand } from './state.mjs'
 import { newEncounter, planEncounter } from './encounters.mjs'
 import { rebuild } from './connections.mjs'
 import { finishTurn } from './visits.mjs'
@@ -431,7 +431,7 @@ test('several turns without the solver start over from the picture', () => {
 test('a screenshot that was already used changes nothing', () => {
   const state = reviewing(farm, hand('garrison', 'armoury', 15), ['lock'])
   const first = photo(state.board, state.hand, ['lock'])
-  const start = understand({ ...state, hand: [] }, null, first).next
+  const start = understand({ ...state, phase: 'plan', hand: [] }, null, first).next
   const plan = planTurn(start)
   const second = photo(plan.board.with(at('F8'), null), fresh, [])
   const { next } = understand(start, plan, second)
@@ -456,10 +456,47 @@ test('tapping Cards or Edit does not lose the turn, typed cards are no turn', ()
   const placed = understand(next, planTurn(next), photo(planTurn(next).board, [], ['lock'])).next
   assert.deepEqual([placed.hand, placed.turn], [[], next.turn])
   assert.equal(understand({ ...placed, phase: 'plan' }, null, played).next.turn, next.turn + 1, 'every card was down already')
-  const redrawn = { ...placed, phase: 'plan', redraw: 5, turnStart: 3 }
+  const redrawn = { ...placed, ...submitHand(placed, placed.board, true), redraw: 5 }
   assert.equal(understand(redrawn, null, photo(placed.board, fresh.slice(0, 5), ['lock'])).next.turn, next.turn, 'waiting for new cards from Puhuarte')
   const typed = { ...reviewing(farm, hand('garrison'), []), phase: 'plan' }
   assert.equal(understand(typed, null, photo(typed.board, fresh, [])).next.turn, 7)
+})
+
+test('cards he typed himself never book a turn by mistake', () => {
+  const typing = (cards, more) => ({ ...reviewing(farm, cards, ['lock']), typed: true, solved: true, ...more })
+  const whole = photo(temple(farm), fresh, ['lock'])
+  const turnAfter = (state, picture) => understand(state, state.phase === 'review' ? planTurn(state) : null, picture).next.turn
+  assert.equal(turnAfter(typing(fresh.slice(0, 2)), whole), 7, 'two of six, then the whole hand')
+  assert.equal(turnAfter(typing([...fresh.slice(1), tile('smithy')]), whole), 7, 'one typo, another order')
+  const half = typing(hand('garrison', 'armoury'))
+  const plan = planTurn(half)
+  assert.equal(plan.moves.length, 2)
+  assert.equal(turnAfter(half, photo(plan.board, hand('vault', 5, 10, 'synth'), ['lock'])), 7, 'both placed, four cards he never typed')
+  assert.equal(turnAfter(half, photo(plan.board, fresh, ['lock'])), 8, 'both placed and six new cards')
+  assert.equal(turnAfter(typing(hand('garrison', 'armoury', 'commander', 'smithy', 'golem', 'synth')), whole), 8, 'nothing he typed is left')
+  assert.equal(turnAfter({ ...typing(hand('garrison')), board: temple(farm + ' D6:vault C8:synth') }, whole), 8, 'two rooms gone')
+  const waiting = { ...typing(fresh.slice(0, 2)), phase: 'plan', solved: false }
+  assert.equal(turnAfter(waiting, whole), 7, 'cards he was still typing')
+})
+
+test('his first picture after the example starts his own temple', () => {
+  const example = { ...demo(), rush: true, phase: 'review', solved: true, turn: 2, farm: { ...demo().farm, history: [{ before: 1, sent: 2, kept: 2 }] } }
+  const own = temple(farm)
+  const { next, note } = understand(example, planTurn(example), photo(own, fresh, ['lock']))
+  assert.equal(note, 'Read 9 tiles, 6 cards and 1 medallion.')
+  assert.deepEqual([next.turn, next.example, next.phase, next.farm.history, next.rush, next.inventory], [1, false, 'review', [], true, ['lock']])
+  assert.deepEqual(next.board.map((c) => c?.id ?? null), own.map((c) => c?.id ?? null))
+  const visit = understand(example, null, offer(['reward', 'access'], ['D2', 'F3'], temple(consoleLayout)))
+  assert.deepEqual([visit.note, visit.next.encounter.placed], ['Read 2 rewards and 2 lit tiles.', undefined])
+  assert.equal(restore(JSON.stringify(demo())).example, true)
+})
+
+test('a temple of another character is not a turn with many losses', () => {
+  const state = reviewing('E4-E8:path D8:golem F8:garrison D7:commander F6:armoury G6:smithy D5:vault A2:architect', hand('garrison'), ['lock'])
+  const other = temple('D9:path C9-C5:path B5:golem B6:garrison A6:commander D5:synth D6:surgeon H4:alchemy I4:thaumaturge I1:architect')
+  const { next, note } = understand(state, planTurn(state), photo(other, fresh, null))
+  assert.match(note, /^Read \d+ tiles and 6 cards\.$/)
+  assert.deepEqual([next.turn, next.inventory, next.farm.history.length], [7, [], 0])
 })
 
 test('rooms he never placed are not lost, and cards he put elsewhere are not missing turns', () => {
@@ -527,7 +564,7 @@ test('a new hand that happens to look like the old one is still a new hand', () 
   assert.equal(understand(known, plan, photo(board, misread, [])).next.turn, 1, 'one misread card, everything else in its old order')
   const twin = known.hand.with(0, known.hand[4])
   assert.equal(understand(known, plan, photo(temple(farm), twin, [])).next.turn, 1, 'a misread card that equals a later one')
-  const typed = { ...known, seen: [], hand: known.hand.slice().reverse() }
+  const typed = { ...known, typed: true, hand: known.hand.slice().reverse() }
   const typo = photo(temple(farm), known.hand.with(3, tile('corruption')), [])
   assert.equal(understand(typed, planTurn(typed), typo).next.turn, 1, 'cards he typed in have no order')
 })

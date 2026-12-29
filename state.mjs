@@ -81,6 +81,9 @@ export const initial = () => ({
   turnStart: null,
   begun: null,
   seen: [],
+  typed: false,
+  solved: false,
+  example: false,
   redraw: 0,
   skipReroll: false,
   kept: [],
@@ -150,6 +153,9 @@ export function restore(raw) {
     turnStart,
     begun,
     seen,
+    typed,
+    solved,
+    example,
     redraw,
     limitSet,
     skipReroll,
@@ -217,6 +223,9 @@ export function restore(raw) {
     turnStart: roomCount(turnStart) ? turnStart : null,
     begun: restoreBeginning(begun),
     seen: Array.isArray(seen) ? seen.filter(Number.isInteger).slice(-10) : [],
+    typed: typed !== false,
+    solved: solved === true || phase === 'review',
+    example: example === true,
     redraw: roomCount(turnStart) && roomCount(redraw) && redraw <= 12 ? redraw : 0,
     skipReroll: false,
     kept: Array.isArray(kept) ? kept.filter((k) => items.includes(k)) : [],
@@ -250,8 +259,27 @@ export function demo() {
     tile('path', 1, 12),
   ]
   s.inventory = ['lock', 'upgrade']
+  s.example = true
   return s
 }
+export const emptyTemple = (state) => ({
+  ...state,
+  board: start(),
+  hand: [],
+  inventory: [],
+  phase: 'setup',
+  run: null,
+  encounter: null,
+  pending: null,
+  begun: null,
+  turnStart: null,
+  consoleUsed: false,
+  sacrifice: false,
+  unoffered: [],
+  typed: false,
+  solved: false,
+  example: false,
+})
 
 export function editTile(board, i, card, cap = 3) {
   const next = board.slice()
@@ -388,6 +416,8 @@ export function submitHand(state, board, reroll = false, added = 0) {
     ...trackTurn(state, board, reroll),
     begun: null,
     seen: [...(state.seen ?? []), movedOn],
+    typed: false,
+    solved: false,
     waystones: reroll ? state.waystones : openTemple(state.waystones, added),
     board: reroll ? placed : placed.map(forgetProof),
     hand: [],
