@@ -134,9 +134,9 @@ Rush favors the quickest route to another vault opening. It builds the road with
 
 **Leftover rooms go beside the road.** The temple drops loose ends first, so those rooms go before your road does. Skip them if you want fewer rooms to clear.
 
-**Can you reach both bosses? Fight both in the same run.** The second one costs no extra rooms. Start with Atziri, then take the Architect and place his rewards.
+**Can you reach both bosses? Fight both in the same run.** The second one costs no extra rooms, and the order doesn’t matter.
 
-**Once Atziri is down, it’s time to switch.** Rush only builds a road. Full Temple and Smithies use that road and fill your temple with rooms. Pick one right on the screen, or stay in Rush for her next kill.
+**Once Atziri is down, it’s time to switch.** Rush only builds a road. Full Temple and Smithies use that road and fill your temple with rooms. Pick one right on the screen, or stay in Rush to kill her again.
 
 On equally fast routes, Rush favors nearby currency, gems and useful modifiers. It can use a spare card for loot without spending a medallion or delaying the fight. No confirmed room bonus raises the drop rate of either Lineage gem.
 

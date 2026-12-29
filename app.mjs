@@ -570,7 +570,9 @@ function planningHint() {
   return recoveryHint() || chainHint(state.board)
 }
 const architectToo = (board) =>
-  meetsArchitect(board) && !skipFight(board, { ...state, run: { atziri: true } }, 'architect')
+  !state.consoleUsed &&
+  meetsArchitect(board) &&
+  !skipFight(board, { ...state, run: { atziri: true } }, 'architect')
 const lockedDetail =
   'The Architect and Royal Access open once you complete half of the temple’s rooms. Paths don’t count, and you can’t reach rooms behind those doors.'
 function routeStatus(route, board) {
@@ -648,7 +650,7 @@ function rushNote(board) {
 function rushDone() {
   if (!state.rushed || !state.rush) return ''
   const detail =
-    'Rush only builds a road, so your temple stays small. The other strategies use that road and fill your temple with rooms. Stay in Rush if you want her next kill.'
+    'Rush only builds a road, so your temple stays small. The other strategies use that road and fill your temple with rooms. Stay in Rush if you want to kill her again.'
   return `<div class="rushNote switchNow"><strong>${hint('Atziri is down. Time to switch your strategy.', detail)}</strong>
     <div class="chips">${button('farm', glyph('vault') + ' Full Temple', 'small')}${button('smithies', glyph('smithy') + ' Smithies', 'small')}${button('rushAgain', 'Rush again', 'small')}</div></div>`
 }
@@ -1052,10 +1054,12 @@ function skipAtziri(board = state.board) {
     (both ? ' If you do fight her, take the Architect too. ' + secondFree : '')
   return `<div class="rushNote"><strong>${hint(both ? 'Skip both bosses' : 'Skip Atziri', detail)}</strong></div>`
 }
-function secondBoss(skip) {
-  const advice = skip
-    ? hint('Leave the Architect alive', 'Your temple is built around the place where he stands. If you defeat him, he moves.')
-    : hint('Take the Architect too', secondFree + ' His console has more rewards for your temple.')
+function secondBoss(atziri, skip) {
+  const advice = atziri
+    ? hint('Take Atziri too', secondFree)
+    : skip
+      ? hint('Leave the Architect alive', 'Your temple is built around the place where he stands. If you defeat him, he moves.')
+      : hint('Take the Architect too', secondFree + ' His console has more rewards for your temple.')
   return `<div class="rushNote"><strong>${advice}</strong></div>`
 }
 function architectAdvice(board) {
@@ -1075,6 +1079,7 @@ function bossPanel() {
   const atziri = state.run.step === 'atziri'
   const boss = atziri ? 'Atziri' : 'Architect'
   const skip = skipFight(state.board, state, state.run.step)
+  const second = atziri ? state.run.architectDefeated : state.run.atziri
   const defeated = atziri ? 'defeated' : 'trigger:console'
   const room = atziri ? state.board.findIndex((c) => c?.id === 'access') : architect(state.board)
   return `<div class="runBoss">${glyph(state.run.step)}<div><h2>${atziri ? 'Atziri' : 'The Architect'}</h2>
@@ -1082,9 +1087,10 @@ function bossPanel() {
     ${sacrificeCard()}
     ${visitRooms(state.board)}
     ${state.rush ? '' : preserve(state.board)}
-    ${atziri ? (skip ? skipAtziri() : '') : state.run.atziri ? secondBoss(skip) : architectAdvice(state.board)}
+    ${second ? secondBoss(atziri, skip) : atziri ? (skip ? skipAtziri() : '') : architectAdvice(state.board)}
     <div class="cta">${button(skip ? 'skipBoss' : defeated, icon('check') + (skip ? ' Skipped the fight' : ' ' + boss + ' defeated'), 'primary')}</div>
-    ${button(skip ? defeated : 'skipBoss', skip ? boss + ' defeated' : 'Skipped the fight', 'small finish')}`
+    ${button(skip ? defeated : 'skipBoss', skip ? boss + ' defeated' : 'Skipped the fight', 'small finish')}
+    ${atziri && architectToo(state.board) ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(architect(state.board)), 'small') : ''}`
 }
 function tierChange(i, before, after) {
   return `<div class="lossRow">${glyph(after.id)}<span>${rooms[after.id].name} · ${coord(i)}</span><strong>${roman[before.t]} → ${roman[after.t]}</strong></div>`
@@ -1419,12 +1425,12 @@ function visitRooms(board) {
   )
 }
 
-function preserve(board) {
+function preserve(board, spare = []) {
   const active = reachable(board)
   const groups = new Map()
   for (const i of active) {
     const name = device(board[i])
-    if (!name || board[i].locked) continue
+    if (!name || board[i].locked || spare.some((m) => m.i === i)) continue
     if (!groups.has(name)) groups.set(name, [])
     groups.get(name).push(coord(i))
   }
@@ -1586,7 +1592,7 @@ function review() {
     )
   const shut = plan.route?.stage === 'atziri' && plan.route.ready && doorsNeed(plan.board) > 0
   const skip = !moves && !reroll && !shut && (state.hand.length || state.rush)
-  const keepRooms = state.rush || reroll ? '' : preserve(plan.board)
+  const keepRooms = state.rush || reroll ? '' : preserve(plan.board, plan.moves.filter((m) => m.side))
   const visit = reroll ? '' : visitRooms(plan.board)
   const looking = wishList(plan)
   const actions = roomMedallions(state, plan)
@@ -1603,7 +1609,7 @@ function review() {
         ? ''
         : architectAdvice(plan.board) || chainHint(plan.board, keep) || recoveryHint()
   return `<h2>Turn ${state.turn}</h2>
-    <div class="actions" aria-live="polite">${route ? '<h3 class="order">Place in this order</h3>' + route : ''}
+    <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in this order</h3>' + route : ''}
     ${sides ? `<h3 class="order">${sideTitle}</h3>${sides}` : ''}
     ${refusals()}
     ${spend}
@@ -1720,7 +1726,10 @@ function dialog(title, html) {
   target.focus({ preventScroll: true })
 }
 const atConsole = () =>
-  state.encounter ? state.encounter.kind === 'console' : state.run?.step === 'architect' && canUseConsole(state)
+  state.encounter
+    ? state.encounter.kind === 'console'
+    : canUseConsole(state) &&
+      (state.run?.step === 'architect' || (state.run?.step === 'atziri' && meetsArchitect(state.board)))
 function captureBlock() {
   if (atConsole()) return ''
   if (state.encounter) return 'Finish the Sacrifice Room first, then paste again.'

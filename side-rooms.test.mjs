@@ -69,6 +69,17 @@ test('side rooms use drawn cards only and stop when the road has enough of them'
   assert.ok(calculatePlan(rushing('E4-E8:path B2:architect', cards)).moves.length === 3)
 })
 
+test('a side room never closes a loop that puts the road itself at risk', () => {
+  const box = 'E3-E8:path D6:path C6:path B6:path B7:path B8:path C8:path E2:architect'
+  const state = rushing(box, hand('garrison', 'vault', 'alchemy', 'synth', 'surgeon'))
+  const before = loose(state.board)
+  const plan = calculatePlan(state)
+  const added = sides(plan).map((m) => m.i)
+  assert.ok(added.length >= 3)
+  assert.deepEqual(loose(replay(state, plan)).sort(), [...before, ...added].sort())
+  assert.ok(before.length + added.length <= 6)
+})
+
 test('side rooms never make the way to a boss longer, close a door or open Royal Access early', () => {
   let seed = 41
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
@@ -129,6 +140,33 @@ test('tiles that take the losses come last in every strategy and hold nothing up
     for (const { index, i } of plan.moves)
       if (plan.cards[index].id === 'path' && loose(board).includes(i) && !cells[i]) assert.ok(last.some((m) => m.i === i), mode + ' ' + coord(i))
   }
+})
+
+test('a spare tile others are built on stays in place, the rest still goes last', () => {
+  let seed = 97
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+  const pick = (list) => list[Math.floor(random() * list.length)]
+  const rooms = offered.filter((id) => id !== 'path' && id !== 'sacrifice')
+  let kept = 0
+  for (const more of [{}, { smithies: true }]) {
+    let board = temple('E8:path C2:architect')
+    for (let turn = 0; turn < 14; turn++) {
+      const cards = Array.from({ length: 6 }, () => (random() < 0.4 ? tile('path', 1, pick(paths)) : tile(pick(rooms))))
+      const state = { ...rushing('E8:path', cards), rush: false, atlasReady: true, ...more, board }
+      const plan = planTurn(state)
+      board = replay(state, plan)
+      assert.deepEqual(ids(board), ids(plan.board))
+      const last = sides(plan)
+      assert.deepEqual(plan.moves.slice(plan.moves.length - last.length), last)
+      const paved = plan.moves.filter((m) => !m.side && plan.cards[m.index].id === 'path' && loose(board).includes(m.i))
+      if (paved.length && last.length) kept++
+      for (const m of paved) {
+        const later = { ...plan, moves: [...plan.moves.filter((x) => x !== m), m] }
+        assert.throws(() => assert.deepEqual(replay(state, later), board), coord(m.i) + ' could have gone last')
+      }
+    }
+  }
+  assert.ok(kept, 'some turns need both')
 })
 
 test('a room of the layout or a forge never counts as a spare tile', () => {

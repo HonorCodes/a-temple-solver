@@ -451,7 +451,7 @@ function addSideRooms(state, cards, cap) {
   const spare = remaining.filter((n) => cards[n].id !== 'path' && !cards[n].source)
   const beside = [...options(board, active)].filter(([i]) => i >= lowerRows && !route.tiles.includes(i))
   const takesLosses = (next) =>
-    !next.exposed && next.active.size === active.size + 1 && looseTiles(next.board, next.active).length > loose
+    !next.exposed && next.active.size === active.size + 1 && looseTiles(next.board, next.active).length === loose + 1
   const choices = [...placements({ ...state, remaining: spare }, cards, cap, beside)].filter(takesLosses)
   const need = doorsNeed(board)
   for (const next of choices.sort((a, b) => bonuses(b) - bonuses(a))) {

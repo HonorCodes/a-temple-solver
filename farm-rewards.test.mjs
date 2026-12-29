@@ -138,13 +138,17 @@ test('offer Royal Access on request after Atlas completion and respect a deliber
 
 test('a crowded temple is told to keep building until rooms outnumber the Paths', () => {
   const board = start()
-  for (let i = 0; i < 81; i++) if (i % 9 >= 1 && i % 9 <= 4) board[i] = tile('path')
-  const rules = atlasRules({ atlasReady: true })
-  assert.equal(recoveryPlan(board, defaultFarm, rules).action, 'crowded')
-  for (let i = 67; i >= 22; i -= 9) board[i + 1] = tile('legion', 3)
-  assert.equal(recoveryPlan(board, defaultFarm, rules).action, 'crowded')
-  for (let i = 54; i >= 1; i -= 9) board[i + 1] = board[i + 2] = board[i] = tile('garrison')
-  assert.notEqual(recoveryPlan(board, defaultFarm, rules)?.action, 'crowded')
+  for (const i of [67, 58, 49, 31, 22, 13]) board[i] = tile('path')
+  for (let i = 36; i < 45; i++) board[i] = tile('path')
+  const advice = () => recoveryPlan(board, defaultFarm, atlasRules({ atlasReady: true }))
+  assert.deepEqual(advice(), { action: 'crowded', paths: 15 })
+  const beside = [27, 28, 29, 30, 32, 33, 34, 35, 45, 46, 47, 48, 50, 51, 52]
+  for (const i of beside.slice(0, -1)) board[i] = tile('vault')
+  assert.equal(advice().action, 'crowded')
+  board[8] = tile('vault')
+  assert.equal(advice().action, 'crowded', 'a room that is cut off does not count')
+  board[beside.at(-1)] = tile('vault')
+  assert.equal(advice(), null)
 })
 
 function forgePlan(ids, inventory = []) {

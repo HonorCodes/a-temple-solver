@@ -294,11 +294,16 @@ function sparesLast(state, plan, cells) {
     if (cells) return isMatch(cells[i], plan.board[i])
     return state.smithies ? forgeRooms.has(id) : id !== 'path'
   }
-  const spare = plan.moves.filter((m) => loose.has(m.i) && !wanted(m))
-  if (!spare.length) return plan
-  const moves = plan.moves.filter((m) => !spare.includes(m)).concat(spare.map((m) => ({ ...m, side: true })))
-  const built = (order) => JSON.stringify(build(state, plan, order))
-  return built(moves) === built(plan.moves) ? { ...plan, moves } : plan
+  const built = (moves) => JSON.stringify(build(state, plan, moves))
+  const goal = built(plan.moves)
+  let first = plan.moves
+  let last = []
+  for (const move of first.filter((m) => loose.has(m.i) && !wanted(m)).reverse()) {
+    const rest = first.filter((m) => m !== move)
+    const spare = [{ ...move, side: true }, ...last]
+    if (built([...rest, ...spare]) === goal) [first, last] = [rest, spare]
+  }
+  return { ...plan, moves: [...first, ...last] }
 }
 
 export function planTurn(state) {
@@ -307,7 +312,8 @@ export function planTurn(state) {
   return state.hand && !plan.route ? sparesLast(state, plan, layout?.cells) : plan
 }
 
-export const meetsArchitect = (board) => reachable(board).has(architect(board)) && !doorsNeed(board)
+const nearArchitect = (board) => reachable(board).has(architect(board))
+export const meetsArchitect = (board) => nearArchitect(board) && !doorsNeed(board)
 
 function needsArchitect(board, state) {
   const layout = layoutInUse({ ...state, board, hand: [] })
@@ -318,13 +324,14 @@ function needsArchitect(board, state) {
 
 export function leaveBoss({ run, board, consoleUsed }, defeated) {
   const atziri = run.atziri || (defeated && run.step === 'atziri')
-  const second = atziri && run.step === 'atziri' && !consoleUsed && meetsArchitect(board)
+  const second = atziri && run.step === 'atziri' && !consoleUsed && nearArchitect(board)
   return { ...run, atziri, step: second ? 'architect' : 'update' }
 }
 
 export function skipFight(board, state, step) {
   if (state.rush || step === 'update') return false
   if (step === 'architect' && state.run?.atziri) return needsArchitect(board, state)
+  if (step === 'atziri' && state.run?.architectDefeated) return false
   if (step === 'architect' && doorsNeed(board)) return true
   const layout = step === 'architect' && layoutInUse({ ...state, board, hand: [] })
   if (layout) return !layout.moveBoss
@@ -495,8 +502,9 @@ export function recordRoomMedallion(state, plan, item, i, result) {
 function restoreRun(state, saved) {
   const { board, consoleUsed } = state
   const run = beginRun(board, state)
-  if (consoleUsed || saved?.step === 'update') run.step = 'update'
-  else if (saved?.step === 'architect' && saved.atziri === true && meetsArchitect(board)) run.step = 'architect'
+  const met = saved?.atziri === true
+  if (met && saved.step === 'architect' && nearArchitect(board)) run.step = 'architect'
+  else if (met || saved?.step === 'update' || (consoleUsed && saved?.step !== 'atziri')) run.step = 'update'
   run.architectDefeated = consoleUsed && (!saved || saved.architectDefeated === true)
   run.atziri = saved?.atziri === true
   run.sacrificed = saved?.sacrificed === true
@@ -598,9 +606,10 @@ export function applyEncounter(state, board) {
   if (consoleUsed) {
     if (state.rush && pending) pending = { ...pending, rush: true }
     const rewards = board.flatMap((c, i) => (c && !state.board[i] ? [i] : []))
+    const entered = run ?? beginRun(state.board)
     run = {
-      ...(run ?? beginRun(state.board)),
-      step: 'update',
+      ...entered,
+      step: entered.step === 'atziri' ? 'atziri' : 'update',
       rewards,
       architectDefeated: state.encounter.area !== 'Present',
     }

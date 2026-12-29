@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { layoutFor, start, tile } from './engine.mjs'
 import { applyEncounter, beginRun, completeRun, initial, leaveBoss, restore, skipFight } from './state.mjs'
 import { newEncounter, pool } from './encounters.mjs'
+import { applyRewards } from './capture-state.mjs'
 
 const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
 function temple(layout) {
@@ -62,4 +63,51 @@ test('the second fight survives a reload and keeps the Atziri kill through the c
   const next = { ...loaded, ...applyEncounter({ ...loaded, encounter: event }, board) }
   assert.deepEqual([next.run.step, next.run.atziri, next.run.architectDefeated], ['update', true, true])
   assert.equal(restore(JSON.stringify({ ...next, encounter: null })).run.atziri, true)
+})
+
+const reward = { ...newEncounter('console', true), cards: [{ id: 'reward' }], tiles: [at('I7')] }
+function atConsole(state) {
+  const board = state.board.slice()
+  board[at('I7')] = tile('reward')
+  return { ...state, ...applyEncounter({ ...state, encounter: reward }, board) }
+}
+
+test('Atziri still comes next when the Architect falls first', () => {
+  for (const mode of [{ rush: true }, {}, { smithies: true }]) {
+    const first = atConsole(running(both, mode))
+    assert.deepEqual([first.run.step, first.run.atziri, first.run.architectDefeated], ['atziri', false, true])
+    assert.equal(skipFight(first.board, first, 'atziri'), false, 'she costs nothing extra now')
+    const loaded = restore(JSON.stringify(first))
+    assert.deepEqual([loaded.run.step, loaded.run.atziri, loaded.run.architectDefeated], ['atziri', false, true])
+    assert.deepEqual(loaded.run.rewards, [at('I7')])
+    const done = beaten(loaded)
+    assert.deepEqual([done.run.step, done.run.atziri, done.run.architectDefeated], ['update', true, true])
+    assert.equal(completeRun(done, done.board).rushed, !!mode.rush)
+    assert.equal(beaten(loaded, false).run.atziri, false)
+  }
+  const alone = atConsole(running('E4-E8:path D8:garrison F8:vault F5:architect', { rush: true }))
+  assert.equal(alone.run.step, 'update')
+})
+
+test('a sacrifice after Atziri neither forgets her nor sends anyone back to her', () => {
+  const layout = 'E1-E8:path D1:access D8:sacrifice F8:vault D7:garrison F5:architect'
+  const after = beaten(running(layout, { rush: true }))
+  const board = after.board.slice()
+  board[at('D8')] = tile('sacrifice', 2)
+  board[at('D7')] = board[at('F8')] = null
+  const event = { ...newEncounter('altar', true), tiles: [at('D7')] }
+  const next = { ...after, ...applyEncounter({ ...after, encounter: event }, board) }
+  for (const state of [next, restore(JSON.stringify({ ...next, encounter: null }))])
+    assert.deepEqual([state.run.step, state.run.atziri], ['architect', true])
+})
+
+test('his console can be pasted before or after her fight', () => {
+  const state = running(both, { rush: true })
+  for (const at of [state, beaten(state)]) {
+    const pasted = applyRewards(at, { board: {}, rewards: { items: [{ id: 'reward' }] }, lit: [62] })
+    assert.equal(pasted?.encounter?.kind, 'console')
+    assert.deepEqual(pasted.encounter.cards, [{ id: 'reward' }])
+  }
+  const far = running('E1-E8:path D1:access D8:garrison F8:vault B5:architect', { rush: true })
+  assert.equal(applyRewards(far, { board: {}, rewards: { items: [{ id: 'reward' }] }, lit: [62] }), null)
 })

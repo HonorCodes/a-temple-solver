@@ -422,7 +422,7 @@ test('rewards only open where the console can be used', () => {
   assert.equal(open({}), 'console')
   assert.equal(open({ consoleUsed: true }), undefined)
   assert.equal(open({ redraw: 3 }), undefined)
-  assert.equal(open({ run: { ...atConsole().run, step: 'atziri' } }), undefined)
+  assert.equal(open({ run: { ...atConsole().run, step: 'atziri' } }), 'console')
   assert.equal(open({ encounter: newEncounter('altar', false) }), undefined)
   const setup = { ...initial(), board: atConsole().board }
   const next = applyCapture(setup, { board: { 0: null }, rewards: picture.rewards, lit: [0] })

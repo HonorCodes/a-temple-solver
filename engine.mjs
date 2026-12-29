@@ -271,7 +271,7 @@ export function recoveryPlan(board, farm = defaultFarm, rules = {}) {
     possibleDraws.some((card) => eligible(board, i, card, near, active)),
   )
   if (!roomToGrow && !rewards) return { action: 'blocked' }
-  if (disconnected(board, active).some((i) => board[i].id !== 'path')) return null
+  if (rules.snake && disconnected(board, active).some((i) => board[i].id !== 'path')) return null
   if (paths >= manyPaths && paths > count) return { action: 'crowded', paths }
   return rebuild > rewards ? { action: 'full' } : null
 }
