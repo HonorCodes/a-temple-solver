@@ -214,8 +214,7 @@ const percent = (n) => (n > 0 ? '+' : '') + Number(n.toFixed(1)) + '%'
 const count = (b) => b.filter(Boolean).length
 const locked = () => state.phase !== 'setup' && !adjustment
 function predict(used = []) {
-  const architectDefeated =
-    beginRun(plan.board, state).step === 'architect' && !skipFight(plan.board, state, 'architect')
+  const architectDefeated = fightsArchitect(plan.board)
   return {
     ...afterRun(plan.board, { ...atlasRules(state), architectDefeated, used }),
     used,
@@ -568,6 +567,11 @@ function planningHint() {
   if (state.rush) return '<div id="rushPreview"></div>'
   if (royalAtRisk(state.board) || beginRun(state.board, state).step === 'atziri') return rushNote(state.board)
   return recoveryHint() || chainHint(state.board)
+}
+function fightsArchitect(board) {
+  const { step } = beginRun(board, state)
+  if (step === 'update' || skipFight(board, state, step)) return false
+  return step === 'architect' || architectToo(board)
 }
 const architectToo = (board) =>
   !state.consoleUsed &&
