@@ -366,7 +366,6 @@ export function submitHand(state, board, reroll = false, added = 0) {
     redraw: 0,
     rushed: false,
     skipReroll: false,
-    kept: [],
     sacrifice: false,
     unoffered: [],
     run: reroll ? null : beginRun(board, state),
@@ -579,6 +578,7 @@ export function completeRun(state, board) {
   return {
     ...finishRun({ ...state, board }),
     rushed: state.rush && !!state.run?.atziri,
+    kept: [],
     board,
     run: null,
     consoleUsed: false,

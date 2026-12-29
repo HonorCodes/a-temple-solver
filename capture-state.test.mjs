@@ -5,6 +5,7 @@ import { calculatePlan } from './rush.mjs'
 import { initial, demo, beginRun, runLayout, completeRun, restore, submitHand } from './state.mjs'
 import { newEncounter, planEncounter } from './encounters.mjs'
 import { applyCapture, applyRewards, confirmedTurn, openedTurn } from './capture-state.mjs'
+import { advise, finishTurn } from './visits.mjs'
 
 const reload = (state) => restore(JSON.stringify(state))
 const update = (state) => ({
@@ -393,4 +394,19 @@ test('rewards only open where the console can be used', () => {
   const setup = { ...initial(), board: atConsole().board }
   const next = applyCapture(setup, { board: { 0: null }, rewards: picture.rewards, lit: [0] })
   assert.deepEqual([next.phase, next.encounter.tiles, next.encounter.cards], ['plan', [0], [{ id: 'reward' }]])
+})
+
+test('a screenshot books the finished turn exactly like Done in game, discards included', () => {
+  const state = { ...initial(), phase: 'review', atlasReady: true, snake: false, turn: 4 }
+  for (const [i, id, t] of [[67, 'path'], [58, 'path'], [49, 'path'], [66, 'golem', 3], [68, 'commander', 3], [57, 'surgeon', 3], [59, 'smithy', 3], [9, 'architect']])
+    state.board[i] = tile(id, t)
+  state.inventory = ['reward', 'waystone', 'lock', 'reward', 'lock', 'reroll']
+  state.hand = [tile('garrison')]
+  const plan = calculatePlan(state)
+  assert.ok(advise(state, plan).discards.some(({ item }) => item === 'reward'))
+  const done = { ...state, ...finishTurn(state, plan) }
+  assert.ok(!done.inventory.includes('reward') && !done.inventory.includes('waystone'))
+  assert.equal(done.waystones.active, 1)
+  assert.deepEqual(confirmedTurn(state, plan), done)
+  assert.deepEqual(openedTurn(state, plan), done)
 })

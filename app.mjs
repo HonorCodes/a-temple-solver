@@ -1087,7 +1087,7 @@ function bossPanel() {
     <span>${atziri ? 'Ritual · ' + coord(room) + ' → Atziri · E1' : 'Chamber · ' + coord(room)}</span></div></div>
     ${visitRooms(state.board, visiting)}
     ${state.rush ? '' : preserve(state.board)}
-    ${second ? secondBoss(atziri, skip) : atziri ? (skip ? skipAtziri() : '') : architectAdvice(state.board)}
+    ${second ? secondBoss(atziri, skip) : state.rush ? rushNote(state.board) : atziri ? (skip ? skipAtziri() : '') : architectAdvice(state.board)}
     <div class="cta">${button(skip ? 'skipBoss' : defeated, icon('check') + (skip ? ' Skipped the fight' : ' ' + boss + ' defeated'), 'primary')}</div>
     ${button(skip ? defeated : 'skipBoss', skip ? boss + ' defeated' : 'Skipped the fight', 'small finish')}
     ${atziri && architectToo(state.board) ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(architect(state.board)), 'small') : ''}`
@@ -1209,7 +1209,7 @@ function planning() {
     return (
       (adjustment && visiting ? shortRun(state.board, visiting) : '') +
       panel +
-      (state.run ? wishList() : '') +
+      (state.run ? wishList() + discardRows('discard') : '') +
       button('medals', icon('medal') + ' Medallions · ' + state.inventory.length + '/6', 'small tracker')
     )
   }
@@ -1326,7 +1326,7 @@ function savedMedallions(items) {
           : plan.route?.ready
             ? 'Boss route open'
             : 'Wait for a better reroll',
-    add: plan.route ? 'No shorter route' : layoutOf(state) ? 'Save for your layout' : 'Keep for repairs',
+    add: plan.route ? 'No shorter route' : layoutOf(state) ? 'Save for your layout' : 'Save for your temple',
     extra: 'Save for an Architect fight',
     reward: 'Save for a restricted room',
   }
@@ -1345,6 +1345,8 @@ function waystoneRow(added) {
   return `<div class="use waystone">${button('waystones', use)}${button('tooHard', 'Too hard?', 'small')}</div>`
 }
 
+const focusTurn = () => $('.use.spare, [data-act="confirm"]')?.focus({ preventScroll: true })
+
 function roomActions(actions) {
   return actions
     .map(({ item, i }) => {
@@ -1361,7 +1363,7 @@ function roomActions(actions) {
 }
 
 function wishList() {
-  const chips = advice.wishes.map(({ item, reason, except }) => {
+  const chips = (advice?.wishes ?? []).map(({ item, reason, except }) => {
     const others = except?.map((id) => rooms[id].name).join(' or ')
     const label = item === 'add' ? 'Uromoti · any ' + (others ? 'but ' + others : 'room') : titleOf(item)
     return `<button type="button" class="instructionHint wish" aria-description="${reason}">${medal(item)}<span>${label}</span></button>`
@@ -1613,7 +1615,7 @@ function review() {
   const refill = list((m) => m.after)
   const moves = route + sides + thrown + (plan.sacrifice ? cut : '')
   const sideTitle = hint(
-    'These take the losses',
+    'Place these to take the losses',
     'Loose ends go first when the temple closes. ' +
       (state.rush
         ? 'With rooms beside it, your road stays.'
@@ -1669,7 +1671,7 @@ function review() {
         ? ''
         : architectAdvice(plan.board) || chainHint(plan.board, keep) || recoveryHint()
   return `<h2>Turn ${state.turn}</h2>
-    <div class="actions" aria-live="polite">${plan.moves.some((m) => !m.after) ? '<h3 class="order">Place in this order</h3>' + route : ''}
+    <div class="actions" aria-live="polite">${route ? '<h3 class="order">Place in this order</h3>' + route : ''}
     ${sides ? `<h3 class="order">${sideTitle}</h3>${sides}` : ''}
     ${thrown}
     ${refusals()}
@@ -2054,7 +2056,7 @@ function editControls(c) {
 function showWaystones(fromPicker) {
   const options = (key, label, first, last) => {
     const values = Array.from({ length: last - first + 1 }, (_, i) => i + first)
-    return `<label>${label}<select name="${key}">${values.map((n) => `<option value="${n}" ${state.waystones[key] === n ? 'selected' : ''}>${key === 'limit' && !n ? 'None' : n}</option>`).join('')}</select></label>`
+    return `<label>${label}<select name="${key}">${values.map((n) => `<option value="${n}" ${state.waystones[key] === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`
   }
   dialog(
     'Zantipi',
@@ -2063,7 +2065,7 @@ function showWaystones(fromPicker) {
       ${options('active', 'Active modifiers', 0, mostModifiers)}
       ${options('limit', 'Limit', 0, mostModifiers)}
       ${options('remaining', 'Runs until one expires', 1, 10)}
-      <p>Too hard? Lower the limit, and the solver tells you to discard the rest. The Architect and Atziri aren’t affected.</p>
+      <p>Too hard? Lower the limit, and the solver tells you to discard what’s above it. Zero means never. The Architect and Atziri aren’t affected.</p>
       <p>Modifiers reroll each opening. You lose one every 10 runs. Match the count in game if needed.</p>
       <button class="primary" type="submit">Save</button>
     </form>`,
@@ -2073,8 +2075,9 @@ function showWaystones(fromPicker) {
     e.preventDefault()
     const values = Array.from(new FormData(form), ([key, n]) => [key, Number(n)])
     change({ waystones: waystoneSettings(Object.fromEntries(values)) }, plan)
-    if (fromPicker) showMedals()
-    else modal.close()
+    if (fromPicker) return showMedals()
+    modal.close()
+    if (state.phase === 'review') focusTurn()
   }
 }
 
@@ -2222,10 +2225,12 @@ function showAtlas(choice = 3) {
   )
 }
 function bagNote() {
-  if (state.inventory.length < 6) return '<p>Add only the medallions you have in game.</p>'
+  const full = state.inventory.length === 6
+  const rows = state.run ? discardRows('discard') : ''
+  if (!full && !rows) return '<p>Add only the medallions you have in game.</p>'
   if (!state.run) return '<p>Your bag is full. Your turn shows what to use and what to discard.</p>'
-  const rows = discardRows('discard')
-  return `<p>Your bag is full. ${rows ? 'Discard one to pick up something better.' : 'Everything in it is worth keeping.'}</p>${rows}`
+  if (!rows) return '<p>Your bag is full, and everything in it is worth keeping.</p>'
+  return `<p>${full ? 'Your bag is full. Discard these to pick up something better.' : 'These aren’t worth a slot.'}</p>${rows}`
 }
 
 function medallionGuide() {
@@ -2237,7 +2242,7 @@ function medallionGuide() {
     extra: 'Goes on the Architect before you open the temple. Mark all highlighted slots after the fight.',
     reward: 'Rerolls a placed reward before you open the temple. Keep Royal Access.',
     waystone:
-      'Use every copy, up to eight active modifiers. If it gets too hard, tap <strong>Too hard?</strong> on your turn. You lose one modifier every 10 openings.',
+      'Use every copy, up to eight modifiers. If it gets too hard, tap <strong>Too hard?</strong> on your turn. You lose one modifier every 10 openings.',
   }
   return `<details class="medGuide"><summary>Which medallions should I keep?</summary>
     <p>Your turn decides. Use what it names, discard what it names and keep the rest. You can only hold six, so the weakest ones go before they block a better drop.</p>
@@ -2314,7 +2319,7 @@ function showGuide() {
  <p>When a run hits a road tile you still need, the game rebuilds it as a simple Path. It still connects, but new Paths and Generators don’t fit beside it. If the game refuses a spot, tap it next to <strong>Won’t fit in game?</strong> for a new plan. A screenshot with a Path card selected marks the rebuilt tiles for you.</p>
  <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. A red <strong>Sacrifice Room</strong> card can. You get one when you place a Sacrificial Chamber, and your turn shows which tile to give up.</p>
  <p>You don’t need to clear them. Every strategy builds around Paths, and a crowded temple does as well as a fresh one. Don’t fight bosses just to make space, because that costs you more rooms than it frees.</p>
- <p>The solver may still add Paths. Look for <strong>These take the losses</strong>. Those Paths and rooms are loose ends, so the temple drops them first and the rooms you want stay longer.</p>
+ <p>The solver may still add Paths. Look for <strong>Place these to take the losses</strong>. Those Paths and rooms are loose ends, so the temple drops them first and the rooms you want stay longer.</p>
  <p>If you’d rather have only a few Paths in Full Temple, turn Snake off in Settings. You earn about the same at first and a little less later. While your temple is still crowded, keep Snake on.</p>
  <p><strong>Start over</strong> only resets this planner.</p>
  </details>
@@ -2668,9 +2673,10 @@ function act(action) {
       if (!copies?.length) return
       const { item, reason } = copies.at(-1)
       const limited = item === 'waystone' && state.waystones.limit < mostModifiers
+      const [amount, them] = copies.length > 1 ? [' ×' + copies.length, 'them'] : ['', 'it']
       return dialog(
-        'Discard ' + titleOf(item),
-        `<p>${reason}. You can only hold six medallions, so free the slot before you open the temple.</p>
+        'Discard ' + titleOf(item) + amount,
+        `<p>${reason}. Discard ${them} in game before you open the temple. <strong>Done in game</strong> takes ${them} off your list here.</p>
         <div class="pair">${limited ? button('waystones', 'Change limit', 'secondary') : button('keepMed:' + i, 'Keep it', 'secondary')}${button('close', 'OK', 'primary')}</div>`,
       )
     }
@@ -2678,12 +2684,16 @@ function act(action) {
       const copies = advice?.discards.filter((m) => m.item === state.inventory[i])
       if (!copies?.length) return
       modal.close()
-      return change({ kept: [...state.kept, ...copies.map(({ item }) => item)] }, plan)
+      change({ kept: [...state.kept, ...copies.map(({ item }) => item)] }, plan)
+      return focusTurn()
     }
-    case 'discard':
-      if (!advice?.discards.some(({ n }) => n === i)) return
-      change({ inventory: state.inventory.filter((_, n) => n !== i) })
-      return showMedals()
+    case 'discard': {
+      const copies = advice?.discards.filter((m) => m.item === state.inventory[i]).map(({ n }) => n)
+      if (!copies?.length) return
+      change({ inventory: state.inventory.filter((_, n) => !copies.includes(n)) })
+      if (modal.open) showMedals()
+      return
+    }
     case 'applyRoom':
       return dialog(
         'Which reward did you roll at ' + coord(i) + '?',
@@ -2703,9 +2713,12 @@ function act(action) {
     case 'tooHard': {
       const { active } = state.waystones
       change({ waystones: { ...state.waystones, limit: active } }, plan)
-      const thrown = advice.discards.some(({ item }) => item === 'waystone')
+      focusTurn()
+      const held = state.inventory.filter((item) => item === 'waystone').length
+      const thrown = advice.discards.filter(({ item }) => item === 'waystone').length
       const limit = active ? `No more than ${active} from now on. ` : 'No more modifiers from now on. '
-      return notify(limit + (thrown ? 'Discard this one.' : 'Keep this one, a modifier runs out soon.'))
+      if (thrown === held) return notify(limit + (held > 1 ? 'Discard your Zantipi.' : 'Discard this Zantipi.'))
+      return notify(limit + 'Keep one, a modifier runs out soon.' + (thrown ? ' Discard the rest.' : ''))
     }
     case 'med':
       if (x === 'add') return dialog('Which room is on Uromoti?', picker(medallionRooms, 'added'))

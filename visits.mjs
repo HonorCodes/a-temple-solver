@@ -129,10 +129,17 @@ function bossToFight(state, board) {
   return step === 'update' || skipFight(board, state, step) ? undefined : step
 }
 
+const findsZantipi = ({ atlasReady, waystones, inventory }) =>
+  atlasReady || waystones?.active > 0 || inventory.includes('waystone')
+
 function dropSources(state, board) {
   const active = reachable(board)
   const dead = vulnerableSpies(board, active, atlasRules(state).cap)
-  const kinds = (i) => (isTrap(board[i]) || dead.includes(i) ? [] : dropsOf(board[i]))
+  const zantipi = findsZantipi(state)
+  function kinds(i) {
+    if (isTrap(board[i]) || dead.includes(i)) return []
+    return dropsOf(board[i]).filter((kind) => kind !== 'waystone' || zantipi)
+  }
   return new Map([...active].map((i) => [i, kinds(i)]))
 }
 
@@ -162,7 +169,7 @@ function pickRooms(state, board, sources, value) {
   }
 }
 
-function expectedDrops(board, sources, tiles, boss) {
+function expectedDrops(board, sources, tiles, bossDrops) {
   const shares = new Map()
   let count = 0
   function add(kinds, odds) {
@@ -170,7 +177,7 @@ function expectedDrops(board, sources, tiles, boss) {
     for (const kind of kinds) shares.set(kind, (shares.get(kind) ?? 0) + odds / kinds.length)
   }
   for (const i of tiles) add(sources.get(i), dropRate * chance(board[i]))
-  if (boss) add(Object.keys(medallions), 1)
+  add(bossDrops, 1)
   return { count, shares }
 }
 
@@ -191,7 +198,11 @@ export function advise(state, plan, board = plan.board) {
   if (plan.reroll) return { rooms: null, discards: [], wishes: [] }
   const view = weigh(state, plan)
   const sources = dropSources(state, board)
-  const expect = (run) => expectedDrops(board, sources, run?.tiles ?? sources.keys(), run ? run.boss : bossToFight(state, board))
+  const anything = Object.keys(medallions).filter((kind) => kind !== 'waystone' || findsZantipi(state))
+  const expect = (run) => {
+    const boss = run ? run.boss : bossToFight(state, board)
+    return expectedDrops(board, sources, run?.tiles ?? sources.keys(), boss ? anything : [])
+  }
   const drops = expect(null)
   let { held, thrown } = discards(view, drops, state.kept)
   let least
@@ -206,7 +217,7 @@ export function advise(state, plan, board = plan.board) {
   }
   choose()
   if (run && !run.tiles.length) {
-    ;({ held, thrown } = discards(view, expectedDrops(board, sources, []), state.kept))
+    ;({ held, thrown } = discards(view, expectedDrops(board, sources, [], []), state.kept))
     choose()
   }
   const { shares } = expect(run)
@@ -219,7 +230,7 @@ export function advise(state, plan, board = plan.board) {
         ...(run.loot.includes(i) || run.drops(i) ? {} : { small: true }),
       })) ?? null,
     discards: thrown,
-    wishes: wishes(view, held, least, (kind) => shares.has(kind)),
+    wishes: held.length < view.slots ? wishes(view, held, least, (kind) => shares.has(kind)) : [],
   }
 }
 

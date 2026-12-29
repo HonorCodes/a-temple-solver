@@ -59,7 +59,23 @@ test('Rush puts spare rooms beside the road, where the temple loses them before 
   }
 })
 
-test('side rooms use drawn cards only and stop when the road has enough of them', () => {
+test('Rush puts stored rooms beside the road only when the bag gets crowded, and drawn cards come first', () => {
+  const road = 'E4-E8:path A1:architect'
+  const stored = ['add:vault', 'add:synth', 'upgrade']
+  const placed = (cards, inventory) => {
+    const state = rushing(road, cards, { inventory })
+    const plan = calculatePlan(state)
+    replay(state, plan)
+    return sides(plan).map(({ index }) => plan.cards[index])
+  }
+  assert.deepEqual(placed([], stored), [])
+  const crowded = placed([], [...stored, 'upgrade'])
+  assert.deepEqual(crowded.map((c) => c.id).sort(), ['synth', 'vault'])
+  const mixed = placed(hand('garrison', 'garrison'), [...stored, 'upgrade'])
+  assert.deepEqual(mixed.slice(0, 2).map((c) => [c.id, c.source]), [['garrison', undefined], ['garrison', undefined]])
+})
+
+test('side rooms use drawn cards and stop when the road has enough of them', () => {
   const inventory = ['add:garrison', 'add:vault', 'add:smithy']
   const stored = calculatePlan(rushing('E4-E8:path B2:architect', hand('path'), { inventory }))
   assert.deepEqual(stored.spend, [])

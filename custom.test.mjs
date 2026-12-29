@@ -351,7 +351,7 @@ test('Architect rewards leave layout tiles free when another tile works as well'
 test('Uromoti copies the layout still needs are not offered up as spares', () => {
   const cells = draw('E8:path E7:path D8:smithy D7:smithy F8:smithy')
   const spares = (patch) => {
-    const state = following(cells, patch)
+    const state = { ...following(cells, patch), atlasReady: true }
     return advise(state, { board: state.board, spend: [] }).discards.map(({ item }) => item)
   }
   const rooms = ' E6:path E5:path F7:golem:3 D6:commander:3 F6:surgeon:3 F5:smithy:3 D5:spymaster:3'

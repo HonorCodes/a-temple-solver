@@ -5,7 +5,7 @@ import { medallionRooms } from './rooms.mjs'
 import { blank, encodeLayout } from './target.mjs'
 import { initial, medallions, planTurn } from './state.mjs'
 import { advise } from './visits.mjs'
-import { wishes } from './wishes.mjs'
+import { discards, wishes } from './wishes.mjs'
 
 const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
 function temple(layout) {
@@ -64,8 +64,9 @@ test('nothing is on the list when there is nothing to run', () => {
     ['rush', 'E6-E8:path D8:golem:3 F7:commander:3 C2:architect'],
   ]) {
     const state = { ...initial(), ...modes[mode], phase: 'review', board: temple(layout) }
-    const { rooms, wishes } = advise(state, { board: state.board, spend: [] })
-    assert.deepEqual([rooms, wishes], [[], []], mode)
+    state.inventory = ['reward', 'reward', 'extra', 'extra', 'upgrade', 'upgrade']
+    const { rooms, wishes, discards } = advise(state, { board: state.board, spend: [] })
+    assert.deepEqual([rooms, wishes, discards], [[], [], []], mode)
   }
 })
 
@@ -179,6 +180,19 @@ test('Zantipi stays on the list until the limit is reached, and comes back when 
   }
 })
 
+test('nobody is sent after Zantipi before it can drop', () => {
+  const rooms = 'E6-E8:path D8:commander:3 F7:legion:3 D6:smithy:3 A1:architect'
+  const inventory = ['add:garrison', 'reroll', 'extra']
+  const asks = (more) => {
+    const state = { ...initial(), smithies: true, phase: 'review', board: temple(rooms), inventory, ...more }
+    const { wishes, rooms: list } = advise(state, { board: state.board, spend: [] })
+    return [names(wishes).includes('waystone'), list.some(({ reason }) => reason.includes('Zantipi'))]
+  }
+  assert.deepEqual(asks({}), [false, false], 'The Lost Architect may be missing')
+  assert.ok(asks({ atlasReady: true })[0])
+  assert.ok(asks({ waystones: { active: 1, limit: 8, remaining: 4 } })[0], 'he found one before')
+})
+
 test('a turn that still needs its redraw has no advice yet', () => {
   const state = { ...initial(), snake: false, hand: [tile('alchemy'), tile('path'), tile('path')], inventory: ['reroll', 'extra', 'extra'] }
   const plan = planTurn(state)
@@ -210,6 +224,16 @@ test('the weakest medallions go first, and only as many as the run is likely to 
   const crowded = ['extra', 'reward', 'lock', 'lock', 'reroll', 'reroll']
   assert.ok(thrown('full', crowded, farm).length > thrown('full', crowded.slice(0, 3), farm).length)
   assert.deepEqual(thrown('full', crowded, 'E7-E8:path D8:garrison A1:architect'), [], 'no room here drops anything')
+})
+
+test('a bag full of good ones leaves nothing to look for', () => {
+  const inventory = ['garrison', 'commander', 'armoury', 'alchemy', 'thaumaturge', 'corruption'].map((id) => 'add:' + id)
+  const board = temple('E7-E8:path D8:golem F8:commander')
+  const state = { ...initial(), ...modes.full, phase: 'review', board, farm: { ...initial().farm, target: 2 } }
+  const list = (bag) => advise({ ...state, inventory: bag }, { board, spend: [] })
+  assert.equal(list(inventory).rooms, null, 'a grown farm runs everything')
+  assert.deepEqual([list(inventory).discards, list(inventory).wishes], [[], []])
+  assert.ok(list(inventory.slice(1)).wishes.length)
 })
 
 test('a kept medallion stays this turn, and only the copies the player kept', () => {
@@ -253,4 +277,18 @@ test('"any room" names the rooms that do not fit', () => {
   const [wish, ...rest] = wishes(view, [], 0, () => true)
   assert.deepEqual([wish.item, wish.except, rest], ['add', ['generator'], []])
   assert.match(wish.reason, /^Any room that fits at E5/)
+})
+
+test('what the temple still needs stays, no matter how good the drops are', () => {
+  const values = { 'add:golem': 40, 'add:vault': 39, reroll: 60 }
+  const view = { goal: 'full', limit: 8, slots: 6, another: () => 100, idleRooms: () => 0, worth: (item) => values[item] }
+  const thrown = (inventory) => names(discards({ ...view, bag: inventory.map((item, n) => ({ item, n })) }, { count: 20, shares: new Map([['add', 20]]) }).thrown)
+  assert.deepEqual(thrown(['add:golem', 'reroll', 'add:golem', 'reroll', 'add:golem', 'reroll']), [])
+  assert.deepEqual(thrown(['add:golem', 'add:vault', 'add:golem', 'reroll', 'add:golem', 'reroll']), ['add:vault'])
+})
+
+test('an Uromoti without a tile stays while there is room for it', () => {
+  const small = 'E7-E8:path D8:golem A1:architect'
+  assert.deepEqual(bag('full', ['add:synth'], small), [])
+  assert.deepEqual(names(bag('full', ['add:synth', 'add:golem', 'add:golem', 'upgrade', 'upgrade', 'reroll'], farm)).includes('add:synth'), true)
 })

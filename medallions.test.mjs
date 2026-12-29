@@ -11,6 +11,7 @@ import {
   recordPlan,
   roomMedallions,
   recordRoomMedallion,
+  completeRun,
 } from './state.mjs'
 import { advise, finishTurn } from './visits.mjs'
 
@@ -46,7 +47,9 @@ test('a reroll uses only Puhuarte, and what the player kept is asked again next 
   assert.deepEqual(again.waystones, state.waystones)
   assert.ok(again.board.every((c) => !c?.extra))
   const last = { ...state, skipReroll: true }
-  assert.deepEqual(finishTurn(last, calculatePlan(last)).kept, [])
+  const running = { ...last, ...finishTurn(last, calculatePlan(last)) }
+  assert.deepEqual(running.kept, ['extra'], 'the run screen still knows')
+  assert.deepEqual(completeRun(running, running.board).kept, [])
 })
 
 test('correcting an entered tier IV room to its base tier clears the inferred medallion', () => {
