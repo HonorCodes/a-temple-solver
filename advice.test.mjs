@@ -32,10 +32,11 @@ function* turns(mode, seed, count) {
     const hand = Array.from({ length: 6 }, () => (next() < 1 / 3 ? tile('path', 1, pick(paths)) : tile(pick(offered.filter((id) => !['path', 'sacrifice'].includes(id))))))
     state = { ...state, phase: 'review', skipReroll: true, hand, inventory }
     const plan = planTurn(state)
+    const label = JSON.stringify(mode) + ` game ${seed} turn ${n + 1}`
     const done = finishTurn(state, plan)
-    if (!done) return
+    assert.ok(done, label + ' cannot be finished')
     const played = { ...state, ...done }
-    yield { state, plan, played, label: JSON.stringify(mode) + ` game ${seed} turn ${n + 1}` }
+    yield { state, plan, played, label }
     const left = played.board.slice()
     const loose = looseTiles(left, reachable(left)).filter((i) => left[i].id !== 'architect' && !left[i].locked)
     for (let k = Math.round(reachable(left).size / 9); k > 0 && loose.length; k--) left[loose.splice(Math.floor(next() * loose.length), 1)[0]] = null

@@ -87,11 +87,10 @@ test('Rush looks for Estazunti first and never for Quipolatl', () => {
 })
 
 test('Rush names the room that closes the last gap', () => {
-  const board = temple('E2-E8:path D8:garrison F8:reward F7:garrison E1:access A1:architect')
+  const board = temple('E2-E8:path D8:commander C8:reward F7:garrison E1:access A1:architect')
   board[at('E4')] = null
   const state = { ...initial(), rush: true, phase: 'review', board }
   const wish = advise(state, { board, spend: [] }).wishes.find((w) => w.item.startsWith('add'))
-  if (!wish) return
   assert.match(wish.reason, /E4/)
   for (const id of medallionRooms.filter((id) => !wish.except?.includes(id))) {
     const active = reachable(board)
