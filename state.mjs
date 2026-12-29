@@ -24,7 +24,6 @@ import {
   defaultFarm,
   validFarm,
   forecast,
-  recoveryPlan,
   chainFor,
   layoutFor,
   valuableFarm,
@@ -68,7 +67,6 @@ export const initial = () => ({
   smithies: false,
   custom: false,
   layout: '',
-  recovering: false,
   rushed: false,
   consoleUsed: false,
   encounter: null,
@@ -182,11 +180,10 @@ export function restore(raw) {
     atlasReady: atlasReady === true,
     progress: progress === true,
     prerogative: prerogative === true,
-    rush: rush === true,
+    rush: rush === true && recovering !== true,
     smithies: smithies === true,
     custom: custom === true,
     layout: target ? encodeLayout(target) : '',
-    recovering: rush === true && recovering === true,
     rushed: rush === true && rushed === true,
     pending:
       roomCount(pending?.before) && roomCount(pending.sent)
@@ -579,14 +576,9 @@ export function restoreRunTile(state, i) {
 }
 
 export function completeRun(state, board) {
-  const finished =
-    state.recovering &&
-    !royalAtRisk(board) &&
-    recoveryPlan(board, state.farm, atlasRules({ ...state, rush: false }))?.action !== 'rush'
   return {
     ...finishRun({ ...state, board }),
-    ...(finished ? { recovering: false, rush: false } : {}),
-    rushed: state.rush && !state.recovering && !!state.run?.atziri,
+    rushed: state.rush && !!state.run?.atziri,
     board,
     run: null,
     consoleUsed: false,

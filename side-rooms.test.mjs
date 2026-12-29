@@ -99,10 +99,8 @@ test('side rooms never make the way to a boss longer, close a door or open Royal
   assert.ok(added > 30, added + ' side rooms')
 })
 
-test('a rush that only clears space and a farm that saves Royal Access add no side rooms', () => {
+test('a farm that saves Royal Access adds no side rooms', () => {
   const cards = hand('vault', 'surgeon', 'corruption')
-  const clearing = planTurn(rushing('E4-E8:path B2:architect', cards, { recovering: true }))
-  assert.ok(clearing.moves.every((m) => !m.side))
   const saving = planTurn({ ...rushing('E2-E8:path D2:access', cards), rush: false })
   assert.ok(saving.moves.every((m) => !m.side))
 })

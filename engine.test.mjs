@@ -845,7 +845,6 @@ test('once Atziri falls in a Rush the next turn asks for another strategy, then 
   assert.equal(rushed(reached), true)
   assert.equal(rushed({ ...reached, run: { ...reached.run, atziri: false } }), false)
   assert.equal(rushed({ ...reached, rush: false }), false)
-  assert.equal(rushed({ ...reached, recovering: true }), false)
   const next = { ...reached, ...completeRun(reached, reached.board) }
   assert.equal(restore(JSON.stringify(next)).rushed, true)
   assert.equal(restore(JSON.stringify({ ...next, rush: false })).rushed, false)
@@ -1892,9 +1891,8 @@ test('old and invalid modifier settings cannot spend inventory or erase a layout
     { active: -1, target: '8' },
     { active: 14, target: 8.1, remaining: 11 },
   ]) {
-    const loaded = restore(JSON.stringify({ ...data, waystones, recovering: true }))
+    const loaded = restore(JSON.stringify({ ...data, waystones }))
     assert.deepEqual(loaded.waystones, { active: 0, target: 0, remaining: 10 })
-    assert.equal(loaded.recovering, false)
     assert.deepEqual(
       loaded.board,
       data.board.map((room) => room && { locked: false, ...room }),
@@ -1934,14 +1932,11 @@ function longRoad() {
   return board
 }
 
-test('recovery weighs Path use against the target and actual growth', () => {
+test('a farm full of Paths keeps building, one that cannot reach its goal hears about it', () => {
   const board = longRoad()
   assert.equal(recoveryPlan(start()), null)
   assert.equal(recoveryPlan(demo().board), null)
-  assert.equal(recoveryPlan(board).action, 'rush')
-  assert.equal(recoveryPlan(board, { ...defaultFarm, target: 20 }), null)
-  const history = Array(3).fill({ before: 1, sent: 2, kept: 1 })
-  assert.equal(recoveryPlan(board, { ...defaultFarm, target: 20, history }).action, 'rush')
+  for (const target of [20, 50]) assert.deepEqual(recoveryPlan(board, { ...defaultFarm, target }), { action: 'crowded', paths: 17 })
   assert.equal(recoveryPlan(board, { ...defaultFarm, target: 80 }).action, 'goal')
   board[4] = tile('commander', 3)
   assert.equal(recoveryPlan(board, { ...defaultFarm, target: 1 }), null)
@@ -1972,39 +1967,12 @@ test('farming stops adding empty stretches when only Path cards arrive', () => {
   assert.equal(solve(board, [tile('generator')], []).moves.length, 1)
 })
 
-test('a temporary rush resumes farming from survivors, preserving the target, inventory and pace', () => {
-  const state = restore(
-    JSON.stringify({
-      ...initial(),
-      snake: false,
-      board: longRoad(),
-      phase: 'plan',
-      rush: true,
-      recovering: true,
-      inventory: ['upgrade'],
-      farm: { ...defaultFarm, target: 55 },
-    }),
-  )
-  Object.assign(state, recordPlan(state, calculatePlan(state)))
-  assert.equal(state.run.step, 'architect')
-  state.run.architectDefeated = true
-  const less = state.board.slice()
-  less[39] = null
-  less[1] = tile('architect')
-  const continued = { ...state, ...completeRun(state, less) }
-  assert.equal(continued.recovering, true)
-  assert.equal(continued.rush, true)
-  for (const i of [75, 74, 73, 72, 77, 78, 79, 80, 63, 54]) less[i] = null
-  const done = { ...state, ...completeRun(state, less) }
-  assert.equal(done.rush, false)
-  assert.equal(done.recovering, false)
-  assert.equal(done.farm.target, 55)
-  assert.deepEqual(done.farm.history, [])
-  assert.deepEqual(done.inventory, ['upgrade'])
-  assert.equal(done.board[67].id, 'path')
-  assert.equal(calculatePlan({ ...done, hand: [tile('alchemy')] }).moves.length, 1)
-  const manual = { ...state, recovering: false }
-  assert.equal({ ...manual, ...completeRun(manual, less) }.rush, true)
+test('a save from the old rush that cleared space goes back to the farm it came from', () => {
+  const saved = { ...initial(), smithies: true, board: longRoad(), phase: 'plan', rush: true, recovering: true, inventory: ['upgrade'] }
+  const loaded = restore(JSON.stringify(saved))
+  assert.deepEqual([loaded.rush, loaded.smithies, loaded.rushed], [false, true, false])
+  assert.deepEqual(loaded.inventory, ['upgrade'])
+  assert.equal(restore(JSON.stringify({ ...saved, recovering: false })).rush, true)
 })
 
 function convertedRoads() {

@@ -258,46 +258,22 @@ export function farmingReserve(board, state) {
   return bridgeReserve(chainFor(board, { ...state, rush: false }))
 }
 
-function supportsRooms(board, active, i) {
-  if (!active.has(i)) return false
-  const without = board.slice()
-  without[i] = null
-  const remaining = reachable(without)
-  return [...active].some((j) => !utility.has(board[j].id) && !remaining.has(j))
-}
+const manyPaths = 10
 
 export function recoveryPlan(board, farm = defaultFarm, rules = {}) {
   const active = reachable(board)
   const { count, rebuild } = forecast(board, farm, active)
   if (count >= farm.target || royalAtRisk(board, active)) return null
-  const snake = snakeProfile(board, active, farm, rules)
-  const { paths, spare, crowded } = pathBudget(board, farm, count, snake)
+  const { paths, spare } = pathBudget(board, farm, count, snakeProfile(board, active, farm, rules))
   if (spare < 0) return { action: 'goal' }
+  const rewards = exposedRewards(board, active).length
   const roomToGrow = [...options(board, active)].some(([i, near]) =>
     possibleDraws.some((card) => eligible(board, i, card, near, active)),
   )
-  const blocked = !roomToGrow && !exposedRewards(board, active).length
-  const buildsAround = followsSnake(snake)
-  if (buildsAround && !blocked) return null
-  const conflicts = snake?.pathBlocks ?? []
-  const obstructed =
-    snake?.plan.forges &&
-    conflicts.length >= 2 &&
-    (paths >= 8 || conflicts.some((i) => supportsRooms(board, active, i)))
-  const pathHeavy = (obstructed || crowded) && paths > count && count < farm.target * 0.4
-  const short = Math.max(0, rebuild - exposedRewards(board, active).length)
-  if (!blocked && !pathHeavy && !short) return null
-  const isolated = disconnected(board, active).filter((i) => board[i].id !== 'path')
-  const reconnect =
-    isolated.length > 1 ||
-    isolated.some((i) =>
-      !pathHeavy || board[i].t > 1 || board[i].locked || board[i].id === 'sacrifice' ||
-      (snake?.core.size > 1 && snake.core.has(i)),
-    )
-  const worthKeeping =
-    snake?.anchored || count >= farm.target * 0.7 || reconnect || valuableFarm(board, farm, rules)
-  const clear = !buildsAround && !worthKeeping && (pathHeavy || (crowded && (blocked || short >= 4)))
-  return { action: clear ? 'rush' : 'repair', paths, short, blocked, conflicts, reconnect }
+  if (!roomToGrow && !rewards) return { action: 'blocked' }
+  if (disconnected(board, active).some((i) => board[i].id !== 'path')) return null
+  if (paths >= manyPaths && paths > count) return { action: 'crowded', paths }
+  return rebuild > rewards ? { action: 'full' } : null
 }
 
 function hasPathOpening(board, active) {
@@ -1043,14 +1019,11 @@ function search(board, cards, width, depth, farm, rules, goal = farm) {
   }
   return best
 }
-export function turnCards(hand, inventory, reserve) {
+export function turnCards(hand, inventory) {
   const cards = hand.slice()
-  const saved = { ...reserve }
   inventory.forEach((item, n) => {
-    if (!item.startsWith('add:')) return
-    const id = item.slice(4)
-    if (saved[id] > 0) saved[id]--
-    else if (medallionRooms.includes(id)) cards.push({ ...tile(id), source: n + 1 })
+    const id = item.startsWith('add:') && item.slice(4)
+    if (medallionRooms.includes(id)) cards.push({ ...tile(id), source: n + 1 })
   })
   return cards
 }

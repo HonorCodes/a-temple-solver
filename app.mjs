@@ -503,9 +503,7 @@ function modeSwitch() {
       'rush',
       'Atziri Rush',
       'atziri',
-      state.recovering
-        ? 'Boss kills can free up tiles. You’ll return to farming when the board has room. Switch back sooner if you prefer.'
-        : 'Reach Atziri quickly for Zerphi’s Infamy and Atziri’s Communion. Pick up loot along the way.',
+      'Reach Atziri quickly for Zerphi’s Infamy and Atziri’s Communion. Pick up loot along the way.',
     ],
     ['custom', 'Custom', '', 'Follow your own layout. Build one or paste a code to see which rooms to place next.'],
   ]
@@ -541,28 +539,19 @@ function layoutPanel() {
   return `<h2>Add your layout</h2><p>Paste a code and the solver will build toward it, one hand at a time.</p>${layoutForm()}`
 }
 
-function recoveryHint(reviewing = false) {
-  const advice = !layoutOf(state) && recoveryPlan(state.board, state.farm, atlasRules(state))
-  if (!advice || (reviewing && advice.action !== 'rush')) return ''
-  if (advice.action === 'goal') return button('forecast', 'Lower the room target ' + icon('edit'), 'small')
-  if (advice.action === 'repair') {
-    if (advice.blocked)
-      return '<div class="rushNote"><strong>Run for space</strong><span>No room fits. Check what clears when you close the temple.</span></div>'
-    if (advice.reconnect && state.snake && !state.smithies) return chainHint(state.board)
+const crowdedDetail =
+  'Loose ends go first when the temple closes, so every run takes some of these Paths. About half of them are gone after ten runs. A crowded temple does as well as a fresh one, so don’t fight bosses just to make space.'
+function recoveryHint() {
+  const { action, paths } = recoveryPlan(state.board, state.farm, atlasRules(state)) ?? {}
+  if (action === 'crowded')
+    return `<div class="rushNote"><strong>${hint(paths + ' Paths in the way? Keep building.', crowdedDetail)}</strong></div>`
+  if (action === 'blocked')
+    return '<div class="rushNote"><strong>Run for space</strong><span>No room fits. Check what clears when you close the temple.</span></div>'
+  if (layoutOf(state)) return ''
+  if (action === 'goal') return button('forecast', 'Lower the room target ' + icon('edit'), 'small')
+  if (action === 'full')
     return '<div class="rushNote"><strong>Keep your farm</strong><span>Skip the bosses. Check what clears after a normal run.</span></div>'
-  }
-  const route = bossRoute(state.board)
-  if (route.stage !== 'missing' && !route.tiles.length)
-    return `<div class="rushNote"><strong>Boss route blocked</strong><span>Check the layout or run for space.</span></div>`
-  const cells = advice.conflicts.map(coord)
-  const reason = cells.length > 3
-    ? hint(cells.length + ' Paths block the Snake', cells.join(' · ') + '. Only mark losses you see in game.')
-    : cells.length
-      ? 'Paths block the Snake at ' + cells.join(' · ')
-      : advice.paths + ' Paths crowd your temple'
-  return `<div class="rushNote recovery"><strong>${reason}</strong>
-    <span>Boss kills can clear Paths. You may lose rooms too.</span>
-    ${button('recover', glyph('atziri') + ' Rush to clear space', 'small')}</div>`
+  return ''
 }
 function chainHint(board, inventory = state.inventory) {
   if (state.rush || state.smithies) return ''
@@ -650,7 +639,7 @@ function rushNote(board) {
   return `<div class="rushNote"><strong>${text}</strong>${vault ? '<span>Use Atziri’s Medallion to open her vault.</span>' : ''}</div>`
 }
 function rushDone() {
-  if (!state.rushed || !rushing()) return ''
+  if (!state.rushed || !state.rush) return ''
   const detail =
     'Rush only builds a road, so your temple stays small. The other strategies use that road and fill your temple with rooms. Stay in Rush if you want her next kill.'
   return `<div class="rushNote switchNow"><strong>${hint('Atziri is down. Time to switch your strategy.', detail)}</strong>
@@ -1256,21 +1245,17 @@ function refusals() {
   return `<div class="refusals">${hint('Won’t fit in game?', detail)}${tiles.join('')}</div>`
 }
 
-const rushing = () => state.rush && !state.recovering
-
 function savedMedallions(items, waystone) {
   const reasons = {
     waystone: waystone.reason,
-    upgrade: rushing()
+    upgrade: state.rush
       ? 'No help in Rush'
       : plan.reroll
         ? 'Wait for the new cards'
-        : state.rush
-          ? 'Save for farming'
-          : 'No further bonus upgrade',
+        : 'No further bonus upgrade',
     lock: plan.reroll
       ? 'Wait for the new cards'
-      : rushing()
+      : state.rush
         ? 'Save for the end of your road'
         : 'Save for a valuable room',
     reroll: state.skipReroll
@@ -1609,9 +1594,8 @@ function review() {
       ? rushNote(plan.board)
       : reroll
         ? ''
-        : architectAdvice(plan.board) || chainHint(plan.board, keep)
-  const recovery = state.rush || unsafe || boss ? '' : recoveryHint(true)
-  return `<h2>Turn ${state.turn}</h2>${recovery}
+        : architectAdvice(plan.board) || chainHint(plan.board, keep) || recoveryHint()
+  return `<h2>Turn ${state.turn}</h2>
     <div class="actions" aria-live="polite">${route ? '<h3 class="order">Place in this order</h3>' + route : ''}
     ${sides ? `<h3 class="order">${sideTitle}</h3>${sides}` : ''}
     ${refusals()}
@@ -1811,7 +1795,7 @@ function followLayout(cells) {
     change({ layout })
     return notify('Layout saved. Choose Custom after this run.')
   }
-  change({ custom: true, layout, rush: false, smithies: false, recovering: false, skipReroll: false })
+  change({ custom: true, layout, rush: false, smithies: false, skipReroll: false })
   const count = roomsIn(cells).length
   notify('Following your layout · ' + count + (count === 1 ? ' room' : ' rooms'))
 }
@@ -2159,7 +2143,7 @@ function showAtlas(choice = 3) {
   )
 }
 function bagAdvice() {
-  if (rushing()) return 'Keep Estazunti, Puhuarte, Juatalotli and Uromoti for gaps. Let Quipolatl go first.'
+  if (state.rush) return 'Keep Estazunti, Puhuarte, Juatalotli and Uromoti for gaps. Let Quipolatl go first.'
   if (state.smithies) return 'Keep Puhuarte and Uromoti for Smithies, Golem Works and Generators. Pass on Hayoxi first.'
   if (state.custom) return 'Keep Puhuarte and Uromoti for rooms your layout still needs. Pass on Hayoxi first.'
   if (forecast(state.board, state.farm).stage === 'Farming')
@@ -2252,7 +2236,9 @@ function showGuide() {
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
  <p>When a run hits a road tile you still need, the game rebuilds it as a simple Path. It still connects, but new Paths and Generators don’t fit beside it. If the game refuses a spot, tap it next to <strong>Won’t fit in game?</strong> for a new plan. A screenshot with a Path card selected marks the rebuilt tiles for you.</p>
  <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. If you draw <strong>Sacrifice Room</strong>, mark the tiles the game offers. The solver checks which cuts keep the rest connected.</p>
- <p>Your Snake grows around Paths, so you don’t need to clear them. In Smithies, with Snake off or with a different chain, <strong>Rush to clear space</strong> can start a temporary boss rush. Boss kills put more tiles at risk, including rooms you want to keep. The solver returns to farming once there’s space. You can switch back sooner.</p>
+ <p>You don’t need to clear them. Every strategy builds around Paths, and a crowded temple does as well as a fresh one. Don’t fight bosses just to make space, because that costs you more rooms than it frees.</p>
+ <p>The solver may still add Paths. Look for <strong>These take the losses</strong>. Those Paths and rooms are loose ends, so the temple drops them first and the rooms you want stay longer.</p>
+ <p>If you’d rather have only a few Paths in Full Temple, turn Snake off in Settings. You earn about the same at first and a little less later.</p>
  <p><strong>Start over</strong> only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>
@@ -2306,7 +2292,6 @@ function act(action) {
           rush: a === 'rush',
           smithies: a === 'smithies',
           custom: a === 'custom',
-          recovering: false,
           rushed: false,
           skipReroll: false,
         })
@@ -2323,14 +2308,6 @@ function act(action) {
       return dialog('Change layout', layoutForm())
     case 'pasteLayout':
       return pasteLayout()
-    case 'recover': {
-      const missing = bossRoute(state.board).stage === 'missing'
-      if (missing) brush = tile('architect')
-      const phase = missing ? 'setup' : state.phase
-      change({ rush: true, recovering: true, phase, skipReroll: false })
-      if (missing) notify('Tap the Architect’s current tile, even if he stayed put.')
-      return reveal(missing ? '.map' : '.controls')
-    }
     case 'zoom':
       enlarged = !enlarged
       return render()
@@ -2426,7 +2403,7 @@ function act(action) {
         atlasReady: state.atlasReady,
         progress: state.progress,
         prerogative: state.prerogative,
-        rush: state.rush && !state.recovering,
+        rush: state.rush,
         smithies: state.smithies,
         custom: state.custom && !(x === 'demo' && !state.layout),
         layout: state.layout,
@@ -2463,7 +2440,6 @@ function act(action) {
       const { original, board: updated, changes } = adjustment
       const completed = completeRun(state, a === 'unchanged' && changes.length ? original : updated)
       change(completed)
-      if (completed.recovering === false) notify('Back to farming.')
       return reveal('.controls')
     case 'edit':
       change({ phase: 'setup', encounter: null })

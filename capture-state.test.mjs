@@ -68,13 +68,13 @@ test('reading only cards or medallions leaves the layout and setup step intact',
 })
 
 test('a partial Rush capture without a boss stays in setup until a boss is found', () => {
-  const state = { ...initial(), rush: true, recovering: true, atlasReady: true, smithies: true }
+  const state = { ...initial(), rush: true, atlasReady: true, smithies: true }
   const partial = applyCapture(state, { board: { 67: tile('path') } })
   assert.equal(partial.phase, 'setup')
   for (const id of ['architect', 'access']) {
     const next = applyCapture(partial, { board: { 58: tile(id) } })
     assert.equal(next.phase, 'plan')
-    assert.equal(next.rush && next.recovering && next.smithies && next.atlasReady, true)
+    assert.equal(next.rush && next.smithies && next.atlasReady, true)
     assert.equal(next.board[67].id, 'path')
   }
 })

@@ -210,41 +210,6 @@ test('a new console reward replaces an earlier edit on that tile', () => {
   assert.equal(result.board[75].id, 'architect')
 })
 
-function finishRecovery(board, smithies, target = 50) {
-  const state = {
-    ...initial(),
-    board,
-    run: beginRun(board),
-    smithies,
-    rush: true,
-    recovering: true,
-    atlasReady: true,
-  }
-  state.farm = { ...state.farm, target }
-  return { ...state, ...completeRun(state, board) }
-}
-
-test('recovery returns to Smithies when a tier III forge is worth keeping', () => {
-  const board = start()
-  for (const i of [67, 58, 49, 40, 31, 22, 66, 65, 64, 55, 46, 37, 28, 19, 10, 68]) board[i] = tile('path')
-  board[75] = tile('smithy', 3)
-  const done = finishRecovery(board, true)
-  assert.equal(done.smithies, true)
-  assert.equal(done.rush, false)
-  assert.equal(done.recovering, false)
-  assert.equal(finishRecovery(board, false).recovering, true)
-})
-
-test('temporary Paths for Full Temple do not end Smithies recovery', () => {
-  const board = start()
-  for (const i of [67, 66, 65, 64, 55, 46, 37, 28, 19, 10]) board[i] = tile('path')
-  const done = finishRecovery(board, true, 60)
-  assert.equal(done.smithies, true)
-  assert.equal(done.rush, true)
-  assert.equal(done.recovering, true)
-  assert.equal(finishRecovery(board, false, 60).recovering, false)
-})
-
 test('a unique is opt-in even when it could complete a Rush', () => {
   const board = temple([67, 58, 49, 40, 31, 22])
   const event = offer(['uniques', 'access'], [23, 4, 13])

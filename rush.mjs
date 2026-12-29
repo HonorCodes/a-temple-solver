@@ -16,7 +16,6 @@ import {
   tile,
   turnCards,
   defaultFarm,
-  farmingReserve,
   finishPlacements,
   layoutFor,
   roomCards,
@@ -467,7 +466,7 @@ function addSideRooms(state, cards, cap) {
 }
 
 export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
-  const cards = turnCards(hand, inventory, rules.reserve)
+  const cards = turnCards(hand, inventory)
   const active = reachable(board)
   const start = {
     board,
@@ -525,9 +524,9 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
   }
   const reroll = canReroll && rushReroll(open, redrawCount(open), cap)
   if (reroll) best = open
-  if (!reroll && (!rules.recovering || best.route.stage === 'atziri')) prepareDoor(best, cards, cap)
   if (!reroll) {
-    const collect = (state) => (rules.recovering ? state : nearbyLoot(state, cards, cap))
+    prepareDoor(best, cards, cap)
+    const collect = (state) => nearbyLoot(state, cards, cap)
     const looted = openDoors(collect(best), cards, cap)
     const opened = doorsNeed(looted.board) ? collect(openDoors(best, cards, cap)) : looted
     best = doorsNeed(opened.board) < doorsNeed(looted.board) ? opened : looted
@@ -613,13 +612,10 @@ export function calculatePlan(state) {
   if (!hand)
     return future(board, farm, { ...rules, used: state.used, architectDefeated: state.architectDefeated })
   if (state.skipReroll) rules.skipReroll = true
-  if (rush && state.recovering) {
-    rules.recovering = true
-    if (!royalAtRisk(board)) rules.reserve = farmingReserve(board, state)
-  } else if (rush) rules.sideRooms = true
+  if (rush) rules.sideRooms = true
   if (!rush && !royalAtRisk(board)) return solve(board, hand, inventory, farm, rules)
   const plan = rushPlan(board, hand, inventory, rules.cap, rules)
-  if (plan.reroll || royalAtRisk(plan.board) || rules.recovering) return plan
+  if (plan.reroll || royalAtRisk(plan.board)) return plan
   if (rush) return plan.route.tiles.length ? guardRoad(plan, inventory) : plan
   return finishPlacements(plan, inventory, farm, { ...rules, layout: layoutFor(state)?.cells })
 }

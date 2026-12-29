@@ -1531,11 +1531,9 @@ dialog .row:first-child {
   width: 30px;
   height: 30px;
 }
-.recovery .small,
 .tracker.small {
   padding-inline: 0;
 }
-.recovery .glyph,
 .tracker .glyph {
   width: 22px;
   height: 22px;
