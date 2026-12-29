@@ -543,6 +543,11 @@ const crowdedDetail =
   'Loose ends go first when the temple closes, so every run takes some of these Paths. About half of them are gone after ten runs. A crowded temple does as well as a fresh one, so don’t fight bosses just to make space.'
 function recoveryHint() {
   const { action, paths } = recoveryPlan(state.board, state.farm, atlasRules(state)) ?? {}
+  if (action === 'crowded' && strategy() === 'farm' && !state.snake) {
+    const detail = 'The Snake builds around Paths. Without it, a crowded temple has few places left for new rooms.'
+    return `<div class="rushNote switchNow"><strong>${hint(paths + ' Paths in the way? Turn Snake on.', detail)}</strong>
+      <div class="chips">${button('snakeOn', glyph('vault') + ' Turn Snake on', 'small')}</div></div>`
+  }
   if (action === 'crowded')
     return `<div class="rushNote"><strong>${hint(paths + ' Paths in the way? Keep building.', crowdedDetail)}</strong></div>`
   if (action === 'blocked')
@@ -2238,7 +2243,7 @@ function showGuide() {
  <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. If you draw <strong>Sacrifice Room</strong>, mark the tiles the game offers. The solver checks which cuts keep the rest connected.</p>
  <p>You don’t need to clear them. Every strategy builds around Paths, and a crowded temple does as well as a fresh one. Don’t fight bosses just to make space, because that costs you more rooms than it frees.</p>
  <p>The solver may still add Paths. Look for <strong>These take the losses</strong>. Those Paths and rooms are loose ends, so the temple drops them first and the rooms you want stay longer.</p>
- <p>If you’d rather have only a few Paths in Full Temple, turn Snake off in Settings. You earn about the same at first and a little less later.</p>
+ <p>If you’d rather have only a few Paths in Full Temple, turn Snake off in Settings. You earn about the same at first and a little less later. While your temple is still crowded, keep Snake on.</p>
  <p><strong>Start over</strong> only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>
@@ -2274,6 +2279,16 @@ function commitTurn(reroll) {
   if (!next) return
   change(next)
   reveal(adjustment ? '.map' : '.controls')
+}
+function setSnake(snake) {
+  state = { ...state, snake }
+  if (strategy() === 'farm') {
+    state.skipReroll = false
+    plan = goal = projection = null
+    view = 'plan'
+  }
+  if (!storageError) save()
+  render()
 }
 function act(action) {
   const [a, x, result] = action.split(':'),
@@ -2340,15 +2355,10 @@ function act(action) {
     case 'settings':
       return showSettings()
     case 'snake':
-      state = { ...state, snake: !state.snake }
-      if (strategy() === 'farm') {
-        state.skipReroll = false
-        plan = goal = projection = null
-        view = 'plan'
-      }
-      if (!storageError) save()
-      render()
+      setSnake(!state.snake)
       return showSettings()
+    case 'snakeOn':
+      return setSnake(true)
     case 'close':
       return modal.close()
     case 'atlas':

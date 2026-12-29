@@ -287,7 +287,7 @@ Confirm the changes to start your next hand. The layout stays locked between run
 
 **How Paths disappear.** The game picks about a tenth of your tiles when you enter and removes them when you close the temple. You can lose a Path or a room. Loose tiles go first, the ones nothing else depends on. That’s why side rooms protect your chain. If there aren’t enough of them, a room inside the chain turns into a Path.
 
-**Why the solver still adds Paths.** Most of them are loose ends that take the losses for your rooms. You find them under **These take the losses**. Leaving them out costs a grown Full Temple about a fifth of its loot in our simulations. If you’d rather have a temple with only a few Paths, turn **Snake** off in **Menu → Settings**. It builds a wider temple with about 4 Paths instead of 17 and earns the same for the first 25 runs, later a little less.
+**Why the solver still adds Paths.** Most of them are loose ends that take the losses for your rooms. You find them under **These take the losses**. Leaving them out costs a grown Full Temple about a fifth of its loot in our simulations. If you’d rather have a temple with only a few Paths, turn **Snake** off in **Menu → Settings**. It builds a wider temple with about 4 Paths instead of 17 and earns the same for the first 25 runs, later a little less. Keep Snake on while your temple is still crowded, because only the Snake builds well around old Paths.
 
 If you get a **Sacrifice Room** card, mark only the tiles the game offers. The solver checks whether removing a Path would cut off another room. Keep the Path if the remaining route needs it.
 
