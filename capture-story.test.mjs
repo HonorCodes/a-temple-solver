@@ -474,7 +474,9 @@ test('cards he typed himself never book a turn by mistake', () => {
   assert.equal(turnAfter(half, photo(plan.board, hand('vault', 5, 10, 'synth'), ['lock'])), 7, 'both placed, four cards he never typed')
   assert.equal(turnAfter(half, photo(plan.board, fresh, ['lock'])), 8, 'both placed and six new cards')
   assert.equal(turnAfter(typing(hand('garrison', 'armoury', 'commander', 'smithy', 'golem', 'synth')), whole), 8, 'nothing he typed is left')
-  assert.equal(turnAfter({ ...typing(hand('garrison')), board: temple(farm + ' D6:vault C8:synth') }, whole), 8, 'two rooms gone')
+  assert.equal(turnAfter({ ...typing(hand('surgeon')), board: temple(farm + ' D6:vault C8:synth') }, whole), 8, 'his one card came again, but two rooms are gone')
+  const corrected = understand(typing(fresh.slice(0, 2)), planTurn(typing(fresh.slice(0, 2))), whole).next
+  assert.deepEqual([corrected.typed, corrected.solved, corrected.hand], [false, true, fresh], 'from now on the picture counts')
   const waiting = { ...typing(fresh.slice(0, 2)), phase: 'plan', solved: false }
   assert.equal(turnAfter(waiting, whole), 7, 'cards he was still typing')
 })
