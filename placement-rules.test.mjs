@@ -257,6 +257,16 @@ test('a Synthflesh Lab only converts a Garrison that no neighbor has raised yet'
   assert.ok(accepts(first, 57, tile('commander')))
 })
 
+test('a Garrison connects to a Synthflesh Lab only at tier I', () => {
+  const board = temple('E8:path D8:garrison C8:synth')
+  assert.ok(linked(board, 66).includes(65))
+  const raised = place(board, 57, tile('commander'))
+  assert.equal(raised[66].t, 2)
+  assert.equal(linked(raised, 66).includes(65), false)
+  assert.equal(linked(raised, 65).includes(66), false)
+  assert.ok(linked(raised, 66).includes(67))
+})
+
 test('the Barracks at E3 cannot support a Depot at E2 beside an isolated vault', () => {
   const board = start()
   for (const i of [77, 79, 44, 35]) board[i] = tile('path')

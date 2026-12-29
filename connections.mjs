@@ -21,6 +21,8 @@ export function connects(a, b, i, j) {
   if (!a || !b) return false
   if (a.id === 'generator' && b.id === 'path') return !!(b.mask & direction(j, i))
   if (b.id === 'generator' && a.id === 'path') return !!(a.mask & direction(i, j))
+  if (a.id === 'garrison' && b.id === 'synth') return a.t === 1
+  if (b.id === 'garrison' && a.id === 'synth') return b.t === 1
   return (
     anyNeighbor.has(a.id) ||
     anyNeighbor.has(b.id) ||
