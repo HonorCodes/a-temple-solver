@@ -57,7 +57,7 @@ Monster item rarity rises from **25% to 52%**. Monster packs fall from **30% to 
 1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. Right-click a tile to remove it during setup or after a run. If the game rebuilt a road tile, tap it and turn on **Rebuilt after a run**.
 2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room or Path for one destabilisation.
 3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
-4. **Solve the turn.** Follow the numbers in the game. If a step calls for Uromoti, use it before placing that card. If the game refuses a Path, tap its tile next to **Won’t fit in game?** for a new plan.
+4. **Solve the turn.** Follow the numbers in the game. The tiles under **These take the losses** are loose ends. The temple drops those first, so the rooms you want stay longer. If a step calls for Uromoti, use it before placing that card. If the game refuses a Path, tap its tile next to **Won’t fit in game?** for a new plan.
 5. **Check the orange cards.** Use Puhuarte in game and select **Rerolled in game**, or choose **Skip reroll** to keep it. Enter only the replacement cards. If you drew fewer, select **Solve now**. If you drew more, select **Cards** to add the rest.
 6. **Finish the hand.** Follow the final plan for blue upgrades, room protection and Waystone modifiers before opening the temple.
 7. Select **Done in game** once the board matches your temple. If a boss is within reach, record the fight or skip it.
@@ -131,6 +131,12 @@ If you already ran with Royal Access connected and E1 out of reach, select **Alr
 The Architect and console rewards can connect rooms already on the board. To build past them, you still need a Path or a compatible room beside the new tile.
 
 Rush favors the quickest route to another vault opening. It builds the road with Paths, so your next hand can pick up where you left off, and goes around Royal Access when the short way would open it too early. It checks the route again after the Architect moves. It can use spare Paths to approach E1 before you have Royal Access. Rush runs stay out of the farming estimate.
+
+**Leftover rooms go beside the road.** One guards its open end, the others stand along the lower half. The temple drops loose ends first, so those rooms go before your road does. Skip them if you want fewer rooms to clear.
+
+**Can you reach both bosses? Fight both in the same run.** The second one costs no extra rooms, and the order doesn’t matter.
+
+**Once Atziri is down, it’s time to switch.** Rush only builds a road. Full Temple and Smithies use that road and fill your temple with rooms. Pick one right on the screen, or stay in Rush to kill her again.
 
 On equally fast routes, Rush favors nearby currency, gems and useful modifiers. It can use a spare card for loot without spending a medallion or delaying the fight. No confirmed room bonus raises the drop rate of either Lineage gem.
 
@@ -260,7 +266,7 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Apply room medallions before you enter.** The solver spots rooms that already used Quipolatl by their tier, and screenshots show the rest. If the game refuses a blue upgrade, tap it and select **Already used Quipolatl here**. The solver then picks another room.
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
 - **Leave room for repairs.** Keep spare rooms with a single connection, they take the losses first. Save room medallions for breaks in the chain. You can still lose rooms along the route.
-- **Choose when to fight bosses.** Defeat the Architect for fresh offers or to move his room. Defeating either boss increases losses. Leave the Architect alive once he anchors your farm.
+- **Choose when to fight bosses.** Defeat the Architect for fresh offers or to move his room. Defeating either boss increases losses, but the second one in the same run costs nothing extra. Leave the Architect alive once he anchors your farm.
 - **Match the board after each run.** Tap lost rooms or tap a red × to restore one. The solver updates tiers and bonuses when neighbors or powered Paths change. Select **Path** to match new exits or **Edit** to correct a tier.
 
 The solver weighs exposed bonuses and recent losses against a new set of rewards. It estimates the tradeoff. There is no confirmed safe room count for boss kills. Collecting an accessible restricted vault has no confirmed extra penalty for other rooms.
@@ -269,17 +275,19 @@ Confirm the changes to start your next hand. The layout stays locked between run
 
 ### Recover a crowded temple
 
-**Keep the board you have.** The Snake grows around Paths, even after an Atziri Rush up the middle. You don’t need to clear them first. Smithies, Full Temple with Snake off and temples with a different chain need more open space, so the solver can still suggest a rush there.
+**Keep the board you have and keep building.** Every strategy builds around Paths, even after an Atziri Rush up the middle. In our simulations, a crowded temple does as well as a fresh one, and fighting bosses to make space costs far more than it brings.
 
 | What you see | What to do |
 | --- | --- |
 | **Build your Snake** | Keep going. Paths in the way don’t stop the chain, and the solver uses their tiles once they clear. |
+| **16 Paths in the way? Keep building.** | Place your cards as usual. Every run takes some of the loose Paths, and about half of the old ones are gone after ten runs. |
 | **Reconnect the chain** | Connect the rooms cut off from the entrance. Check the suggested card and its exits. |
 | **Run for space** | No card fits right now. Do a normal run and check what clears. |
 | **Keep your farm** | Skip the bosses. Run the rooms you have and check which spaces open up. |
-| **Rush to clear space** | Not for the Snake. Choose this if you can afford to lose rooms. Boss kills put more tiles at risk. |
 
 **How Paths disappear.** The game picks about a tenth of your tiles when you enter and removes them when you close the temple. You can lose a Path or a room. Loose tiles go first, the ones nothing else depends on. That’s why side rooms protect your chain. If there aren’t enough of them, a room inside the chain turns into a Path.
+
+**Why the solver still adds Paths.** Most of them are loose ends that take the losses for your rooms. You find them under **These take the losses**. Leaving them out costs a grown Full Temple about a fifth of its loot in our simulations. If you’d rather have a temple with only a few Paths, turn **Snake** off in **Menu → Settings**. It builds a wider temple with about 4 Paths instead of 17 and earns the same for the first 25 runs, later a little less. Keep Snake on while your temple is still crowded, because only the Snake builds well around old Paths.
 
 If you get a **Sacrifice Room** card, mark only the tiles the game offers. The solver checks whether removing a Path would cut off another room. Keep the Path if the remaining route needs it.
 
@@ -296,7 +304,7 @@ If you get a **Sacrifice Room** card, mark only the tiles the game offers. The s
 
 These screenshots show a typical test game with random cards and losses. Yours can go faster or slower.
 
-If you select **Rush to clear space** in one of the other strategies, the switch is temporary. The solver saves the Uromoti you need and returns to farming once there’s space to build. If Royal Access is exposed, it keeps you on the boss route. You can switch back sooner. Your farming history, room target and Snake setting stay intact. **Start over** only clears the planner.
+**Start over** only clears the planner.
 
 <details>
 <summary><strong>Why the game might reject a Path</strong></summary>

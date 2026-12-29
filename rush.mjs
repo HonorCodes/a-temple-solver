@@ -16,7 +16,6 @@ import {
   tile,
   turnCards,
   defaultFarm,
-  farmingReserve,
   finishPlacements,
   layoutFor,
   roomCards,
@@ -442,8 +441,40 @@ function slowsRoute(next, current) {
   return !next.tiles.length || next.cost > current.cost || (next.detour && !current.detour)
 }
 
+const enoughLoose = 6
+const lowerRows = 45
+
+function addSideRooms(state, cards, cap) {
+  const { board, active, route, remaining, moves } = state
+  const loose = looseTiles(board, active)
+  const open = loose.filter((i) => board[i].id === 'path' && route.tiles.includes(i))
+  const spare = remaining.filter((n) => cards[n].id !== 'path' && !cards[n].source)
+  const spots = [...options(board, active)].filter(
+    ([i, near]) => i !== door && !route.tiles.includes(i) && (i >= lowerRows || near.some((j) => open.includes(j))),
+  )
+  const need = doorsNeed(board)
+  const choices = []
+  for (const next of placements({ ...state, remaining: spare }, cards, cap, spots)) {
+    if (next.exposed || next.active.size !== active.size + 1) continue
+    const { i } = next.moves.at(-1)
+    const after = looseTiles(next.board, next.active)
+    next.guards = after.length === loose.length && after.includes(i) && !open.every((j) => after.includes(j))
+    const adds = after.length === loose.length + 1 && loose.length < enoughLoose && i >= lowerRows
+    if (next.guards || adds) choices.push(next)
+  }
+  for (const next of choices.sort((a, b) => b.guards - a.guards || bonuses(b) - bonuses(a))) {
+    next.route = bossRoute(next.board)
+    if (slowsRoute(next.route, route) || doorsNeed(next.board) > need) continue
+    const { index, i } = next.moves.at(-1)
+    next.moves = [...moves, { index, i, side: true }]
+    next.remaining = remaining.filter((n) => n !== index)
+    return addSideRooms(next, cards, cap)
+  }
+  return state
+}
+
 export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
-  const cards = turnCards(hand, inventory, rules.reserve)
+  const cards = turnCards(hand, inventory)
   const active = reachable(board)
   const start = {
     board,
@@ -501,12 +532,13 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
   }
   const reroll = canReroll && rushReroll(open, redrawCount(open), cap)
   if (reroll) best = open
-  if (!reroll && (!rules.recovering || best.route.stage === 'atziri')) prepareDoor(best, cards, cap)
   if (!reroll) {
-    const collect = (state) => (rules.recovering ? state : nearbyLoot(state, cards, cap))
+    prepareDoor(best, cards, cap)
+    const collect = (state) => nearbyLoot(state, cards, cap)
     const looted = openDoors(collect(best), cards, cap)
     const opened = doorsNeed(looted.board) ? collect(openDoors(best, cards, cap)) : looted
     best = doorsNeed(opened.board) < doorsNeed(looted.board) ? opened : looted
+    if (rules.sideRooms && best.route.tiles.length) best = addSideRooms(best, cards, cap)
   }
   const result = best.board.slice()
   const spend = []
@@ -588,13 +620,10 @@ export function calculatePlan(state) {
   if (!hand)
     return future(board, farm, { ...rules, used: state.used, architectDefeated: state.architectDefeated })
   if (state.skipReroll) rules.skipReroll = true
-  if (rush && state.recovering) {
-    rules.recovering = true
-    if (!royalAtRisk(board)) rules.reserve = farmingReserve(board, state)
-  }
+  if (rush) rules.sideRooms = true
   if (!rush && !royalAtRisk(board)) return solve(board, hand, inventory, farm, rules)
   const plan = rushPlan(board, hand, inventory, rules.cap, rules)
-  if (plan.reroll || royalAtRisk(plan.board) || rules.recovering) return plan
+  if (plan.reroll || royalAtRisk(plan.board)) return plan
   if (rush) return plan.route.tiles.length ? guardRoad(plan, inventory) : plan
   return finishPlacements(plan, inventory, farm, { ...rules, layout: layoutFor(state)?.cells })
 }

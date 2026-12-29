@@ -281,10 +281,9 @@ function optionalRewards(board, projected, base, cards, picks, open, optionalKey
 }
 
 export function planEncounter(state) {
-  const { board, encounter, atlasReady, rush, recovering, farm } = state
-  const rules = { ...atlasRules(recovering ? { ...state, rush: false } : state), layout: layoutOf(state) }
-  const farmAltar = recovering && encounter.kind === 'altar'
-  return encounterPlan(board, encounter, atlasReady, rush && !farmAltar, rules, farm)
+  const { board, encounter, atlasReady, rush, farm } = state
+  const rules = { ...atlasRules(state), layout: layoutOf(state) }
+  return encounterPlan(board, encounter, atlasReady, rush, rules, farm)
 }
 
 export function encounterPlan(

@@ -27,6 +27,7 @@ const lostLab = 130
 const sealedTile = 60
 const cutOff = 120
 const [freePaths, pathCost] = [16, 5]
+const pathShare = 1 / 3
 const [shortlist, width] = [40, 9]
 const steps = Array.from({ length: 14 }, (_, n) => 0.62 ** n)
 
@@ -299,7 +300,8 @@ function wantsReroll(state, hand, inventory, goal, rules) {
   const paths = wanted.some(
     (i) => !state.b[i] && !later(i) && state.reach[i] < 3 && (state.reach[i] > 0 || cells[i] === 'path'),
   )
-  const chance = 0.5 * Number(paths) + (0.5 * [...useful].filter((id) => id !== 'path').length) / (offered.length - 1)
+  const kinds = [...useful].filter((id) => id !== 'path').length / (offered.length - 1)
+  const chance = pathShare * Number(paths) + (1 - pathShare) * kinds
   return 1 - (1 - chance) ** left > (left > 1 ? 0.55 : 0.7)
 }
 

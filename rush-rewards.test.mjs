@@ -48,7 +48,7 @@ test('the same Atziri route favors chest rarity over XP regardless of hand order
     const plan = calculatePlan({ board, hand, rush: true, inventory: [], atlasReady: true })
     assert.equal(plan.route.ready, true)
     assert.equal(plan.board[13].id, 'smithy')
-    assert.equal(plan.moves.length, 1)
+    assert.equal(plan.moves.filter((m) => !m.side).length, 1)
     checkMoves(board, plan)
   }
 })
@@ -364,7 +364,8 @@ test('Rush keeps rooms off the road until one of them can finish it', () => {
   const far = temple('E3:architect')
   const hand = ['garrison', 'commander', 'garrison', 'armoury'].map((id) => tile(id))
   const step = calculatePlan({ ...initial(), rush: true, board: far, hand: [tile('path', 1, 5), ...hand.slice(0, 2)] })
-  assert.deepEqual(step.moves.map((m) => step.cards[m.index].id), ['path'])
+  assert.deepEqual(step.moves.filter((m) => !m.side).map((m) => step.cards[m.index].id), ['path'])
+  assert.ok(step.moves.every((m) => !m.side || !step.route.tiles.includes(m.i)))
   const near = temple('E5-E8:path E3:architect')
   const last = calculatePlan({ ...initial(), rush: true, board: near, hand })
   assert.equal(last.route.ready, true)

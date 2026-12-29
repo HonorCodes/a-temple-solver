@@ -68,13 +68,13 @@ test('reading only cards or medallions leaves the layout and setup step intact',
 })
 
 test('a partial Rush capture without a boss stays in setup until a boss is found', () => {
-  const state = { ...initial(), rush: true, recovering: true, atlasReady: true, smithies: true }
+  const state = { ...initial(), rush: true, atlasReady: true, smithies: true }
   const partial = applyCapture(state, { board: { 67: tile('path') } })
   assert.equal(partial.phase, 'setup')
   for (const id of ['architect', 'access']) {
     const next = applyCapture(partial, { board: { 58: tile(id) } })
     assert.equal(next.phase, 'plan')
-    assert.equal(next.rush && next.recovering && next.smithies && next.atlasReady, true)
+    assert.equal(next.rush && next.smithies && next.atlasReady, true)
     assert.equal(next.board[67].id, 'path')
   }
 })
@@ -422,7 +422,7 @@ test('rewards only open where the console can be used', () => {
   assert.equal(open({}), 'console')
   assert.equal(open({ consoleUsed: true }), undefined)
   assert.equal(open({ redraw: 3 }), undefined)
-  assert.equal(open({ run: { ...atConsole().run, step: 'atziri' } }), undefined)
+  assert.equal(open({ run: { ...atConsole().run, step: 'atziri' } }), 'console')
   assert.equal(open({ encounter: newEncounter('altar', false) }), undefined)
   const setup = { ...initial(), board: atConsole().board }
   const next = applyCapture(setup, { board: { 0: null }, rewards: picture.rewards, lit: [0] })

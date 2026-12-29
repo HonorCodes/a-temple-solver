@@ -1,7 +1,7 @@
 import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { forecast, minimum, paths, recordedRoom, tile } from './engine.mjs'
 import { biomes, rooms, offered, medallionRooms } from './rooms.mjs'
-import { medallions, recordPlan, runLayout } from './state.mjs'
+import { medallions, meetsArchitect, recordPlan, runLayout } from './state.mjs'
 import { canMark, canUseConsole, chamber, newEncounter, pool } from './encounters.mjs'
 
 const singleRooms = new Set(['architect', 'access', 'sacrifice'])
@@ -89,7 +89,8 @@ const earlyRewards = ['reward', 'augments', 'uniques']
 
 function fillConsole(state, rewards, lit) {
   const { encounter, board } = state
-  if (encounter ? encounter.kind !== 'console' : state.run?.step === 'atziri' || !canUseConsole(state)) return null
+  const early = state.run?.step === 'atziri' && !meetsArchitect(board)
+  if (encounter ? encounter.kind !== 'console' : early || !canUseConsole(state)) return null
   const event = { ...newEncounter('console', state.atlasReady), ...encounter, review: false, picks: undefined }
   const keep = !rewards || (rewards.partial && event.cards.length)
   const ids = (keep ? event.cards : rewards.items).flatMap((c) => (c ? [c.id] : []))

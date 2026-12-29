@@ -70,7 +70,7 @@ const roomReasons = {
 const raiseReason = (i, { id, t }) => `Raises the ${rooms[id].name} at ${coord(i)} to tier ${tiers[t + 1]}.`
 
 function goalOf(state) {
-  if (state.rush && !state.recovering) return 'rush'
+  if (state.rush) return 'rush'
   if (state.smithies) return 'smithies'
   return layoutOf({ ...state, rush: false }) ? 'custom' : 'full'
 }

@@ -9,6 +9,8 @@ import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import {
   initial,
   beginRun,
+  leaveBoss,
+  meetsArchitect,
   skipFight,
   medallionUse,
   roomMedallions,
@@ -212,8 +214,7 @@ const percent = (n) => (n > 0 ? '+' : '') + Number(n.toFixed(1)) + '%'
 const count = (b) => b.filter(Boolean).length
 const locked = () => state.phase !== 'setup' && !adjustment
 function predict(used = []) {
-  const architectDefeated =
-    beginRun(plan.board, state).step === 'architect' && !skipFight(plan.board, state, 'architect')
+  const architectDefeated = fightsArchitect(plan.board)
   return {
     ...afterRun(plan.board, { ...atlasRules(state), architectDefeated, used }),
     used,
@@ -501,9 +502,7 @@ function modeSwitch() {
       'rush',
       'Atziri Rush',
       'atziri',
-      state.recovering
-        ? 'Boss kills can free up tiles. You’ll return to farming when the board has room. Switch back sooner if you prefer.'
-        : 'Reach Atziri quickly for Zerphi’s Infamy and Atziri’s Communion. Pick up loot along the way.',
+      'Reach Atziri quickly for Zerphi’s Infamy and Atziri’s Communion. Pick up loot along the way.',
     ],
     ['custom', 'Custom', '', 'Follow your own layout. Build one or paste a code to see which rooms to place next.'],
   ]
@@ -539,28 +538,24 @@ function layoutPanel() {
   return `<h2>Add your layout</h2><p>Paste a code and the solver will build toward it, one hand at a time.</p>${layoutForm()}`
 }
 
-function recoveryHint(reviewing = false) {
-  const advice = !layoutOf(state) && recoveryPlan(state.board, state.farm, atlasRules(state))
-  if (!advice || (reviewing && advice.action !== 'rush')) return ''
-  if (advice.action === 'goal') return button('forecast', 'Lower the room target ' + icon('edit'), 'small')
-  if (advice.action === 'repair') {
-    if (advice.blocked)
-      return '<div class="rushNote"><strong>Run for space</strong><span>No room fits. Check what clears when you close the temple.</span></div>'
-    if (advice.reconnect && state.snake && !state.smithies) return chainHint(state.board)
-    return '<div class="rushNote"><strong>Keep your farm</strong><span>Skip the bosses. Check what clears after a normal run.</span></div>'
+const crowdedDetail =
+  'Loose ends go first when the temple closes, so every run takes some of these Paths. About half of them are gone after ten runs. A crowded temple does as well as a fresh one, so don’t fight bosses just to make space.'
+function recoveryHint() {
+  const { action, paths } = recoveryPlan(state.board, state.farm, atlasRules(state)) ?? {}
+  if (action === 'crowded' && strategy() === 'farm' && !state.snake) {
+    const detail = 'The Snake builds around Paths. Without it, a crowded temple has few places left for new rooms.'
+    return `<div class="rushNote switchNow"><strong>${hint(paths + ' Paths in the way? Turn Snake on.', detail)}</strong>
+      <div class="chips">${button('snakeOn', glyph('vault') + ' Turn Snake on', 'small')}</div></div>`
   }
-  const route = bossRoute(state.board)
-  if (route.stage !== 'missing' && !route.tiles.length)
-    return `<div class="rushNote"><strong>Boss route blocked</strong><span>Check the layout or run for space.</span></div>`
-  const cells = advice.conflicts.map(coord)
-  const reason = cells.length > 3
-    ? hint(cells.length + ' Paths block the Snake', cells.join(' · ') + '. Only mark losses you see in game.')
-    : cells.length
-      ? 'Paths block the Snake at ' + cells.join(' · ')
-      : advice.paths + ' Paths crowd your temple'
-  return `<div class="rushNote recovery"><strong>${reason}</strong>
-    <span>Boss kills can clear Paths. You may lose rooms too.</span>
-    ${button('recover', glyph('atziri') + ' Rush to clear space', 'small')}</div>`
+  if (action === 'crowded')
+    return `<div class="rushNote"><strong>${hint(paths + ' Paths in the way? Keep building.', crowdedDetail)}</strong></div>`
+  if (action === 'blocked')
+    return '<div class="rushNote"><strong>Run for space</strong><span>No room fits. Check what clears when you close the temple.</span></div>'
+  if (layoutOf(state)) return ''
+  if (action === 'goal') return button('forecast', 'Lower the room target ' + icon('edit'), 'small')
+  if (action === 'full')
+    return '<div class="rushNote"><strong>Keep your farm</strong><span>Skip the bosses. Check what clears after a normal run.</span></div>'
+  return ''
 }
 function chainHint(board, inventory = state.inventory) {
   if (state.rush || state.smithies) return ''
@@ -573,6 +568,15 @@ function planningHint() {
   if (royalAtRisk(state.board) || beginRun(state.board, state).step === 'atziri') return rushNote(state.board)
   return recoveryHint() || chainHint(state.board)
 }
+function fightsArchitect(board) {
+  const { step } = beginRun(board, state)
+  if (step === 'update' || skipFight(board, state, step)) return false
+  return step === 'architect' || architectToo(board)
+}
+const architectToo = (board) =>
+  !state.consoleUsed &&
+  meetsArchitect(board) &&
+  !skipFight(board, { ...state, run: { atziri: true } }, 'architect')
 const lockedDetail =
   'The Architect and Royal Access open once you complete half of the temple’s rooms. Paths don’t count, and you can’t reach rooms behind those doors.'
 function routeStatus(route, board) {
@@ -619,7 +623,7 @@ function rushAction(route, board) {
     'Complete the ritual at ' +
     at +
     (route.target === atziriDoor ? '. Defeat Atziri.' : '. Enter at E1 and defeat Atziri.') +
-    (route.tiles.some((i) => board[i]?.id === 'architect') ? ' This route crosses the Architect.' : '')
+    (architectToo(board) ? ' Then take the Architect at ' + coord(architect(board)) + ' too.' : '')
   )
 }
 function rushNote(board) {
@@ -631,7 +635,7 @@ function rushNote(board) {
     return `<div class="rushNote danger" role="alert"><strong>Don’t open the temple yet.</strong> ${hint('Connect Atziri’s door at E1 first.', risk)} ${record}</div>`
   }
   const route = bossRoute(board)
-  if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
+  if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri(board)
   const need = route.ready ? doorsNeed(board) : 0
   if (need) {
     const missing = need > 1 ? 'more rooms' : 'a room'
@@ -646,6 +650,13 @@ function rushNote(board) {
   }
   const vault = route.stage === 'atziri' && route.ready
   return `<div class="rushNote"><strong>${text}</strong>${vault ? '<span>Use Atziri’s Medallion to open her vault.</span>' : ''}</div>`
+}
+function rushDone() {
+  if (!state.rushed || !state.rush) return ''
+  const detail =
+    'Rush only builds a road, so your temple stays small. The other strategies use that road and fill your temple with rooms. Stay in Rush if you want to kill her again.'
+  return `<div class="rushNote switchNow"><strong>${hint('Atziri is down. Time to switch your strategy.', detail)}</strong>
+    <div class="chips">${button('farm', glyph('vault') + ' Full Temple', 'small')}${button('smithies', glyph('smithy') + ' Smithies', 'small')}${button('rushAgain', 'Rush again', 'small')}</div></div>`
 }
 function bossView() {
   const { route, board } = plan
@@ -685,12 +696,13 @@ function renderSummary(board, active) {
   const target = layoutOf(state)
   const layout = target && layoutStatus(view === 'goal' && plan ? plan.board : board, target)
   const finish = rushPreview()
+  const steps = finish?.moves.filter((m) => !m.side).length
   const status =
     finish?.route.ready && !route.ready
       ? (route.stage === 'atziri' ? 'Atziri' : 'Architect') +
         ' · ' +
-        finish.moves.length +
-        (finish.moves.length === 1 ? ' placement' : ' placements')
+        steps +
+        (steps === 1 ? ' placement' : ' placements')
       : route && routeStatus(route, board)
   const title = hint(heading, 'The three highest tiers of each room type count in full. We estimate half the bonus for the fourth copy, a quarter for the fifth and so on.')
   const bonuses = `<div class="row"><h3>${title}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
@@ -1038,8 +1050,21 @@ function sacrificeCard() {
   if (state.run.sacrificed || altar < 0) return ''
   return button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card · ' + coord(altar), 'small')
 }
-function skipAtziri() {
-  return `<div class="rushNote"><strong>${hint('Skip Atziri', 'Killing Atziri can cost you extra rooms. Royal Access usually disappears even if you skip the fight.')}</strong></div>`
+const secondFree = 'Two bosses in one run cost no more rooms than one.'
+function skipAtziri(board = state.board) {
+  const both = architectToo(board)
+  const detail =
+    'Killing Atziri can cost you extra rooms. Royal Access usually disappears even if you skip the fight.' +
+    (both ? ' If you do fight her, take the Architect too. ' + secondFree : '')
+  return `<div class="rushNote"><strong>${hint(both ? 'Skip both bosses' : 'Skip Atziri', detail)}</strong></div>`
+}
+function secondBoss(atziri, skip) {
+  const advice = atziri
+    ? hint('Take Atziri too', secondFree)
+    : skip
+      ? hint('Leave the Architect alive', 'Your temple is built around the place where he stands. If you defeat him, he moves.')
+      : hint('Take the Architect too', secondFree + ' His console has more rewards for your temple.')
+  return `<div class="rushNote"><strong>${advice}</strong></div>`
 }
 function architectAdvice(board) {
   if (state.rush || beginRun(board, state).step !== 'architect') return ''
@@ -1058,6 +1083,7 @@ function bossPanel() {
   const atziri = state.run.step === 'atziri'
   const boss = atziri ? 'Atziri' : 'Architect'
   const skip = skipFight(state.board, state, state.run.step)
+  const second = atziri ? state.run.architectDefeated : state.run.atziri
   const defeated = atziri ? 'defeated' : 'trigger:console'
   const room = atziri ? state.board.findIndex((c) => c?.id === 'access') : architect(state.board)
   return `<div class="runBoss">${glyph(state.run.step)}<div><h2>${atziri ? 'Atziri' : 'The Architect'}</h2>
@@ -1065,9 +1091,10 @@ function bossPanel() {
     ${sacrificeCard()}
     ${visitRooms(state.board)}
     ${state.rush ? '' : preserve(state.board)}
-    ${atziri && skip ? skipAtziri() : architectAdvice(state.board)}
+    ${second ? secondBoss(atziri, skip) : atziri ? (skip ? skipAtziri() : '') : architectAdvice(state.board)}
     <div class="cta">${button(skip ? 'skipBoss' : defeated, icon('check') + (skip ? ' Skipped the fight' : ' ' + boss + ' defeated'), 'primary')}</div>
-    ${button(skip ? defeated : 'skipBoss', skip ? boss + ' defeated' : 'Skipped the fight', 'small finish')}`
+    ${button(skip ? defeated : 'skipBoss', skip ? boss + ' defeated' : 'Skipped the fight', 'small finish')}
+    ${atziri && architectToo(state.board) ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(architect(state.board)), 'small') : ''}`
 }
 function tierChange(i, before, after) {
   return `<div class="lossRow">${glyph(after.id)}<span>${rooms[after.id].name} · ${coord(i)}</span><strong>${roman[before.t]} → ${roman[after.t]}</strong></div>`
@@ -1182,7 +1209,7 @@ function planning() {
       ? button('edit', icon('edit') + ' Edit layout', 'primary')
       : button('solve', icon('spark') + label, 'primary')
   return `<h2>${redrawing ? 'Enter replacement cards' : 'Plan turn ' + state.turn}</h2>
-    ${redrawing ? '' : planningHint()}
+    ${redrawing ? '' : rushDone() + planningHint()}
     ${encounterButtons()}
     <div id="hand"></div>
     ${redrawing ? '' : inventory()}
@@ -1212,7 +1239,7 @@ function outsideLayout(i, card) {
 }
 function placement(m, n, card) {
   const exits = ['NE', 'SE', 'SW', 'NW'].filter((_, bit) => card.mask & (1 << bit))
-  const extra = outsideLayout(m.i, card)
+  const extra = !m.side && outsideLayout(m.i, card)
   const hint = [
     card.source ? 'Use Uromoti first' : card.id === 'path' ? exits.join(' · ') : '',
     extra ? (card.id === 'path' ? 'Temporary' : 'Spare room') : '',
@@ -1235,21 +1262,17 @@ function refusals() {
   return `<div class="refusals">${hint('Won’t fit in game?', detail)}${tiles.join('')}</div>`
 }
 
-const rushing = () => state.rush && !state.recovering
-
 function savedMedallions(items, waystone) {
   const reasons = {
     waystone: waystone.reason,
-    upgrade: rushing()
+    upgrade: state.rush
       ? 'No help in Rush'
       : plan.reroll
         ? 'Wait for the new cards'
-        : state.rush
-          ? 'Save for farming'
-          : 'No further bonus upgrade',
+        : 'No further bonus upgrade',
     lock: plan.reroll
       ? 'Wait for the new cards'
-      : rushing()
+      : state.rush
         ? 'Save for the end of your road'
         : 'Save for a valuable room',
     reroll: state.skipReroll
@@ -1406,12 +1429,12 @@ function visitRooms(board) {
   )
 }
 
-function preserve(board) {
+function preserve(board, spare = []) {
   const active = reachable(board)
   const groups = new Map()
   for (const i of active) {
     const name = device(board[i])
-    if (!name || board[i].locked) continue
+    if (!name || board[i].locked || spare.some((m) => m.i === i)) continue
     if (!groups.has(name)) groups.set(name, [])
     groups.get(name).push(coord(i))
   }
@@ -1528,7 +1551,17 @@ function review() {
   }${button('view:plan', 'Back to this turn', 'primary')}`
   if (view === 'current')
     return `<h2>Current layout</h2><p>Before this turn.</p>${button('view:plan', 'Show this turn', 'primary')}`
-  const moves = plan.moves.map((m, i) => placement(m, i, plan.cards[m.index])).join('')
+  const list = (side) =>
+    plan.moves.flatMap((m, i) => (!!m.side === side ? [placement(m, i, plan.cards[m.index])] : [])).join('')
+  const [route, sides] = [list(false), list(true)]
+  const moves = route + sides
+  const sideTitle = hint(
+    'These take the losses',
+    'Loose ends go first when the temple closes. ' +
+      (state.rush
+        ? 'With rooms beside it, your road stays. Skip them if you want fewer rooms to clear.'
+        : 'With these around, the rooms you want stay longer.'),
+  )
   const spend = plan.spend
     .filter(({ n }) => !state.inventory[n].startsWith('add:'))
     .map(({ n, i }) => {
@@ -1563,7 +1596,7 @@ function review() {
     )
   const shut = plan.route?.stage === 'atziri' && plan.route.ready && doorsNeed(plan.board) > 0
   const skip = !moves && !reroll && !shut && (state.hand.length || state.rush)
-  const keepRooms = state.rush || reroll ? '' : preserve(plan.board)
+  const keepRooms = state.rush || reroll ? '' : preserve(plan.board, plan.moves.filter((m) => m.side))
   const visit = reroll ? '' : visitRooms(plan.board)
   const looking = wishList(plan)
   const actions = roomMedallions(state, plan)
@@ -1578,10 +1611,11 @@ function review() {
       ? rushNote(plan.board)
       : reroll
         ? ''
-        : architectAdvice(plan.board) || chainHint(plan.board, keep)
-  const recovery = state.rush || unsafe || boss ? '' : recoveryHint(true)
-  return `<h2>Turn ${state.turn}</h2>${recovery}
-    <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in this order</h3>' + moves + refusals() : ''}
+        : architectAdvice(plan.board) || chainHint(plan.board, keep) || recoveryHint()
+  return `<h2>Turn ${state.turn}</h2>
+    <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in this order</h3>' + route : ''}
+    ${sides ? `<h3 class="order">${sideTitle}</h3>${sides}` : ''}
+    ${refusals()}
     ${spend}
     ${waystoneRow(waystone)}
     ${optional}
@@ -1696,7 +1730,10 @@ function dialog(title, html) {
   target.focus({ preventScroll: true })
 }
 const atConsole = () =>
-  state.encounter ? state.encounter.kind === 'console' : state.run?.step === 'architect' && canUseConsole(state)
+  state.encounter
+    ? state.encounter.kind === 'console'
+    : canUseConsole(state) &&
+      (state.run?.step === 'architect' || (state.run?.step === 'atziri' && meetsArchitect(state.board)))
 function captureBlock() {
   if (atConsole()) return ''
   if (state.encounter) return 'Finish the Sacrifice Room first, then paste again.'
@@ -1778,7 +1815,7 @@ function followLayout(cells) {
     change({ layout })
     return notify('Layout saved. Choose Custom after this run.')
   }
-  change({ custom: true, layout, rush: false, smithies: false, recovering: false, skipReroll: false })
+  change({ custom: true, layout, rush: false, smithies: false, skipReroll: false })
   const count = roomsIn(cells).length
   notify('Following your layout · ' + count + (count === 1 ? ' room' : ' rooms'))
 }
@@ -2126,7 +2163,7 @@ function showAtlas(choice = 3) {
   )
 }
 function bagAdvice() {
-  if (rushing()) return 'Keep Estazunti, Puhuarte, Juatalotli and Uromoti for gaps. Let Quipolatl go first.'
+  if (state.rush) return 'Keep Estazunti, Puhuarte, Juatalotli and Uromoti for gaps. Let Quipolatl go first.'
   if (state.smithies) return 'Keep Puhuarte and Uromoti for Smithies, Golem Works and Generators. Pass on Hayoxi first.'
   if (state.custom) return 'Keep Puhuarte and Uromoti for rooms your layout still needs. Pass on Hayoxi first.'
   if (forecast(state.board, state.farm).stage === 'Farming')
@@ -2219,13 +2256,15 @@ function showGuide() {
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
  <p>When a run hits a road tile you still need, the game rebuilds it as a simple Path. It still connects, but new Paths and Generators don’t fit beside it. If the game refuses a spot, tap it next to <strong>Won’t fit in game?</strong> for a new plan. A screenshot with a Path card selected marks the rebuilt tiles for you.</p>
  <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. If you draw <strong>Sacrifice Room</strong>, mark the tiles the game offers. The solver checks which cuts keep the rest connected.</p>
- <p>Your Snake grows around Paths, so you don’t need to clear them. In Smithies, with Snake off or with a different chain, <strong>Rush to clear space</strong> can start a temporary boss rush. Boss kills put more tiles at risk, including rooms you want to keep. The solver returns to farming once there’s space. You can switch back sooner.</p>
+ <p>You don’t need to clear them. Every strategy builds around Paths, and a crowded temple does as well as a fresh one. Don’t fight bosses just to make space, because that costs you more rooms than it frees.</p>
+ <p>The solver may still add Paths. Look for <strong>These take the losses</strong>. Those Paths and rooms are loose ends, so the temple drops them first and the rooms you want stay longer.</p>
+ <p>If you’d rather have only a few Paths in Full Temple, turn Snake off in Settings. You earn about the same at first and a little less later. While your temple is still crowded, keep Snake on.</p>
  <p><strong>Start over</strong> only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>
  <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
  <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Paste a screenshot of his console with a card selected, or enter every card and lit tile yourself. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, along with at least one ordinary room, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
- <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
+ <p>If you can reach both bosses, fight both in the same run. The second one costs no extra rooms. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Clear Lira Vaal maps northeast of the Atlas start. Use Atziri Rush for your first kills. Defeat the Architect to unlock medallions, then open Royal Access and defeat Atziri in your own temple. Switch back to Full Temple to build while you earn the remaining points.</p>
  ${button('atlas', 'Atziri’s Assets · 3 Wealth ' + icon('guide'), 'secondary atlas-link')}
@@ -2256,6 +2295,16 @@ function commitTurn(reroll) {
   change(next)
   reveal(adjustment ? '.map' : '.controls')
 }
+function setSnake(snake) {
+  state = { ...state, snake }
+  if (strategy() === 'farm') {
+    state.skipReroll = false
+    plan = goal = projection = null
+    view = 'plan'
+  }
+  if (!storageError) save()
+  render()
+}
 function act(action) {
   const [a, x, result] = action.split(':'),
     i = Number(x)
@@ -2273,10 +2322,12 @@ function act(action) {
           rush: a === 'rush',
           smithies: a === 'smithies',
           custom: a === 'custom',
-          recovering: false,
+          rushed: false,
           skipReroll: false,
         })
       return
+    case 'rushAgain':
+      return change({ rushed: false })
     case 'build':
       return openBuilder()
     case 'editLayout':
@@ -2287,14 +2338,6 @@ function act(action) {
       return dialog('Change layout', layoutForm())
     case 'pasteLayout':
       return pasteLayout()
-    case 'recover': {
-      const missing = bossRoute(state.board).stage === 'missing'
-      if (missing) brush = tile('architect')
-      const phase = missing ? 'setup' : state.phase
-      change({ rush: true, recovering: true, phase, skipReroll: false })
-      if (missing) notify('Tap the Architect’s current tile, even if he stayed put.')
-      return reveal(missing ? '.map' : '.controls')
-    }
     case 'zoom':
       enlarged = !enlarged
       return render()
@@ -2327,15 +2370,10 @@ function act(action) {
     case 'settings':
       return showSettings()
     case 'snake':
-      state = { ...state, snake: !state.snake }
-      if (strategy() === 'farm') {
-        state.skipReroll = false
-        plan = goal = projection = null
-        view = 'plan'
-      }
-      if (!storageError) save()
-      render()
+      setSnake(!state.snake)
       return showSettings()
+    case 'snakeOn':
+      return setSnake(true)
     case 'close':
       return modal.close()
     case 'atlas':
@@ -2390,7 +2428,7 @@ function act(action) {
         atlasReady: state.atlasReady,
         progress: state.progress,
         prerogative: state.prerogative,
-        rush: state.rush && !state.recovering,
+        rush: state.rush,
         smithies: state.smithies,
         custom: state.custom && !(x === 'demo' && !state.layout),
         layout: state.layout,
@@ -2410,8 +2448,8 @@ function act(action) {
       )
     case 'defeated':
     case 'skipBoss':
-      change({ run: { ...state.run, step: 'update', atziri: a === 'defeated' } })
-      return reveal('.map')
+      change({ run: leaveBoss(state, a === 'defeated') })
+      return reveal(state.run.step === 'update' ? '.map' : '.controls')
     case 'runTool':
       runTool = x
       render()
@@ -2427,7 +2465,6 @@ function act(action) {
       const { original, board: updated, changes } = adjustment
       const completed = completeRun(state, a === 'unchanged' && changes.length ? original : updated)
       change(completed)
-      if (completed.recovering === false) notify('Back to farming.')
       return reveal('.controls')
     case 'edit':
       change({ phase: 'setup', encounter: null })
