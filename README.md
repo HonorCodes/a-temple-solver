@@ -132,7 +132,7 @@ The Architect and console rewards can connect rooms already on the board. To bui
 
 Rush favors the quickest route to another vault opening. It builds the road with Paths, so your next hand can pick up where you left off, and goes around Royal Access when the short way would open it too early. It checks the route again after the Architect moves. It can use spare Paths to approach E1 before you have Royal Access. Rush runs stay out of the farming estimate.
 
-**Leftover rooms go beside the road.** The temple drops loose ends first, so those rooms go before your road does. Skip them if you want fewer rooms to clear.
+**Leftover rooms go beside the road.** One guards its open end, the others stand along the lower half. The temple drops loose ends first, so those rooms go before your road does. Skip them if you want fewer rooms to clear.
 
 **Can you reach both bosses? Fight both in the same run.** The second one costs no extra rooms, and the order doesn’t matter.
 

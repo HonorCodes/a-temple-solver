@@ -446,15 +446,23 @@ const lowerRows = 45
 
 function addSideRooms(state, cards, cap) {
   const { board, active, route, remaining, moves } = state
-  const loose = looseTiles(board, active).length
-  if (loose >= enoughLoose) return state
+  const loose = looseTiles(board, active)
+  const open = loose.filter((i) => board[i].id === 'path' && route.tiles.includes(i))
   const spare = remaining.filter((n) => cards[n].id !== 'path' && !cards[n].source)
-  const beside = [...options(board, active)].filter(([i]) => i >= lowerRows && !route.tiles.includes(i))
-  const takesLosses = (next) =>
-    !next.exposed && next.active.size === active.size + 1 && looseTiles(next.board, next.active).length === loose + 1
-  const choices = [...placements({ ...state, remaining: spare }, cards, cap, beside)].filter(takesLosses)
+  const spots = [...options(board, active)].filter(
+    ([i, near]) => i !== door && !route.tiles.includes(i) && (i >= lowerRows || near.some((j) => open.includes(j))),
+  )
   const need = doorsNeed(board)
-  for (const next of choices.sort((a, b) => bonuses(b) - bonuses(a))) {
+  const choices = []
+  for (const next of placements({ ...state, remaining: spare }, cards, cap, spots)) {
+    if (next.exposed || next.active.size !== active.size + 1) continue
+    const { i } = next.moves.at(-1)
+    const after = looseTiles(next.board, next.active)
+    next.guards = after.length === loose.length && after.includes(i) && !open.every((j) => after.includes(j))
+    const adds = after.length === loose.length + 1 && loose.length < enoughLoose && i >= lowerRows
+    if (next.guards || adds) choices.push(next)
+  }
+  for (const next of choices.sort((a, b) => b.guards - a.guards || bonuses(b) - bonuses(a))) {
     next.route = bossRoute(next.board)
     if (slowsRoute(next.route, route) || doorsNeed(next.board) > need) continue
     const { index, i } = next.moves.at(-1)

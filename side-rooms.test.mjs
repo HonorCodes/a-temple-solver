@@ -40,21 +40,23 @@ function replay(state, plan) {
 }
 const ids = (board) => board.map((c) => c?.id ?? null)
 const sides = (plan) => plan.moves.filter((m) => m.side)
+const openEnds = (board) => loose(board).filter((i) => board[i].id === 'path')
 
-test('Rush puts spare rooms beside the lower road, where the temple loses them before the road', () => {
+test('Rush puts spare rooms beside the road, where the temple loses them before the road', () => {
   const state = rushing('E4-E8:path A1:architect', hand('garrison', 'vault', 'path', 'alchemy', 'path', 'synth'))
   const plan = calculatePlan(state)
   const board = replay(state, plan)
   assert.equal(sides(plan).length, 4)
   assert.deepEqual(plan.moves.slice(-4), sides(plan), 'the road comes first')
+  const [end] = openEnds(replay(state, { ...plan, moves: plan.moves.slice(0, -4) }))
+  assert.ok(adj[end].includes(sides(plan)[0].i), 'the first one guards the open end')
+  assert.deepEqual(openEnds(board), [])
   for (const { index, i } of sides(plan)) {
     assert.notEqual(plan.cards[index].id, 'path')
-    assert.ok(i >= 45, coord(i) + ' is too close to the bosses')
+    assert.ok(i >= 45 || adj[end].includes(i), coord(i) + ' is too close to the bosses')
     assert.ok(adj[i].some((j) => i !== j && board[j]?.id === 'path'))
     assert.ok(loose(board).includes(i), coord(i) + ' holds something up')
   }
-  const road = loose(board).filter((i) => board[i].id === 'path').length
-  assert.ok(road / loose(board).length <= 0.25, 'most losses hit a side room now')
 })
 
 test('side rooms use drawn cards only and stop when the road has enough of them', () => {
@@ -65,7 +67,9 @@ test('side rooms use drawn cards only and stop when the road has enough of them'
   const full = 'E4-E8:path D9:vault F9:surgeon D8:vault F8:corruption D7:surgeon B2:architect'
   const cards = hand('vault', 'surgeon', 'corruption')
   assert.equal(loose(temple(full)).length, 6)
-  assert.deepEqual(calculatePlan(rushing(full, cards)).moves, [])
+  const last = calculatePlan(rushing(full, cards)).moves
+  assert.equal(last.length, 1)
+  assert.ok(adj[at('E4')].includes(last[0].i), 'only the open end still needs a guard')
   assert.ok(calculatePlan(rushing('E4-E8:path B2:architect', cards)).moves.length === 3)
 })
 
@@ -75,9 +79,10 @@ test('a side room never closes a loop that puts the road itself at risk', () => 
   const before = loose(state.board)
   const plan = calculatePlan(state)
   const added = sides(plan).map((m) => m.i)
+  const after = loose(replay(state, plan))
   assert.ok(added.length >= 3)
-  assert.deepEqual(loose(replay(state, plan)).sort(), [...before, ...added].sort())
-  assert.ok(before.length + added.length <= 6)
+  assert.ok(after.every((i) => before.includes(i) || added.includes(i)), after.map(coord).join(' '))
+  assert.ok(after.length <= 6)
 })
 
 test('side rooms never make the way to a boss longer, close a door or open Royal Access early', () => {
@@ -93,9 +98,18 @@ test('side rooms never make the way to a boss longer, close a door or open Royal
     if (game % 2) board[free()] = tile('access')
     for (let turn = 0; turn < 2; turn++) {
       const cards = Array.from({ length: 6 }, () => (random() < 0.4 ? tile('path', 1, pick(paths)) : tile(pick(rooms))))
-      const state = { ...rushing('E8:path', cards), board }
+      const state = { ...rushing('E8:path', cards, { inventory: ['add:vault', 'add:surgeon'] }), board }
       const plan = calculatePlan(state)
       const without = plan.moves.filter((m) => !m.side)
+      let built = replay(state, { ...plan, moves: without })
+      for (const { index, i } of sides(plan)) {
+        const guards = adj[i].some((j) => openEnds(built).includes(j))
+        assert.ok(i !== 4 && !plan.route.tiles.includes(i) && (i >= 45 || guards), coord(i))
+        built = place(built, i, plan.cards[index])
+        if (guards) assert.ok(loose(built).includes(i))
+        assert.ok(plan.cards[index].id !== 'path' && !plan.cards[index].source)
+        assert.ok(!plan.skipped.includes(index))
+      }
       const road = replay(state, { ...plan, moves: without })
       board = replay(state, plan)
       added += plan.moves.length - without.length
@@ -108,6 +122,21 @@ test('side rooms never make the way to a boss longer, close a door or open Royal
     }
   }
   assert.ok(added > 30, added + ' side rooms')
+})
+
+test('dead ends away from the road get no guard', () => {
+  const wide = 'E4-E8:path A8:path B8:path C8:path D8:path A6:path B6:path C6:path D6:path F6:path G6:path H6:path I6:path F8:path G8:path H8:path I8:path B2:architect'
+  const plan = calculatePlan(rushing(wide, hand('vault', 'surgeon', 'corruption', 'alchemy', 'synth', 'garrison')))
+  const ends = plan.route.tiles
+  assert.ok(sides(plan).length <= 3)
+  for (const { i } of sides(plan)) assert.ok(i >= 45 || adj[i].some((j) => ends.includes(j)), coord(i))
+})
+
+test('without a Path in hand the road stays free for the next one', () => {
+  const state = rushing('E8:path E3:architect', hand('vault', 'surgeon', 'corruption', 'vault', 'alchemy', 'synth'))
+  const plan = calculatePlan(state)
+  assert.ok(sides(plan).length >= 3)
+  for (const cell of ['E7', 'E6', 'E5', 'E4']) assert.equal(plan.board[at(cell)], null)
 })
 
 test('a farm that saves Royal Access adds no side rooms', () => {
