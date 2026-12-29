@@ -1334,7 +1334,7 @@ test('a reroll keeps placed rooms, consumes one copy, and starts no run until co
   assert.deepEqual(plan.skipped, [1, 2, 3, 4, 5])
   assert.deepEqual(plan.spend, [])
   const skip = recordPlan(state, plan)
-  assert.deepEqual(skip.inventory, state.inventory)
+  assert.deepEqual(skip.inventory, ['reroll', 'upgrade', 'reroll'])
   assert.equal(skip.turn, 2)
   const next = restore(JSON.stringify({ ...state, ...recordPlan(state, plan, true) }))
   assert.deepEqual(next.inventory, ['upgrade', 'reroll', 'waystone'])
@@ -1771,45 +1771,42 @@ test('Zantipi tops up a farm on the turn it reaches the target and keeps spare c
     inventory: ['waystone', 'upgrade', 'waystone', 'waystone'],
     hand: [tile('alchemy')],
     farm: { ...defaultFarm, target: 1 },
-    waystones: { active: 6, target: 8, remaining: 3 },
+    waystones: { active: 6, limit: 8, remaining: 3 },
   }
   const plan = calculatePlan(state)
   const result = medallionUse(state, plan)
-  assert.equal(result.waystone.use, 2)
+  assert.equal(result.added, 2)
   assert.deepEqual(result.inventory, ['waystone'])
   const run = recordPlan(state, plan)
   assert.deepEqual(run.inventory, ['waystone'])
-  assert.deepEqual(run.waystones, { active: 8, target: 8, remaining: 2 })
+  assert.deepEqual(run.waystones, { active: 8, limit: 8, remaining: 2 })
   assert.equal(run.board[plan.moves[0].i].upgraded, true)
   assert.equal(state.waystones.active, 6)
   assert.equal(state.inventory.length, 4)
   Object.assign(state, run, completeRun({ ...state, ...run }, run.board))
-  assert.equal(medallionUse(state, calculatePlan(state)).waystone.use, 0)
+  assert.equal(medallionUse(state, calculatePlan(state)).added, 0)
 })
 
-test('Zantipi waits for consent and bonus rooms, and boss runs use it too', () => {
-  const state = { ...initial(), inventory: ['waystone'], farm: { ...defaultFarm, target: 1 } }
-  state.board[67] = tile('commander')
+test('every Zantipi is used the same turn, in a tiny temple and before a boss fight too', () => {
+  const state = { ...initial(), inventory: ['waystone', 'lock', 'waystone'] }
   const next = () => recordPlan(state, calculatePlan(state))
-  assert.deepEqual(next().inventory, ['waystone'])
-  state.waystones.target = 1
-  assert.deepEqual(next().inventory, [])
-  state.farm = defaultFarm
-  assert.deepEqual(next().inventory, [])
-  state.farm = { ...defaultFarm, target: 1 }
-  state.board[75] = tile('architect')
+  for (const setup of [
+    () => {},
+    () => (state.board[67] = tile('commander')),
+    () => (state.board[75] = tile('architect')),
+    () => (state.rush = true),
+    () => (state.farm = { ...defaultFarm, target: 1 }),
+  ]) {
+    setup()
+    assert.ok(!next().inventory.includes('waystone'))
+    assert.deepEqual(next().waystones, { active: 2, limit: 8, remaining: 9 })
+  }
   assert.equal(next().run.step, 'architect')
-  assert.deepEqual(next().inventory, [])
-  state.rush = true
-  assert.deepEqual(next().inventory, [])
-  state.board[67] = tile('path')
-  assert.deepEqual(next().inventory, ['waystone'], 'nothing to boost without rooms')
-  state.rush = false
-  for (let i = 4; i <= 67; i += 9) state.board[i] = tile('path')
-  state.board[75] = tile('access')
-  state.board[77] = tile('commander')
-  assert.equal(next().run.step, 'atziri')
-  assert.deepEqual(next().inventory, [])
+  state.waystones = { active: 7, limit: 8, remaining: 5 }
+  assert.deepEqual(next().waystones, { active: 8, limit: 8, remaining: 4 })
+  assert.equal(next().inventory.filter((k) => k === 'waystone').length, 1)
+  state.waystones = { active: 1, limit: 1, remaining: 5 }
+  assert.equal(next().inventory.filter((k) => k === 'waystone').length, 2)
 })
 
 test('one modifier expires per ten openings, including Rush and excluding redraws and run edits', () => {
@@ -1820,20 +1817,20 @@ test('one modifier expires per ten openings, including Rush and excluding redraw
     inventory: ['waystone', 'reroll'],
     hand: [tile('vault')],
   }
-  state.waystones = { active: 4, target: 6, remaining: 10 }
+  state.waystones = { active: 4, limit: 4, remaining: 10 }
   state.board[0] = tile('architect')
   for (let i = 0; i < 9; i++) {
     Object.assign(state, submitHand(state, state.board))
     Object.assign(state, completeRun(state, state.board))
   }
-  assert.deepEqual(state.waystones, { active: 4, target: 6, remaining: 1 })
+  assert.deepEqual(state.waystones, { active: 4, limit: 4, remaining: 1 })
   state.hand = [tile('vault')]
   Object.assign(state, recordPlan(state, calculatePlan(state), true))
   assert.deepEqual(state.inventory, ['waystone'])
   assert.equal(state.waystones.remaining, 1)
   state = restore(JSON.stringify(state))
   Object.assign(state, recordPlan(state, calculatePlan(state)))
-  assert.deepEqual(state.waystones, { active: 3, target: 6, remaining: 10 })
+  assert.deepEqual(state.waystones, { active: 3, limit: 4, remaining: 10 })
   Object.assign(state, completeRun(state, state.board))
   assert.equal(state.waystones.remaining, 10)
   state.board[0] = null
@@ -1843,16 +1840,31 @@ test('one modifier expires per ten openings, including Rush and excluding redraw
   assert.equal(state.waystones.remaining, 9)
 })
 
+test('a limit from an older save still counts, and only a real Off means too hard', () => {
+  const load = (waystones, more) => restore(JSON.stringify({ ...demo(), tryOne: false, ...more, waystones })).waystones
+  const fresh = { active: 0, target: 0, remaining: 10 }
+  assert.equal(load(fresh, { limitSet: false }).limit, 8)
+  assert.equal(load(fresh, { limitSet: true }).limit, 0)
+  assert.equal(load({ active: 2, target: 0, remaining: 3 }, { limitSet: true }).limit, 8)
+  assert.deepEqual(load({ active: 2, target: 5, remaining: 3 }, { limitSet: true }), { active: 2, limit: 5, remaining: 3 })
+  assert.equal(load({ active: 1, target: 3, remaining: 4 }).limit, 3)
+  for (const limit of [0, 3, 8]) {
+    const saved = { active: 2, limit, remaining: 7 }
+    assert.deepEqual(load(saved), saved)
+    assert.deepEqual(restore(JSON.stringify({ ...demo(), waystones: load(saved) })).waystones, saved)
+  }
+})
+
 test('old and invalid modifier settings cannot spend inventory or erase a layout', () => {
   const data = demo()
   for (const waystones of [
     undefined,
     null,
-    { active: -1, target: '8' },
-    { active: 14, target: 8.1, remaining: 11 },
+    { active: -1, limit: '8' },
+    { active: 14, limit: 8.1, remaining: 11 },
   ]) {
     const loaded = restore(JSON.stringify({ ...data, waystones }))
-    assert.deepEqual(loaded.waystones, { active: 0, target: 0, remaining: 10 })
+    assert.deepEqual(loaded.waystones, { active: 0, limit: 8, remaining: 10 })
     assert.deepEqual(
       loaded.board,
       data.board.map((room) => room && { locked: false, ...room }),

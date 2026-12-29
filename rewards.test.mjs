@@ -13,7 +13,6 @@ import {
   restoreRunTile,
   runLayout,
   roomMedallions,
-  recordRoomMedallion,
   recordPlan,
   completeRun,
   beginRun,
@@ -122,9 +121,8 @@ test('a saved temple with two Architects can keep either chamber without losing 
 
 test('the Architect spends Estazunti on defeat even if his chamber stays on the same tile', () => {
   const state = { ...initial(), board: temple(), phase: 'review', rush: true, inventory: ['extra'] }
-  const { patch, plan } = recordRoomMedallion(state, calculatePlan(state), 'extra', 75)
-  const marked = { ...state, ...patch }
-  const playing = { ...marked, ...recordPlan(marked, plan), encounter: newEncounter('console') }
+  const playing = { ...state, ...recordPlan(state, calculatePlan(state)), encounter: newEncounter('console') }
+  assert.deepEqual(playing.inventory, [])
   assert.equal(runLayout(playing).original[75].extra, true)
   const defeated = { ...playing, ...applyEncounter(playing, playing.board) }
   const layout = runLayout(defeated)
@@ -139,7 +137,7 @@ test('the Architect spends Estazunti on defeat even if his chamber stays on the 
     assert.deepEqual(adjusted.changes, [])
     assert.ok(!adjusted.board[75].extra)
     const next = { ...saved, ...completeRun(saved, adjusted.original), inventory: ['extra'] }
-    assert.deepEqual(roomMedallions(next, calculatePlan(next)), [{ item: 'extra', i: 75 }])
+    assert.deepEqual(roomMedallions(next, calculatePlan(next)), [{ item: 'extra', i: 75, n: 0 }])
   }
   assert.equal(playing.board[75].extra, true)
 })
@@ -321,7 +319,7 @@ test('opt-in choices survive reload, use distinct slots and protect the selected
   const done = { ...applied, ...completeRun(applied, next) }
   assert.deepEqual(roomMedallions(done, { board: next }), [])
   next[67] = tile('uniques')
-  assert.deepEqual(roomMedallions(done, { board: next }), [{ item: 'reward', i: 67 }])
+  assert.deepEqual(roomMedallions(done, { board: next }), [{ item: 'reward', i: 67, n: 0 }])
 })
 
 test('an optional reward cannot close the only remaining place to grow', () => {

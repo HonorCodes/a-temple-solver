@@ -1294,24 +1294,35 @@ dialog details ol {
   color: var(--muted);
   font-weight: 400;
 }
-.trial {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: 5px;
-  padding-block: 5px;
+.use.waystone {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0;
+  padding: 0 9px 0 0;
 }
-.trial .small {
+.waystone > button:first-child {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+}
+.waystone .small {
+  padding-inline: 9px;
+  background: #423425;
   border: 1px solid #725730;
   border-radius: 6px;
-  background: #423425;
-  padding-inline: 9px;
 }
 .use.spare {
   color: #ffc7ae;
   background: #30221e;
   border-color: #754b39;
 }
-.spare .icon {
-  width: 18px;
+.spare + .medrow {
+  margin-top: 12px;
 }
 .roomAction span,
 .spare span {
@@ -1546,15 +1557,6 @@ dialog .row:first-child {
 .tracker .glyph {
   width: 22px;
   height: 22px;
-}
-.waystone strong {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-.waystone .icon {
-  width: 14px;
 }
 #notice:not(:empty) {
   position: fixed;

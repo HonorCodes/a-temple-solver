@@ -1,7 +1,8 @@
 import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { forecast, minimum, paths, recordedRoom, tile } from './engine.mjs'
 import { biomes, rooms, offered, medallionRooms } from './rooms.mjs'
-import { medallions, meetsArchitect, recordPlan, runLayout } from './state.mjs'
+import { medallions, meetsArchitect, runLayout } from './state.mjs'
+import { finishTurn } from './visits.mjs'
 import { canMark, canUseConsole, newEncounter, pool } from './encounters.mjs'
 
 const singleRooms = new Set(['architect', 'access', 'sacrifice'])
@@ -80,7 +81,7 @@ function updateRun(state, edits) {
 
 export function confirmedTurn(state, plan) {
   if (state.phase !== 'review' || !plan || state.run || state.encounter) return null
-  const turn = recordPlan(state, plan, plan.reroll)
+  const turn = finishTurn(state, plan)
   if (!turn || (turn.run && turn.run.step !== 'update')) return null
   return { ...state, ...turn }
 }
@@ -109,7 +110,7 @@ function fillConsole(state, rewards, lit) {
 
 export function openedTurn(state, plan) {
   if (state.phase !== 'review' || !plan || plan.reroll) return state
-  return { ...state, ...recordPlan(state, plan) }
+  return { ...state, ...finishTurn(state, plan) }
 }
 
 export function applyRewards(state, { board, uncertain = [], rewards, lit = [] }) {

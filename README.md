@@ -59,8 +59,8 @@ Monster item rarity rises from **25% to 52%**. Monster packs fall from **30% to 
 3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
 4. **Solve the turn.** Follow the numbers in the game. The tiles under **These take the losses** are loose ends. The temple drops those first, so the rooms you want stay longer. If a step calls for Uromoti, use it before placing that card. If the game refuses a Path, tap its tile next to **Won’t fit in game?** for a new plan.
 5. **Check the orange cards.** Use Puhuarte in game and select **Rerolled in game**, or choose **Skip reroll** to keep it. Enter only the replacement cards. If you drew fewer, select **Solve now**. If you drew more, select **Cards** to add the rest.
-6. **Finish the hand.** Follow the final plan for blue upgrades, room protection and Waystone modifiers before opening the temple.
-7. Select **Done in game** once the board matches your temple. If a boss is within reach, record the fight or skip it.
+6. **Finish the hand.** Use and discard the medallions your turn names before you open the temple.
+7. Select **Done in game** once the board matches your temple. That updates your medallions too. If a boss is within reach, record the fight or skip it.
 8. **Check the board after the run.** Tap lost rooms or restore any that survived. Select **Matches my temple** or **Nothing changed** to enter your next hand.
 
 If you skip the entire hand, hold **Ctrl** and click **Run Temple** or accept the controller prompt. Unused cards expire.
@@ -100,7 +100,7 @@ The room target controls the time estimate and helps the solver weigh new rooms 
 | Stage      | What the solver favors                                                   |
 | ---------- | ------------------------------------------------------------------------ |
 | Building   | Extend the chain, improve bonuses and reconnect isolated rooms.          |
-| Developing | Add expendable side branches and keep room medallions for repairs.       |
+| Developing | Add expendable side branches. Spare room medallions go there too.        |
 | Farming    | Protect valuable rooms and pass on weak placements when the goal is met. |
 
 <p align="center">
@@ -229,8 +229,8 @@ Check the unique on the **Ancient Reliquary Vault** card yourself. If you want i
 
 Use these medallions **before opening the temple**.
 
-- **Estazunti** · Apply it to the Architect’s Chamber for an extra placement slot after the fight. Select **Used it** in the solver. The console highlights the extra slot with the others.
-- **Hayoxi** · Reroll one restricted reward already on the board. Enter the result you see in game. Keep Royal Access intact.
+- **Estazunti** · Apply it to the Architect’s Chamber for an extra placement slot after the fight. The console highlights the extra slot with the others.
+- **Hayoxi** · Reroll one restricted reward already on the board. Tap its line to enter the new one. Keep Royal Access intact.
 
 The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths.
 
@@ -254,32 +254,35 @@ Solve your turn as usual, the card comes last. If you didn’t use a screenshot,
 > [!CAUTION]
 > The game also lights up the Chamber itself. Don’t pick it, or you lose the Chamber.
 
-### Choose which medallions to keep
+### Use, keep or discard medallions
 
-Each turn ends with **Look for**, up to three medallions that would help most next, best first. Tap a name to see why. The list follows your strategy and your board, and Uromoti shows the room to pick up.
+You don’t have to sort your bag. Your turn names every medallion that has a job, and **Done in game** takes it off your list.
 
-If all six slots stay full, the solver names a copy you can spare. Discard it in game first to make room for a better drop. Then select **Discarded it** in the solver. **Turn details** shows why it saved the others.
+- **Use it.** The line shows the medallion and its tile. Spare Uromoti go beside your temple, where they take the losses.
+- **Discard it.** You can only hold six, and a full bag blocks better drops. The solver weighs what this run can drop against what you hold and throws out the weakest ones first. An Uromoti your layout still needs always stays.
+- **Keep it.** Everything your turn doesn’t mention stays in the bag. **Turn details** says what it’s saved for.
 
-- **Rush** · **Estazunti** adds a reward tile, so Royal Access lands closer more often. **Uromoti** and **Puhuarte** close gaps. **Juatalotli** protects the loose end of your road. Let **Quipolatl** go first.
+If you want to hold on to one anyway, tap its line and select **Keep it**.
+
+**Look for** lists up to three medallions that would help you most, best first. It only names what the rooms of this run can drop. Tap a name to see why.
+
+- **Rush** · **Estazunti** adds a reward tile, so Royal Access lands closer more often. **Puhuarte** and **Uromoti** close gaps. **Juatalotli** protects the loose end of your road. **Quipolatl** is no help.
 - **Smithies** · Pick up Uromoti for Smithies, Golem Works and Generators, then Puhuarte. **Quipolatl** raises a Smithy to tier III or IV.
-- **Full Temple** · Pick up Uromoti that fit your Snake, then Quipolatl. Add **Zantipi** when you can handle harder runs.
-- **Custom** · Pick up Uromoti for rooms your layout still needs, then Puhuarte.
+- **Full Temple** and **Custom** · Pick up Uromoti that fit your temple, then Zantipi and Quipolatl.
 
 Only the Architect and Atziri drop **Juatalotli**, so it shows up on the list when you’re about to fight one of them.
 
-#### Set a Waystone limit
+#### Use every Zantipi
 
-Select **Try one** to spend a single Zantipi without setting a recurring limit. For automatic recommendations, open **Add Medallion… → Waystone mods**. Match the active modifiers in game. Leave **Limit** at **Off** to save your copies or set it to a number you can handle.
+Each Zantipi adds a random Waystone modifier to your temple. Monsters get harder and drop more. You can have up to eight, so the solver uses every copy right away, in every strategy. The Architect and Atziri aren’t affected.
 
-Once you have bonus rooms, the solver recommends **Zantipi** up to your limit in every strategy. The Architect and Atziri aren’t affected by the modifiers.
+Is it too much for your build? Tap **Too hard?**. The solver stops at the number you have now and tells you to discard every further copy. To change that later, open **Waystone mods** under your medallions.
 
-Each Zantipi adds one random Waystone modifier, up to eight. The modifiers reroll on each opening. The temple loses one modifier every ten openings. Lowering the limit stops further use until the count falls below it. Active modifiers stay in place.
-
-The counter starts at ten when you add your first modifier. Adjust it if you started tracking partway through. Card rerolls leave it unchanged. The bonus panel lists room effects only.
+The modifiers reroll on each opening. The temple loses one every ten openings, and the next Zantipi fills the gap. The counter starts at ten when you add your first modifier. Adjust it if you started tracking partway through. The bonus panel lists room effects only.
 
 #### Upgrade a room
 
-Add one **Quipolatl** for each copy you have. If you’ve unlocked **Transcendent Progress**, turn it on in the medallion picker. The solver favors tier III → IV upgrades and keeps spare copies for later. For Smithies it picks the upgrade that gains the most.
+Add one **Quipolatl** for each copy you have. If you’ve unlocked **Transcendent Progress**, turn it on in the medallion picker. The solver favors tier III → IV upgrades. For Smithies it picks the upgrade that gains the most.
 
 After placing the cards, use one medallion on each blue tile. The tier shown includes the upgrade. You can upgrade several rooms in one turn, once per room. An early upgrade still counts when a room gains a new neighbor or power.
 
@@ -292,7 +295,7 @@ Each run costs **six Energised Crystals**. You can keep running the rooms that s
 - **Watch exposed Spymasters.** One can die to upgrade another. Check the marked rooms after the run. A lock can protect an exposed Spymaster.
 - **Apply room medallions before you enter.** The solver spots rooms that already used Quipolatl by their tier, and screenshots show the rest. If the game refuses a blue upgrade, tap it and select **Already used Quipolatl here**. The solver then picks another room.
 - **Build around your rewards.** For example, connect Garrisons and Commanders for monster packs and rare monster effectiveness. Track what you earn while building.
-- **Leave room for repairs.** Keep spare rooms with a single connection, they take the losses first. Save room medallions for breaks in the chain. You can still lose rooms along the route.
+- **Leave room for repairs.** Keep spare rooms with a single connection, they take the losses first. The solver saves the room medallions your layout still needs. You can still lose rooms along the route.
 - **Choose when to fight bosses.** Defeat the Architect for fresh offers or to move his room. Defeating either boss increases losses, but the second one in the same run costs nothing extra. Leave the Architect alive once he anchors your farm.
 - **Match the board after each run.** Tap lost rooms or tap a red × to restore one. The solver updates tiers and bonuses when neighbors or powered Paths change. Select **Path** to match new exits or **Edit** to correct a tier.
 

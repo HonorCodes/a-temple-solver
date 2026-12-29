@@ -1,13 +1,15 @@
 import { atlasRules, exposedRewards, forecast, linked, reachable, vulnerableSpies } from './engine.mjs'
 import { biomes, rooms } from './rooms.mjs'
 import { bossRoute, doorRooms, doorsNeed, lockedDoors } from './rush.mjs'
-import { beginRun, medallions, skipFight } from './state.mjs'
-import { medallionWorth, spareBelow } from './wishes.mjs'
+import { beginRun, medallions, recordPlan, skipFight } from './state.mjs'
+import { discards, slotWorth, weigh, wishes } from './wishes.mjs'
 
 const entrance = 76
 const mostRooms = 3
 const roomCost = 4
 const tileCost = 1
+const leastDrop = 15
+const dropRate = 0.5
 const early = ['upgrade', 'add']
 const late = ['add', 'reward', 'extra', 'waystone']
 const drops = {
@@ -117,23 +119,6 @@ function walkingOrder(board, walked, road = new Set()) {
   return roomsIn(board, visit(entrance))
 }
 
-function medallionRoom(state, plan, board) {
-  const value = medallionWorth(state, plan)
-  const dead = vulnerableSpies(board, reachable(board), atlasRules(state).cap)
-  const wanted = (kind) => value(kind) >= spareBelow
-  function worth(i) {
-    const kinds = dropsOf(board[i])
-    if (!kinds.some(wanted) || dead.includes(i) || isTrap(board[i])) return 0
-    return (chance(board[i]) * kinds.reduce((sum, kind) => sum + value(kind), 0)) / kinds.length
-  }
-  function reason(i) {
-    const kinds = dropsOf(board[i]).filter(wanted)
-    const names = kinds.sort((a, b) => value(b) - value(a)).map((kind) => medallions[kind][0])
-    return 'Can drop ' + [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' or ') + '.'
-  }
-  return { worth, reason }
-}
-
 function lootReason({ id, t }) {
   if (id !== 'smithy') return 'Connected reward rooms usually disappear when you leave, even unopened.'
   return t === 4 ? 'Take the Vaal Infuser and kill the boss for more.' : 'Take the Vaal Infuser to sell.'
@@ -144,26 +129,100 @@ function bossToFight(state, board) {
   return step === 'update' || skipFight(board, state, step) ? undefined : step
 }
 
-export function roomsToRun(state, plan, board = plan.board) {
+function dropSources(state, board) {
+  const active = reachable(board)
+  const dead = vulnerableSpies(board, active, atlasRules(state).cap)
+  const kinds = (i) => (isTrap(board[i]) || dead.includes(i) ? [] : dropsOf(board[i]))
+  return new Map([...active].map((i) => [i, kinds(i)]))
+}
+
+function pickRooms(state, board, sources, value) {
   if (state.run?.atziri || state.run?.architectDefeated) return null
   if (!state.rush && forecast(board, state.farm).stage === 'Farming') return null
   const goal = bossToFight(state, board)
   const locked = goal && doorsNeed(board) > 0
   if (locked && goal === 'atziri') return null
   const boss = locked ? undefined : goal
-  const { worth, reason } = medallionRoom(state, plan, board)
+  function worth(i) {
+    const kinds = sources.get(i)
+    if (!kinds.some((kind) => value(kind) >= leastDrop)) return 0
+    return (chance(board[i]) * kinds.reduce((sum, kind) => sum + value(kind), 0)) / kinds.length
+  }
   const { loot } = lootRooms(state, board)
   const target = boss === 'architect' ? board.map((c) => (c?.id === 'access' ? null : c)) : board
   const route = new Set(boss ? bossRoute(target).tiles : [entrance])
   const road = reachable(board.map((c, i) => (c && route.has(i) && !isDoor(c) ? c : null)))
   const visited = withLoot(board, loot, road, boss)
-  const drop = (i) => !boss && !state.rush && worth(i) > 0
   const best = state.rush ? visited : bestRooms(board, worth, visited)
-  const list = walkingOrder(board, boss ? openDoor(board, worth, visited) : best, boss && road).map((i) => {
-    if (loot.includes(i)) return { i, reason: lootReason(board[i]) }
-    if (drop(i)) return { i, reason: reason(i) }
-    const why = isTrap(board[i]) ? 'Running it can cost you the Lab.' : boss ? 'It counts for the door.' : 'It’s on the way.'
-    return { i, small: true, reason: rooms[board[i].id].name + '. ' + why }
-  })
-  return { boss, rooms: list }
+  return {
+    boss,
+    loot,
+    tiles: walkingOrder(board, boss ? openDoor(board, worth, visited) : best, boss && road),
+    drops: (i) => !boss && !state.rush && worth(i) > 0,
+  }
+}
+
+function expectedDrops(board, sources, tiles, boss) {
+  const shares = new Map()
+  let count = 0
+  function add(kinds, odds) {
+    if (kinds.length) count += odds
+    for (const kind of kinds) shares.set(kind, (shares.get(kind) ?? 0) + odds / kinds.length)
+  }
+  for (const i of tiles) add(sources.get(i), dropRate * chance(board[i]))
+  if (boss) add(Object.keys(medallions), 1)
+  return { count, shares }
+}
+
+function visitReason(board, i, { boss, loot, drops }, kinds, value) {
+  if (loot.includes(i)) return lootReason(board[i])
+  if (drops(i)) {
+    const names = kinds
+      .filter((kind) => value(kind) >= leastDrop)
+      .sort((a, b) => value(b) - value(a))
+      .map((kind) => medallions[kind][0])
+    return 'Can drop ' + [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' or ') + '.'
+  }
+  const why = isTrap(board[i]) ? 'Running it can cost you the Lab.' : boss ? 'It counts for the door.' : 'It’s on the way.'
+  return rooms[board[i].id].name + '. ' + why
+}
+
+export function advise(state, plan, board = plan.board) {
+  if (plan.reroll) return { rooms: null, discards: [], wishes: [] }
+  const view = weigh(state, plan)
+  const sources = dropSources(state, board)
+  const expect = (run) => expectedDrops(board, sources, run?.tiles ?? sources.keys(), run ? run.boss : bossToFight(state, board))
+  const drops = expect(null)
+  let { held, thrown } = discards(view, drops, state.kept)
+  let least
+  let run
+  function choose() {
+    least = slotWorth(view, held, drops)
+    run = pickRooms(state, board, sources, value)
+  }
+  function value(kind) {
+    const worth = held.length < view.slots ? view.another(kind, held) : 0
+    return worth >= least ? worth : 0
+  }
+  choose()
+  if (run && !run.tiles.length) {
+    ;({ held, thrown } = discards(view, expectedDrops(board, sources, []), state.kept))
+    choose()
+  }
+  const { shares } = expect(run)
+  return {
+    boss: run?.boss,
+    rooms:
+      run?.tiles.map((i) => ({
+        i,
+        reason: visitReason(board, i, run, sources.get(i), value),
+        ...(run.loot.includes(i) || run.drops(i) ? {} : { small: true }),
+      })) ?? null,
+    discards: thrown,
+    wishes: wishes(view, held, least, (kind) => shares.has(kind)),
+  }
+}
+
+export function finishTurn(state, plan) {
+  return recordPlan(state, plan, plan.reroll, advise(state, plan).discards.map(({ n }) => n))
 }

@@ -17,6 +17,7 @@ import {
   turnCards,
   defaultFarm,
   finishPlacements,
+  isCrowded,
   layoutFor,
   roomCards,
   markSpentUpgrades,
@@ -452,11 +453,11 @@ const roomsToDoor = 2
 const noRoute = 81 * roomGapCost
 const lowerRows = 45
 
-function addSideRooms(state, cards, cap) {
+function addSideRooms(state, cards, cap, useStored) {
   const { board, active, route, remaining, moves } = state
   const loose = looseTiles(board, active)
   const open = loose.filter((i) => board[i].id === 'path' && route.tiles.includes(i))
-  const spare = remaining.filter((n) => cards[n].id !== 'path' && !cards[n].source)
+  const spare = remaining.filter((n) => cards[n].id !== 'path' && (useStored || !cards[n].source))
   const spots = [...options(board, active)].filter(
     ([i, near]) => i !== door && !route.tiles.includes(i) && (i >= lowerRows || near.some((j) => open.includes(j))),
   )
@@ -470,13 +471,14 @@ function addSideRooms(state, cards, cap) {
     const adds = after.length === loose.length + 1 && loose.length < enoughLoose && i >= lowerRows
     if (next.guards || adds) choices.push(next)
   }
-  for (const next of choices.sort((a, b) => b.guards - a.guards || bonuses(b) - bonuses(a))) {
+  const byWorth = (a, b) => b.guards - a.guards || a.stored - b.stored || bonuses(b) - bonuses(a)
+  for (const next of choices.sort(byWorth)) {
     next.route = bossRoute(next.board)
     if (slowsRoute(next.route, route) || doorsNeed(next.board) > need) continue
     const { index, i } = next.moves.at(-1)
     next.moves = [...moves, { index, i, side: true }]
     next.remaining = remaining.filter((n) => n !== index)
-    return addSideRooms(next, cards, cap)
+    return addSideRooms(next, cards, cap, useStored)
   }
   return state
 }
@@ -546,7 +548,7 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
     const looted = openDoors(collect(best), cards, cap)
     const opened = doorsNeed(looted.board) ? collect(openDoors(best, cards, cap)) : looted
     best = doorsNeed(opened.board) < doorsNeed(looted.board) ? opened : looted
-    if (rules.sideRooms && best.route.tiles.length) best = addSideRooms(best, cards, cap)
+    if (rules.sideRooms && best.route.tiles.length) best = addSideRooms(best, cards, cap, isCrowded(inventory, cards, best.moves))
   }
   const result = best.board.slice()
   const spend = []

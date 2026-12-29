@@ -3,10 +3,15 @@ import assert from 'node:assert/strict'
 import { coord, eligible, options, place, reachable, start, tile } from './engine.mjs'
 import { offered, restricted, rooms } from './rooms.mjs'
 import { doorsNeed } from './rush.mjs'
-import { beginRun, initial, planTurn, recordPlan, runLayout, skipFight } from './state.mjs'
+import { beginRun, initial, planTurn, runLayout, skipFight } from './state.mjs'
 import { blank, encodeLayout } from './target.mjs'
-import { lootRooms, roomsToRun } from './visits.mjs'
+import { advise, finishTurn, lootRooms } from './visits.mjs'
 
+const tooHard = { waystones: { active: 0, limit: 0, remaining: 10 } }
+function roomsToRun(...turn) {
+  const { boss, rooms } = advise(...turn)
+  return rooms && { boss, rooms }
+}
 const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
 function temple(layout) {
   const board = start()
@@ -43,7 +48,7 @@ test('a temple in the making names three rooms close to its road instead of all 
   assert.equal(cleared(list), 'F8 G8 F5')
   assert.equal(list.boss, undefined)
   assert.equal(reason(list, 'F8'), 'Can drop Quipolatl or Uromoti.')
-  assert.match(reason(list, 'G8'), /^Can drop Uromoti/)
+  for (const name of ['Zantipi', 'Uromoti']) assert.ok(reason(list, 'G8').includes(name), name)
 })
 
 test('only rooms that can drop a medallion are worth a short run', () => {
@@ -59,9 +64,9 @@ test('the reason says which medallions the room can drop at its tier', () => {
   assert.equal(reason(run('E8:path D8:golem:2'), 'D8'), 'Can drop Quipolatl or Uromoti.')
   assert.equal(reason(run('E8:path D8:golem:3'), 'D8'), 'Can drop Quipolatl, Uromoti or Puhuarte.')
   assert.equal(reason(run('E8:path D8:spymaster:3'), 'D8'), 'Can drop Uromoti or Puhuarte.')
-  const limit = { waystones: { active: 0, target: 4, remaining: 10 } }
-  assert.equal(reason(run('E8:path D8:commander:3', limit), 'D8'), 'Can drop Zantipi or Uromoti.')
-  assert.doesNotMatch(reason(run('E8:path D8:commander:2', limit), 'D8'), /Zantipi/)
+  assert.equal(reason(run('E8:path D8:commander:3'), 'D8'), 'Can drop Zantipi or Uromoti.')
+  assert.equal(reason(run('E8:path D8:commander:3', tooHard), 'D8'), 'Can drop Uromoti.')
+  assert.doesNotMatch(reason(run('E8:path D8:commander:2'), 'D8'), /Zantipi/)
 })
 
 test('a room on the way has to be cleared too and counts', () => {
@@ -80,7 +85,7 @@ test('close rooms win over far ones, and a better chance wins over a weaker one'
   assert.equal(named(run(road + 'D8:golem F7:commander D6:surgeon D2:commander')), 'D8 F7 D6')
   assert.equal(named(run(road + 'D7:alchemy F7:alchemy D6:alchemy F6:golem D5:golem F5:golem')), 'F6 F5 D5')
   assert.match(named(run(road + 'D7:golem F7:golem D6:golem F6:golem:3')), /F6/)
-  assert.equal(named(run(road + 'D8:golem F8:golem D7:golem D2:legion:3', { limitSet: true })), 'F8 D8 D7')
+  assert.equal(named(run(road + 'D8:golem F8:golem D7:golem D2:legion:3', tooHard)), 'F8 D8 D7')
   assert.equal(named(run(road + 'D2:golem')), 'D2')
 })
 
@@ -96,7 +101,7 @@ test('drops nobody needs are no reason to clear a room, and no reason names them
   assert.equal(reason(run('E8:path D8:golem', done), 'D8'), 'Can drop Quipolatl.')
   const spare = ['upgrade', 'upgrade', 'reroll', 'reroll']
   for (const tier of [1, 3]) assert.equal(cleared(run('E8:path D8:golem:' + tier, { ...done, inventory: spare })), '')
-  assert.equal(reason(run('E8:path D8:legion:3', { limitSet: true }), 'D8'), 'Can drop Uromoti.')
+  assert.equal(reason(run('E8:path D8:legion:3', tooHard), 'D8'), 'Can drop Uromoti.')
 })
 
 test('the rooms come in walking order, short detours first and the longest way last', () => {
@@ -114,7 +119,7 @@ test('a boss run ends at his door', () => {
 
 test('a full bag makes medallion rooms worthless until a spare one is in it', () => {
   const layout = 'E8:path E7:path D8:golem F8:commander'
-  const useful = ['add:garrison', 'add:commander', 'add:armoury', 'upgrade', 'lock', 'reroll']
+  const useful = ['garrison', 'commander', 'armoury', 'alchemy', 'thaumaturge', 'corruption'].map((id) => 'add:' + id)
   assert.equal(named(run(layout, { inventory: useful })), '')
   assert.equal(named(run(layout, { inventory: useful.slice(1) })), 'F8 D8')
   assert.equal(named(run(layout, { inventory: [...useful.slice(1), 'extra'] })), 'F8 D8')
@@ -269,7 +274,7 @@ test('the run screen names the same rooms as the turn before it', () => {
     const state = { ...initial(), ...modes.full, phase: 'review', skipReroll: true, board: temple(layout), ...patch }
     const plan = planTurn(state)
     const before = roomsToRun(state, plan)
-    const during = recordPlan(state, plan, false)
+    const during = { ...state, ...finishTurn(state, plan) }
     const { board } = runLayout(during)
     const settled = during.run.step === 'update'
     const after = roomsToRun(during, { board: settled ? board : during.board, spend: [], settled }, during.board)

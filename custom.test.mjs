@@ -2,11 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { adj, coord, eligible, options, paths, place, reachable, start, tile } from './engine.mjs'
 import { blank, encodeLayout, layoutBoard, layoutError, openTiles, parts, putRoom, roomsIn } from './blueprint.mjs'
-import { layoutGuide, layoutOf, layoutStatus } from './target.mjs'
+import { layoutGuide, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
 import { newEncounter, planEncounter } from './encounters.mjs'
 import { calculatePlan } from './rush.mjs'
 import { initial, planTurn, restore, skipFight } from './state.mjs'
-import { spareMedallion } from './wishes.mjs'
+import { advise } from './visits.mjs'
 
 const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
 const entries = (text) => text.trim().split(/\s+/).map((entry) => entry.split(':'))
@@ -101,7 +101,10 @@ test('every suggested move is legal and no layout tile ever gets the wrong room'
         const near = options(board, active).get(i)
         assert.ok(near && eligible(board, i, card, near, active), card.id + ' at ' + coord(i))
         if (cells[i] && card.id !== 'path') assert.equal(card.id, cells[i], coord(i))
-        if (card.source && cells.includes(card.id)) assert.equal(card.id, cells[i], 'Uromoti spent off the layout')
+        if (card.source && cells[i] !== card.id) {
+          const kept = inventory.filter((item, n) => item === 'add:' + card.id && !plan.spend.some((s) => s.n === n)).length
+          assert.ok((layoutSupply(plan.board, cells)[card.id] ?? 0) <= kept, card.id + ' was still needed in the layout')
+        }
         const { landing } = layoutStatus(state.board, cells)
         const better = [...options(board, active)].filter(
           ([j, beside]) => cells[j] === card.id && !landing.has(j) && eligible(board, j, card, beside, active),
@@ -347,14 +350,16 @@ test('Architect rewards leave layout tiles free when another tile works as well'
 
 test('Uromoti copies the layout still needs are not offered up as spares', () => {
   const cells = draw('E8:path E7:path D8:smithy D7:smithy F8:smithy')
-  const spare = (patch) => {
+  const spares = (patch) => {
     const state = following(cells, patch)
-    return spareMedallion(state, { board: state.board, spend: [] })
+    return advise(state, { board: state.board, spend: [] }).discards.map(({ item }) => item)
   }
-  const inventory = ['add:smithy', 'add:smithy', 'add:smithy', 'add:vault', 'add:vault', 'lock']
-  assert.equal(spare({ inventory }).item, 'add:vault')
-  const placed = boardOf('E8:path E7:path D8:smithy D7:smithy F8:smithy')
-  const all = ['add:smithy', 'add:smithy', 'lock', 'lock', 'upgrade', 'upgrade']
-  assert.equal(spare({ inventory: all }), null)
-  assert.equal(spare({ inventory: all, board: placed }).item, 'add:smithy')
+  const rooms = ' E6:path E5:path F7:golem:3 D6:commander:3 F6:surgeon:3 F5:smithy:3 D5:spymaster:3'
+  const open = boardOf('E8:path E7:path' + rooms)
+  const inventory = ['add:smithy', 'add:smithy', 'add:smithy', 'add:vault', 'add:vault', 'reroll']
+  assert.deepEqual(spares({ inventory, board: open }), ['add:vault', 'add:vault'])
+  const placed = boardOf('E8:path E7:path D8:smithy D7:smithy F8:smithy' + rooms)
+  const all = ['add:smithy', 'add:smithy', 'reroll', 'reroll', 'upgrade', 'upgrade']
+  assert.ok(!spares({ inventory: all, board: open }).includes('add:smithy'))
+  assert.ok(spares({ inventory: all, board: placed }).includes('add:smithy'))
 })

@@ -33,7 +33,10 @@ import {
   skipFight,
 } from './state.mjs'
 import { encounterPlan, newEncounter } from './encounters.mjs'
-import { spareMedallion } from './wishes.mjs'
+import { advise } from './visits.mjs'
+
+const thrown = (state, board = state.board) =>
+  advise({ ...state, board }, { board, spend: [] }).discards.map(({ item }) => item)
 import { layoutStatus, roomsIn } from './target.mjs'
 import { rebuild } from './connections.mjs'
 
@@ -275,7 +278,7 @@ test('only Snake reserves the road and the room target never disables it', () =>
 
 test('stored rooms close the link between both arms and wait when they have no place', () => {
   assert.equal(edge[69].id, 'armoury')
-  assert.equal(spareMedallion({ ...state, board: edge, inventory: supply }), null)
+  assert.deepEqual(thrown({ ...state, inventory: supply }, edge), [])
   const linked7 = play(edge, hand('sacrifice'), supply)
   assert.deepEqual(linked7.moves.map((m) => m.i), bridge)
   assert.deepEqual(linked7.spend.map((m) => m.n).sort(), [0, 1, 2, 3, 4, 5])
@@ -701,7 +704,7 @@ test('the future route shows the rest of the Snake around the Paths that are the
   for (const { i, card } of preview.steps) assert.equal(board[i], null, card.id)
   const small = planTurn({ ...state, board, hand: null, inventory: [], farm: { ...defaultFarm, target: 5 } })
   assert.equal(small.steps.length, 5)
-  assert.equal(spareMedallion({ ...state, board, inventory: supply }), null)
+  assert.deepEqual(thrown({ ...state, inventory: supply }, board), [])
 })
 
 test('the Smithy chain keeps its pairs and lets go of a medallion it cannot use', () => {
@@ -711,9 +714,11 @@ test('the Smithy chain keeps its pairs and lets go of a medallion it cannot use'
   board[68] = tile('generator')
   board[69] = tile('thaumaturge')
   const inventory = ['add:golem', 'add:golem', 'add:smithy', 'add:smithy', 'upgrade', 'lock']
+  for (const [i, id] of [[75, 'golem'], [77, 'smithy'], [66, 'commander'], [58, 'path'], [57, 'golem']]) board[i] = tile(id, 3)
+  board[58] = tile('path')
   const saved = { ...state, board, inventory }
-  assert.equal(spareMedallion(saved), null)
-  assert.equal(spareMedallion({ ...saved, inventory: inventory.with(5, 'reward') })?.n, 5)
+  assert.deepEqual(thrown(saved).filter((item) => item.startsWith('add:')), [])
+  assert.ok(thrown({ ...saved, inventory: inventory.with(5, 'reward') }).includes('reward'))
   for (const mode of [{ rush: true }, { smithies: true }, { snake: false }])
     assert.equal(snakeGuide(board, { ...saved, ...mode }), null)
 })
