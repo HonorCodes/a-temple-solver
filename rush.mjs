@@ -122,7 +122,8 @@ export function bossRoute(board) {
 }
 
 const lockedDoors = ['architect', 'access']
-const beforeDoors = (board) => reachable(board.map((c) => (lockedDoors.includes(c?.id) ? null : c)))
+const withoutBosses = (board) => board.map((c) => (lockedDoors.includes(c?.id) ? null : c))
+const beforeDoors = (board) => reachable(withoutBosses(board))
 
 export function doorsNeed(board, planned = 0) {
   const active = [...reachable(board)]
@@ -442,6 +443,8 @@ function slowsRoute(next, current) {
 }
 
 const enoughLoose = 6
+const roomsToDoor = 2
+const noRoute = 81 * roomGapCost
 const lowerRows = 45
 
 function addSideRooms(state, cards, cap) {
@@ -587,6 +590,31 @@ export function roadGains(board) {
       return gain > gapCost / 2 ? [{ id: card.id, i, gain }] : []
     }),
   )
+}
+
+export function roadWorth(board, raises) {
+  const { tiles } = bossRoute(board)
+  const fights = reachesBoss(board)
+  const openEnds = (b) => looseTiles(b, reachable(b)).filter((i) => tiles.includes(i)).length
+  const missing = (b) => [0, roomsToDoor].map((planned) => doorsNeed(b, planned))
+  function ahead(b) {
+    const { cost, ready } = bossRoute(b)
+    const now = Math.min(cost, noRoute) + (ready ? doorsNeed(b) * gapCost : 0)
+    return (fights ? 0 : now) + roadCost(withoutBosses(b), door)
+  }
+  const [left, open, need] = [ahead(board), openEnds(board), missing(board)]
+  return {
+    roomsOnly: true,
+    lift: () => Number(tiles.length > 0),
+    spare: (i) => tiles.length > 0 && i !== door && !tiles.includes(i),
+    open: (i) => i >= lowerRows && !tiles.includes(i),
+    gain(next, i) {
+      const saved = left - ahead(next)
+      if (saved < 0 || missing(next).some((n, k) => n > need[k])) return 0
+      if (saved >= gapCost / 2) return saved
+      return raises && board[i].id === 'path' && openEnds(next) <= open ? 2 : 0
+    },
+  }
 }
 
 function guardRoad(plan, inventory) {

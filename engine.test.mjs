@@ -673,7 +673,7 @@ test('console draws share marked tiles and use each empty slot only once', () =>
   assert.equal(plan.board[5].id, 'reward')
   assert.equal(board[5], null)
   assert.equal(forecast(plan.board).count, forecast(board).count)
-  for (const i of [14, 76, 81, -1, 1.5, '5']) assert.equal(canMark(board, 'console', i), false)
+  for (const i of [14, 76, 81, -1, 1.5, '5']) assert.equal(canMark(board, i), false)
 })
 
 test('Royal Access prefers E1 and priority switches to currency after Atlas completion', () => {
@@ -710,46 +710,6 @@ test('a saved console keeps duplicate draws and drops invalid tile selections', 
     load().hand,
     state.hand.map((c) => ({ ...c, locked: false })),
   )
-})
-
-test('sacrifice upgrades the chamber only for an offered target that preserves the chain', () => {
-  const board = start()
-  board[67] = tile('sacrifice')
-  board[75] = tile('synth')
-  board[74] = tile('surgeon')
-  board[77] = tile('synth')
-  const e = newEncounter('altar', false)
-  e.tiles = [75, 67]
-  assert.deepEqual(encounterPlan(board, e, false).moves, [])
-  e.tiles.push(77)
-  const plan = encounterPlan(board, e, false)
-  assert.equal(plan.board[67].t, 2)
-  assert.equal(plan.board[77], null)
-  assert.equal(plan.board[75].id, 'synth')
-  assert.equal(board[67].t, 1)
-  assert.equal(solve(board, [tile('sacrifice')], ['add:sacrifice']).moves.length, 0)
-  board[67] = tile('sacrifice', 3)
-  assert.deepEqual(encounterPlan(board, e, false).moves, [])
-})
-
-function altarTurn() {
-  const state = initial()
-  state.board[67] = { ...tile('sacrifice'), locked: true }
-  state.board[77] = tile('synth')
-  state.pending = { before: 1, sent: 2 }
-  state.encounter = newEncounter('altar', false)
-  state.encounter.tiles = [77]
-  const plan = encounterPlan(state.board, state.encounter, false)
-  return { ...state, ...applyEncounter(state, plan.board) }
-}
-test('upgrading a protected chamber preserves its protection', () => {
-  assert.deepEqual(altarTurn().board[67], { ...tile('sacrifice', 2), locked: true })
-})
-test('a deliberate sacrifice does not raise the observed loss rate', () => {
-  const state = altarTurn()
-  assert.deepEqual(finishRun(state).farm.history, [{ before: 1, sent: 1, kept: 1 }])
-  state.board[67] = null
-  assert.deepEqual(finishRun(state).farm.history, [{ before: 1, sent: 1, kept: 0 }])
 })
 
 test('Rush needs a real target and never invents an Architect or Royal Access card', () => {

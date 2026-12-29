@@ -265,7 +265,7 @@ function stepsTo(b, to) {
 }
 
 function addSpares(state, cards, goal, cap, rules) {
-  const worth = (s) => outlook(s, goal) + lootValue(totals(s.b, s.active, rules))
+  const worth = worthIn(goal, rules)
   function add(best, indexes) {
     let most = worth(best)
     let pick
@@ -311,9 +311,17 @@ function opening(board, remaining, goal) {
   return state
 }
 
+const worthIn = (goal, rules) => (state) => outlook(state, goal) + lootValue(totals(state.b, state.active, rules))
+
+export function layoutWorth(board, layout, rules) {
+  const goal = goalFor(board, layout)
+  const worth = worthIn(goal, rules)
+  return (next) => worth(opening(next, [], goal))
+}
+
 export function layoutGains(board, layout, rules) {
   const goal = goalFor(board, layout)
-  const worth = (state) => outlook(state, goal) + lootValue(totals(state.b, state.active, rules))
+  const worth = worthIn(goal, rules)
   const start = opening(board, [...roomCards.keys()], goal)
   return targetMoves(start, roomCards, goal, rules.cap).flatMap((next) => {
     const { index, i } = next.moves[0]

@@ -49,11 +49,10 @@ test('finishing at the console clears a hand even when the player skips every re
   }
 })
 
-test('a sacrifice or an Architect reward during a run does not end another turn', () => {
+test('an Architect reward during a run does not end another turn', () => {
   const state = { ...initial(), board: temple(), phase: 'plan', hand: [tile('garrison')] }
   const encounter = offer(['reward'], [0])
   for (const step of [
-    { encounter: newEncounter('altar') },
     { encounter, run: beginRun(state.board) },
     { encounter, pending: { before: 1, sent: 1 } },
   ]) {
@@ -157,46 +156,6 @@ test('correcting a converted Path and its exits survives a reload before the nex
   assert.equal(next.board[67].converted, false)
   assert.equal(next.board[67].mask, 15)
   assert.equal(board[67].converted, true)
-})
-
-test('a late sacrifice preserves recorded losses on rooms that gained tiers', () => {
-  const board = start()
-  board[67] = tile('sacrifice')
-  board[58] = tile('thaumaturge')
-  board[75] = tile('path')
-  const encounter = { ...newEncounter('altar'), tiles: [75], review: true }
-  const run = { ...beginRun(board), edits: { 67: null, 58: null } }
-  const state = { ...initial(), phase: 'plan', board, run, encounter }
-  const plan = encounterPlan(board, encounter, false)
-  assert.equal(plan.board[75], null)
-  assert.equal(plan.board[67].t, 2)
-  assert.equal(plan.board[58].t, 2)
-  const saved = restore(JSON.stringify({ ...state, ...applyEncounter(state, plan.board) }))
-  const result = runLayout(saved).board
-  assert.equal(result[67], null)
-  assert.equal(result[58], null)
-  assert.equal(result[75], null)
-})
-
-test('reselecting the current tier does not undo a later sacrifice upgrade', () => {
-  const board = start()
-  board[67] = tile('sacrifice')
-  board[75] = tile('path')
-  const encounter = { ...newEncounter('altar'), tiles: [75], review: true }
-  const plan = encounterPlan(board, encounter, false)
-  assert.equal(plan.board[67].t, 2)
-  for (const [edit, expected] of [
-    [{ ...board[67] }, 2],
-    [tile('sacrifice', 3), 3],
-    [tile('path', 1, 5), 1],
-  ]) {
-    const run = amendRun(beginRun(board), board, 67, edit)
-    const state = { ...initial(), phase: 'plan', board, run, encounter }
-    const saved = restore(JSON.stringify({ ...state, ...applyEncounter(state, plan.board) }))
-    const result = runLayout(saved).board[67]
-    assert.equal(result.t, expected)
-    assert.equal(result.id, edit.id)
-  }
 })
 
 test('a new console reward replaces an earlier edit on that tile', () => {

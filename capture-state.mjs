@@ -2,7 +2,7 @@ import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { forecast, minimum, paths, recordedRoom, tile } from './engine.mjs'
 import { biomes, rooms, offered, medallionRooms } from './rooms.mjs'
 import { medallions, meetsArchitect, recordPlan, runLayout } from './state.mjs'
-import { canMark, canUseConsole, chamber, newEncounter, pool } from './encounters.mjs'
+import { canMark, canUseConsole, newEncounter, pool } from './encounters.mjs'
 
 const singleRooms = new Set(['architect', 'access', 'sacrifice'])
 const facts = ['id', 't', 'mask', 'upgraded', 'converted', 'seen', 'proven']
@@ -90,7 +90,7 @@ const earlyRewards = ['reward', 'augments', 'uniques']
 function fillConsole(state, rewards, lit) {
   const { encounter, board } = state
   const early = state.run?.step === 'atziri' && !meetsArchitect(board)
-  if (encounter ? encounter.kind !== 'console' : early || !canUseConsole(state)) return null
+  if (!encounter && (early || !canUseConsole(state))) return null
   const event = { ...newEncounter('console', state.atlasReady), ...encounter, review: false, picks: undefined }
   const keep = !rewards || (rewards.partial && event.cards.length)
   const ids = (keep ? event.cards : rewards.items).flatMap((c) => (c ? [c.id] : []))
@@ -103,7 +103,7 @@ function fillConsole(state, rewards, lit) {
     .filter((id, i) => allowed.includes(id) && (id !== 'access' || ids.indexOf(id) === i))
     .slice(0, 12)
     .map((id) => ({ id }))
-  event.tiles = (lit.length ? lit : event.tiles).filter((i) => canMark(board, 'console', i))
+  event.tiles = (lit.length ? lit : event.tiles).filter((i) => canMark(board, i))
   return { ...state, phase: 'plan', encounter: event }
 }
 
@@ -149,15 +149,11 @@ export function applyCapture(state, capture) {
       .map((card) => readTile(card))
     if (!cards.every((card) => offered.includes(card?.id))) return state
     const sacrifices = cards.filter((card) => card.id === 'sacrifice').length
-    if (
-      sacrifices > 1 ||
-      (sacrifices && (next.run ? runLayout(next).board : next.board).some((c) => c?.id === 'sacrifice'))
-    )
-      return state
+    const standing = (next.run ? runLayout(next).board : next.board).some((c) => c?.id === 'sacrifice')
+    if (sacrifices > 1 || (sacrifices && standing)) return state
     next.hand = cards
     next.redraw = 0
-    if (cards.length < hand.length && !next.run && next.phase === 'plan' && chamber(next.board) >= 0)
-      next.encounter = newEncounter('altar', next.atlasReady)
+    next.sacrifice = standing && cards.length < hand.length
   }
   if (capture.rewards && next.phase === 'plan' && !next.run)
     return fillConsole(next, capture.rewards, capture.lit ?? []) ?? next

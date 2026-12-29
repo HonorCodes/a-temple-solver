@@ -17,7 +17,6 @@ import {
   totals,
 } from './engine.mjs'
 import { calculatePlan, rushPlan } from './rush.mjs'
-import { chamber, newEncounter } from './encounters.mjs'
 import {
   completeRun,
   initial,
@@ -39,18 +38,6 @@ function accepts(board, i, card) {
   const near = options(board, reachable(board)).get(i)
   return !!near && eligible(board, i, card, near)
 }
-
-test('only a reachable Sacrificial Chamber below tier III can take a sacrifice', () => {
-  const state = { ...initial(), phase: 'plan', encounter: newEncounter('altar') }
-  state.board[58] = tile('sacrifice')
-  assert.equal(chamber(state.board), -1)
-  assert.equal(restore(JSON.stringify(state)).encounter, null)
-  state.board[67] = tile('path')
-  assert.equal(chamber(state.board), 58)
-  assert.equal(restore(JSON.stringify(state)).encounter.kind, 'altar')
-  state.board[58] = tile('sacrifice', 3)
-  assert.equal(chamber(state.board), -1)
-})
 
 test('declining Puhuarte still opens a route or collects nearby loot after reload', () => {
   for (const mode of [{ snake: false }, { smithies: true }, { rush: true }]) {

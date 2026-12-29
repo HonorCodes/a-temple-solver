@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { adj, coord, eligible, options, paths, place, reachable, start, tile } from './engine.mjs'
 import { blank, encodeLayout, layoutBoard, layoutError, openTiles, parts, putRoom, roomsIn } from './blueprint.mjs'
 import { layoutGuide, layoutOf, layoutStatus } from './target.mjs'
-import { encounterPlan, newEncounter, planEncounter } from './encounters.mjs'
+import { newEncounter, planEncounter } from './encounters.mjs'
 import { calculatePlan } from './rush.mjs'
 import { initial, planTurn, restore, skipFight } from './state.mjs'
 import { spareMedallion } from './wishes.mjs'
@@ -343,26 +343,6 @@ test('Architect rewards leave layout tiles free when another tile works as well'
   assert.deepEqual(spot(draw('E8:path E7:path D8:smithy')), ['F8'])
   assert.deepEqual(spot(draw('E8:path E7:path F8:smithy')), ['D8'])
   assert.deepEqual(spot(draw('E8:path E7:path D8:smithy F8:smithy')).length, 1)
-})
-
-test('Sacrifice Room never takes a finished part of the layout and prefers to clear a taken tile', () => {
-  const board = boardOf('E8:path E7:path D8:sacrifice D7:surgeon F8:surgeon F7:surgeon')
-  const tiles = [at('D7'), at('F8'), at('F7')]
-  const cut = (cells, marked = tiles) =>
-    planEncounter({
-      ...following(cells, { atlasReady: true, board }),
-      encounter: { ...newEncounter('altar', true), tiles: marked, review: true },
-    }).moves.map((m) => coord(m.i))
-  const layout = 'E8:path E7:path D8:sacrifice '
-  assert.deepEqual(cut(draw(layout + 'D7:surgeon F8:surgeon F7:surgeon')), [])
-  assert.deepEqual(cut(draw(layout + 'D7:surgeon F8:surgeon F7:commander')), ['F7'])
-  assert.deepEqual(cut(draw(layout + 'F8:surgeon F7:surgeon')), ['D7'])
-  assert.deepEqual(cut(draw(layout + 'F8:surgeon F7:commander')), ['F7'], 'the taken tile goes before a spare')
-  const free = encounterPlan(board, { ...newEncounter('altar', true), tiles }, true)
-  assert.equal(free.moves.length, 1, 'without a layout any of them may go')
-  board[at('E6')] = { ...tile('path'), converted: true }
-  assert.deepEqual(cut(draw(layout + 'E6:path'), [at('E6')]), [], 'a rebuilt road tile still does its job')
-  assert.deepEqual(cut(draw(layout + 'E6:commander'), [at('E6')]), ['E6'])
 })
 
 test('Uromoti copies the layout still needs are not offered up as spares', () => {

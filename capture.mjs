@@ -244,7 +244,7 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
       !next.run &&
       next.phase === 'plan' &&
       !next.encounter &&
-      next.hand.length &&
+      (next.hand.length || next.sacrifice) &&
       (!next.rush || bossRoute(next.board).tiles.length)
     const missing = keys
       .filter((k) => !result[k] && !(k === 'hand' && result.rewards))

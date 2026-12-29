@@ -89,18 +89,6 @@ test('Atziri still comes next when the Architect falls first', () => {
   assert.equal(alone.run.step, 'update')
 })
 
-test('a sacrifice after Atziri neither forgets her nor sends anyone back to her', () => {
-  const layout = 'E1-E8:path D1:access D8:sacrifice F8:vault D7:garrison F5:architect'
-  const after = beaten(running(layout, { rush: true }))
-  const board = after.board.slice()
-  board[at('D8')] = tile('sacrifice', 2)
-  board[at('D7')] = board[at('F8')] = null
-  const event = { ...newEncounter('altar', true), tiles: [at('D7')] }
-  const next = { ...after, ...applyEncounter({ ...after, encounter: event }, board) }
-  for (const state of [next, restore(JSON.stringify({ ...next, encounter: null }))])
-    assert.deepEqual([state.run.step, state.run.atziri], ['architect', true])
-})
-
 test('his console can be pasted before or after her fight', () => {
   const state = running(both, { rush: true })
   for (const at of [state, beaten(state)]) {
