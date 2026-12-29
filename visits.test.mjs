@@ -1,0 +1,354 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { coord, eligible, options, place, reachable, start, tile } from './engine.mjs'
+import { offered, restricted, rooms } from './rooms.mjs'
+import { doorsNeed } from './rush.mjs'
+import { beginRun, initial, planTurn, recordPlan, runLayout, skipFight } from './state.mjs'
+import { blank, encodeLayout } from './target.mjs'
+import { lootRooms, roomsToRun } from './visits.mjs'
+
+const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
+function temple(layout) {
+  const board = start()
+  for (const entry of layout.trim().split(/\s+/)) {
+    const [cells, id, t = 1] = entry.split(':')
+    const [first, last = first] = cells.split('-').map(at)
+    for (let i = first; i <= last; i += 9) board[i] = tile(id, Number(t))
+  }
+  return board
+}
+const modes = {
+  full: { atlasReady: true },
+  loose: { atlasReady: true, snake: false },
+  smithies: { atlasReady: true, smithies: true },
+  rush: { rush: true },
+}
+function run(layout, patch, mode = 'full') {
+  const board = temple(layout)
+  const state = { ...initial(), ...modes[mode], phase: 'review', board, ...patch }
+  return roomsToRun(state, { board, spend: [] })
+}
+const cells = (rooms) => rooms.map(({ i }) => coord(i)).join(' ')
+const named = (list) => cells(list.rooms.filter(({ small }) => !small))
+const reason = (list, cell) => list.rooms.find(({ i }) => i === at(cell)).reason
+const cleared = (list) => cells(list.rooms)
+const own =
+  'A1:armoury:2 B1:garrison:4 C1:commander:3 D1:garrison:2 E1:commander:2 F1:garrison:3 G1:commander A2:alchemy:2 ' +
+  'E2-E8:path A3:thaumaturge A4:path G4:architect A5:thaumaturge B5:alchemy:2 C5:sacrifice D5:generator:2 ' +
+  'F5:golem:2 G5:smithy:2 I3:uniques I5:reward G7:armoury D8:synth F8:spymaster G8:legion:4'
+
+test('a temple in the making names three rooms close to its road instead of all nineteen', () => {
+  const list = run(own, { inventory: ['add:golem', 'add:synth', 'add:generator', 'add:golem'] })
+  assert.equal(named(list), 'F8 G8 F5')
+  assert.equal(cleared(list), 'F8 G8 F5')
+  assert.equal(list.boss, undefined)
+  assert.equal(reason(list, 'F8'), 'Can drop Quipolatl or Uromoti.')
+  assert.match(reason(list, 'G8'), /^Can drop Uromoti/)
+})
+
+test('only rooms that can drop a medallion are worth a short run', () => {
+  const never = ['garrison', 'armoury', 'generator', 'synth', 'corruption', 'vault']
+  for (const id of never) assert.equal(named(run('E8:path E7:path D8:' + id)), '', id)
+  assert.equal(named(run('E8:path E7:path D8:transcendent:2')), '')
+  const drops = ['commander', 'smithy', 'spymaster', 'surgeon', 'alchemy', 'thaumaturge', 'golem', 'sacrifice']
+  for (const id of drops) assert.equal(named(run('E8:path E7:path D8:' + id)), 'D8', id)
+  assert.equal(named(run('E8:path E7:path D8:legion:2')), 'D8')
+})
+
+test('the reason says which medallions the room can drop at its tier', () => {
+  assert.equal(reason(run('E8:path D8:golem:2'), 'D8'), 'Can drop Quipolatl or Uromoti.')
+  assert.equal(reason(run('E8:path D8:golem:3'), 'D8'), 'Can drop Quipolatl, Uromoti or Puhuarte.')
+  assert.equal(reason(run('E8:path D8:spymaster:3'), 'D8'), 'Can drop Uromoti or Puhuarte.')
+  const limit = { waystones: { active: 0, target: 4, remaining: 10 } }
+  assert.equal(reason(run('E8:path D8:commander:3', limit), 'D8'), 'Can drop Zantipi or Uromoti.')
+  assert.doesNotMatch(reason(run('E8:path D8:commander:2', limit), 'D8'), /Zantipi/)
+})
+
+test('a room on the way has to be cleared too and counts', () => {
+  const list = run('E8:path E7:path D8:garrison C8:commander:3')
+  assert.equal(named(list), 'C8')
+  assert.equal(cleared(list), 'D8 C8')
+  assert.equal(reason(list, 'D8'), 'Garrison. It’s on the way.')
+  assert.equal(named(run('E8:path D8:garrison C8:armoury B8:garrison A8:commander:3')), '')
+  const pair = run('E8:path E7:path F8:garrison G8:armoury H8:smithy D7:golem')
+  assert.equal(named(pair), 'D7')
+  assert.equal(cleared(pair), 'D7')
+})
+
+test('close rooms win over far ones, and a better chance wins over a weaker one', () => {
+  const road = 'E2-E8:path '
+  assert.equal(named(run(road + 'D8:golem F7:commander D6:surgeon D2:commander')), 'D8 F7 D6')
+  assert.equal(named(run(road + 'D7:alchemy F7:alchemy D6:alchemy F6:golem D5:golem F5:golem')), 'F6 F5 D5')
+  assert.match(named(run(road + 'D7:golem F7:golem D6:golem F6:golem:3')), /F6/)
+  assert.equal(named(run(road + 'D8:golem F8:golem D7:golem D2:legion:3', { limitSet: true })), 'F8 D8 D7')
+  assert.equal(named(run(road + 'D2:golem')), 'D2')
+})
+
+test('of two ways to a room the list takes the one with fewer rooms to clear', () => {
+  assert.equal(cleared(run('E8:path E7:path D7:garrison C7:reward D8:path C8:path')), 'C7')
+})
+
+test('drops nobody needs are no reason to clear a room, and no reason names them', () => {
+  const layout = blank()
+  layout[at('E8')] = 'path'
+  layout[at('D8')] = 'golem'
+  const done = { custom: true, layout: encodeLayout(layout) }
+  assert.equal(reason(run('E8:path D8:golem', done), 'D8'), 'Can drop Quipolatl.')
+  const spare = ['upgrade', 'upgrade', 'reroll', 'reroll']
+  for (const tier of [1, 3]) assert.equal(cleared(run('E8:path D8:golem:' + tier, { ...done, inventory: spare })), '')
+  assert.equal(reason(run('E8:path D8:legion:3', { limitSet: true }), 'D8'), 'Can drop Uromoti.')
+})
+
+test('the rooms come in walking order, short detours first and the longest way last', () => {
+  assert.equal(cleared(run('E6-E8:path F6:golem D8:garrison C8:commander:3')), 'D8 C8 F6')
+  assert.equal(named(run('E5-E8:path D5:golem F8:spymaster G8:legion:3')), 'F8 G8 D5')
+  const far = 'E8:synth E7:path E6:armoury D6:path C6:garrison B6:path A6:path A5:smithy:3 D9:golem C9:smithy:4'
+  assert.equal(cleared(run(far, {}, 'smithies')), 'D9 C9 E8 E6 C6 A5')
+})
+
+test('a boss run ends at his door', () => {
+  const road = run('E8:path E7:golem E6:path E5:commander D5:architect D8:garrison C8:garrison F8:armoury G8:garrison', {}, 'rush')
+  assert.equal(cleared(road).split(' ').at(-1), 'E5')
+  assert.equal(cleared(run('E8:path E7:garrison E6:architect D8:golem C8:smithy B8:golem A8:smithy', {}, 'rush')), 'D8 C8 E7')
+})
+
+test('a full bag makes medallion rooms worthless until a spare one is in it', () => {
+  const layout = 'E8:path E7:path D8:golem F8:commander'
+  const useful = ['add:garrison', 'add:commander', 'add:armoury', 'upgrade', 'lock', 'reroll']
+  assert.equal(named(run(layout, { inventory: useful })), '')
+  assert.equal(named(run(layout, { inventory: useful.slice(1) })), 'F8 D8')
+  assert.equal(named(run(layout, { inventory: [...useful.slice(1), 'extra'] })), 'F8 D8')
+})
+
+test('a tier III Alchemy Lab is only on the list when there is no other way, and then with a warning', () => {
+  assert.equal(named(run('E8:path E7:path D8:alchemy:2')), 'D8')
+  assert.equal(named(run('E8:path E7:path D8:alchemy:3')), '')
+  assert.equal(cleared(run('E8:path E7:path D8:alchemy:3 C8:path B8:commander:3 F8:golem')), 'F8')
+  assert.equal(cleared(run('E8:path E7:path D8:alchemy:3 C8:reward D7:garrison C7:armoury')), 'D7 C7 C8')
+  assert.equal(cleared(run('E4-E8:path D4:architect D8:alchemy:3 F5:garrison', {}, 'rush')), 'F5')
+  const list = run('E8:path E7:path D8:alchemy:3 D7:reward', {})
+  assert.equal(cleared(list), 'D7')
+  for (const road of ['E8:alchemy:3 E7:path D7:reward F7:garrison', 'E8:alchemy:3 E7:path E6:garrison D6:architect'])
+    assert.equal(reason(run(road, {}, 'rush'), 'E8'), 'Alchemy Lab. Running it can cost you the Lab.', road)
+  assert.equal(cleared(run('E8:path E7:path D8:alchemy:3 C8:reward E6:garrison E5:architect', {}, 'rush')), 'D8 C8 E6')
+})
+
+test('a Spymaster that another one can kill has nothing to drop', () => {
+  assert.equal(named(run('E8:path E7:path D8:spymaster')), 'D8')
+  assert.equal(named(run('E8:path E7:path D8:spymaster F8:spymaster')), '')
+  assert.equal(named(run('E8:path E7:path D8:spymaster F8:spymaster D7:golem')), 'D7')
+})
+
+test('reward rooms and tier III Smithies are always on the list', () => {
+  const list = run('E6-E8:path D8:reward F8:smithy:3 D7:golem F7:garrison D6:commander')
+  assert.equal(named(list), 'F8 D8 D7')
+  assert.match(reason(list, 'D8'), /disappear/)
+  assert.equal(reason(list, 'F8'), 'Take the Vaal Infuser to sell.')
+  assert.match(reason(run('E8:path F8:smithy:4'), 'F8'), /kill the boss/)
+  const many = run('E6-E8:path D8:reward F8:gems D7:uniques F7:reward D6:commander')
+  assert.equal(named(many).split(' ').sort().join(' '), 'D7 D8 F7 F8')
+})
+
+test('Rush only names rooms that open a boss door or hold loot', () => {
+  assert.equal(cleared(run('E7-E8:path D8:golem F8:commander C2:architect', {}, 'rush')), '')
+  assert.equal(cleared(run('E7-E8:path D8:golem F8:reward C2:architect', {}, 'rush')), 'F8')
+  assert.equal(cleared(run('E7-E8:path D8:smithy:3 F8:garrison C2:architect', {}, 'rush')), '')
+  const list = run('E5-E8:path E4:garrison D4:architect D8:golem F7:commander F5:armoury D6:garrison', {}, 'rush')
+  assert.equal(list.boss, 'architect')
+  assert.deepEqual(cleared(list).split(' ').sort(), ['D8', 'E4', 'F7'])
+  assert.equal(cleared(list).split(' ').at(-1), 'E4')
+  assert.equal(reason(list, 'D8'), 'Golem Works. It counts for the door.')
+})
+
+const countsForDoors = (board) =>
+  [...reachable(board)].filter((i) => board[i].id !== 'path').length + Number(reachable(board).has(at('E1')))
+
+test('a boss run names exactly what his door needs, all of it in front of the door', () => {
+  const cases = [
+    ['E5-E8:path D5:architect D8:golem F8:garrison D7:garrison F7:commander F6:smithy', 'rush', 'architect', 3],
+    ['E2-E8:path E1:garrison F1:access D8:golem F8:garrison D7:garrison F7:commander', 'rush', 'atziri', 3],
+    ['E7-E8:path D7:garrison C7:commander B7:garrison A7:architect F8:golem F7:smithy G8:generator', 'loose', 'architect', 3],
+  ]
+  for (const [layout, mode, boss, need] of cases) {
+    const board = temple(layout)
+    const list = run(layout, { atlasReady: false }, mode)
+    assert.equal(list.boss, boss, layout)
+    assert.equal(list.rooms.length, need, layout)
+    assert.equal(Math.floor(countsForDoors(board) / 2), need, layout)
+    const walked = temple(layout).map((c, i) =>
+      c && (['access', 'architect'].includes(c.id) || (c.id !== 'path' && !list.rooms.some((r) => r.i === i))) ? null : c,
+    )
+    for (const { i } of list.rooms) assert.ok(reachable(walked).has(i), layout + ' ' + coord(i))
+  }
+})
+
+test('a boss behind a door that cannot open this run is no reason to clear rooms', () => {
+  const rush = run('E8:path E7:architect E6:path D6:garrison F6:commander E5:garrison D8:golem', {}, 'rush')
+  assert.ok(doorsNeed(temple('E8:path E7:architect E6:path D6:garrison F6:commander E5:garrison D8:golem')) > 0)
+  assert.deepEqual([rush.boss, rush.rooms], [undefined, []])
+  const farm = run('E8:path E7:architect E6:path D6:garrison F6:commander E5:garrison D8:golem', { atlasReady: false }, 'loose')
+  assert.deepEqual([farm.boss, named(farm)], [undefined, 'D8'])
+  const queen = 'E2-E8:path E1:garrison D8:access C8:garrison B8:commander A8:garrison B7:garrison'
+  assert.ok(doorsNeed(temple(queen)) > 0)
+  assert.equal(run(queen, {}, 'rush'), null)
+})
+
+test('the way to the Architect counts, even with a Royal Access waiting elsewhere', () => {
+  const layout = blank()
+  for (const [cell, id] of [['E8', 'path'], ['D8', 'garrison'], ['B2', 'architect']]) layout[at(cell)] = id
+  const custom = { custom: true, layout: encodeLayout(layout) }
+  for (const spare of ['', ' A1:access']) {
+    const list = run('E8:path E7:path E6:garrison E5:architect D8:garrison F8:commander' + spare, custom)
+    assert.equal(list.boss, 'architect')
+    assert.equal(cleared(list), 'F8 E6', spare)
+  }
+})
+
+test('a Smithy behind Royal Access is still on the list when Atziri is not the goal', () => {
+  const farm = 'E2-E8:path E1:garrison D8:access C8:smithy:3 F8:smithy:4 F7:golem:3 F6:smithy:4 D6:smithy:4 D5:golem D4:commander'
+  const list = run(farm, {}, 'smithies')
+  assert.equal(list.boss, undefined)
+  assert.ok(cleared(list).includes('D8 C8'), cleared(list))
+  assert.equal(reason(list, 'D8'), 'Royal Access Chamber. It’s on the way.')
+})
+
+test('the door never asks for more rooms than it needs', () => {
+  const pairs = 'E7-E8:path E6:architect D8:garrison C8:commander:3 F8:garrison G8:commander:3 D7:armoury'
+  assert.equal(run(pairs, {}, 'rush').rooms.length, 3)
+})
+
+test('nothing is named for a road of Paths that needs no room', () => {
+  const list = run('E4-E8:path D4:architect', {}, 'rush')
+  assert.equal(list.boss, 'architect')
+  assert.deepEqual(list.rooms, [])
+})
+
+test('a boss the player should skip opens no list of door rooms', () => {
+  const layout = own.replace('A4:path', '').replace('D8:synth', 'D8:garrison')
+  const board = temple(layout)
+  const state = { ...initial(), ...modes.full, board }
+  assert.equal(beginRun(board, state).step, 'architect')
+  assert.ok(skipFight(board, state, 'architect'))
+  const list = run(layout)
+  assert.equal(list.boss, undefined)
+  assert.equal(list.rooms.length, 3)
+})
+
+test('a grown farm keeps its loot row and gets no short run', () => {
+  const layout = 'E7-E8:path D8:golem F8:commander D7:smithy:3'
+  assert.equal(run(layout, { farm: { ...initial().farm, target: 3 } }), null)
+  assert.ok(run(layout, { farm: { ...initial().farm, target: 4 } }))
+  const door = run('E7-E8:path D7:architect D8:golem F8:garrison F7:garrison', { farm: { ...initial().farm, target: 3 } }, 'rush')
+  assert.equal(door.boss, 'architect')
+})
+
+test('the list is gone once a boss is down', () => {
+  const layout = 'E7-E8:path D8:golem F8:commander'
+  const during = { ...beginRun(temple(layout), {}), step: 'update' }
+  assert.equal(named(run(layout, { run: during })), 'F8 D8')
+  assert.equal(run(layout, { run: { ...during, atziri: true } }), null)
+  assert.equal(run(layout, { run: { ...during, architectDefeated: true } }), null)
+})
+
+test('Royal Access and biome rooms are no loot', () => {
+  const { loot } = lootRooms(initial(), temple('E7-E8:path D8:access F8:Water F7:reward D7:smithy:2'))
+  assert.deepEqual(loot.map(coord), ['F7'])
+})
+
+test('loot behind the Architect stays apart', () => {
+  const board = temple('E7-E8:path D7:architect D6:reward F8:gems')
+  const { loot, beyond } = lootRooms({ ...initial(), rush: true }, board)
+  assert.deepEqual([loot.map(coord), beyond.map(coord)], [['F8'], ['D6']])
+})
+
+test('the run screen names the same rooms as the turn before it', () => {
+  for (const [layout, patch] of [
+    [own, { hand: [tile('garrison'), tile('path', 1, 10)], inventory: ['add:golem'] }],
+    ['E6-E8:path D8:golem F8:commander B2:architect', { hand: [tile('smithy'), tile('path', 1, 5)] }],
+  ]) {
+    const state = { ...initial(), ...modes.full, phase: 'review', skipReroll: true, board: temple(layout), ...patch }
+    const plan = planTurn(state)
+    const before = roomsToRun(state, plan)
+    const during = recordPlan(state, plan, false)
+    const { board } = runLayout(during)
+    const settled = during.run.step === 'update'
+    const after = roomsToRun(during, { board: settled ? board : during.board, spend: [], settled }, during.board)
+    assert.equal(named(after), named(before))
+    assert.ok(before.rooms.length)
+  }
+})
+
+function random(seed) {
+  let s = seed
+  return () => (s = (s * 48271) % 2147483647) / 2147483647
+}
+function grow(seed, size) {
+  const r = random(seed * 7919 + 13)
+  const pick = (list) => list[Math.floor(r() * list.length)]
+  let board = start()
+  board[pick([2, 3, 5, 12, 13, 21, 22, 23, 30, 32, 41])] = tile('architect')
+  for (let n = 0; n < size * 3 && reachable(board).size < size; n++) {
+    const id = pick(offered)
+    const card = tile(id, 1, 15)
+    const active = reachable(board)
+    const spots = [...options(board, active)].filter(([i, near]) => i !== 4 && eligible(board, i, card, near, active))
+    if (spots.length) board = place(board, pick(spots)[0], card, 4)
+  }
+  if (r() < 0.4) {
+    const free = board.flatMap((c, i) => (!c && i !== 4 ? [i] : []))
+    board[pick(free)] = tile(pick(restricted.filter((id) => id !== 'access')))
+  }
+  return board
+}
+
+test('every list can be walked, stays short and never leads into trouble', () => {
+  let bosses = 0
+  let lists = 0
+  for (let seed = 0; seed < 240; seed++) {
+    const board = grow(seed, 6 + (seed % 26))
+    for (const mode of Object.keys(modes)) {
+      const state = { ...initial(), ...modes[mode], phase: 'review', board }
+      const list = roomsToRun(state, { board, spend: [] })
+      const label = mode + ' ' + seed
+      assert.ok(list, label)
+      const clear = list.rooms.map(({ i }) => i)
+      assert.equal(new Set(clear).size, clear.length, label)
+      const walked = board.map((c, i) =>
+        c && c.id !== 'path' && !clear.includes(i) ? null : c?.id === 'architect' ? null : c,
+      )
+      const seen = []
+      for (const i of clear) {
+        seen.push(i)
+        const so = walked.map((c, j) => (c && c.id !== 'path' && !seen.includes(j) ? null : c))
+        assert.ok(reachable(so).has(i), label + ' order ' + coord(i))
+      }
+      const { loot } = lootRooms(state, board)
+      for (const i of loot) assert.ok(clear.includes(i), label + ' loot ' + coord(i))
+      if (list.boss) {
+        bosses++
+        assert.equal(doorsNeed(board), 0, label)
+        const need = Math.floor(countsForDoors(board) / 2)
+        assert.ok(clear.length >= need, label)
+        const { loot } = lootRooms(state, board)
+        const target = board.findIndex((c) => c?.id === (list.boss === 'atziri' ? 'access' : 'architect'))
+        for (const i of clear.length > need ? clear.filter((j) => !loot.includes(j)) : []) {
+          const rest = clear.filter((j) => j !== i)
+          const left = reachable(board.map((c, j) => (c && c.id !== 'path' && j !== target && !rest.includes(j) ? null : c)))
+          assert.ok(!left.has(target) || rest.some((j) => !left.has(j)), label + ' could skip ' + coord(i))
+        }
+        continue
+      }
+      if (!loot.length) assert.ok(clear.length <= 3, label)
+      const shown = list.rooms.filter(({ small }) => !small)
+      if (mode === 'rush') assert.equal(shown.length, loot.length, label)
+      lists += Number(list.rooms.length > 0)
+      for (const { i, reason } of shown) {
+        assert.ok(reason.length > 10 && reason.length < 170 && reason.endsWith('.'), reason)
+        if (!loot.includes(i)) assert.match(reason, /^Can drop /, label)
+        assert.ok(!(board[i].id === 'alchemy' && board[i].t >= 3), label)
+        assert.ok(rooms[board[i].id], label)
+      }
+    }
+  }
+  assert.ok(bosses > 20 && lists > 300, `${bosses} ${lists}`)
+})

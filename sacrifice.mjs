@@ -72,7 +72,8 @@ function layoutJudge(state, plan, layout, rules, raises) {
   const now = worth(board)
   const lift = (next) => worth(next) - now
   const unused = plan.reroll ? [] : unusedRooms(state, plan, rules.cap)
-  const fill = (i) => unused.find(({ index }) => cards[index].id === cells[i])
+  const loose = (rest, i) => rest === board || looseTiles(rest, reachable(rest)).includes(i)
+  const fill = (i) => unused.find(({ index, board: rest }) => cards[index].id === cells[i] && loose(rest, i))
   return {
     lift,
     fill,

@@ -6,6 +6,7 @@ import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
 import { spareMedallion, wishes } from './wishes.mjs'
+import { lootRooms, roomsToRun } from './visits.mjs'
 import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import {
   initial,
@@ -48,7 +49,6 @@ import {
   linked,
   reachable,
   disconnected,
-  exposedRewards,
   royalAtRisk,
   atziriDoor,
   displayedTotals,
@@ -226,6 +226,12 @@ function predict(used = []) {
     architectDefeated,
   }
 }
+const runningTurn = () => ({ board: adjustment?.board ?? state.board, spend: [], settled: !!adjustment })
+function roomsThisRun() {
+  if (!state.run || state.encounter) return null
+  if (adjustment && (beginRun(state.board, state).step !== 'update' || Object.keys(state.run.edits).length)) return null
+  return roomsToRun(state, runningTurn(), state.board)
+}
 function preview() {
   if (adjustment) return adjustment.board
   if (state.encounter?.review && plan) return plan.board
@@ -247,6 +253,7 @@ function rushPreview() {
 }
 let previousCells = []
 let previousBoard, previousMarks, previousSelection, previousRoute, previousTarget
+let visiting = null
 const noMoves = []
 const markup = new WeakMap()
 function update(element, html) {
@@ -318,7 +325,7 @@ function renderBoard() {
       ? view === 'goal'
         ? goal?.steps || noMoves
         : plan.moves
-      : noMoves
+      : (visiting?.rooms ?? noMoves)
   const cells =
     b === previousBoard &&
     marks === previousMarks &&
@@ -1057,7 +1064,7 @@ function architectAdvice(board) {
   if (doorsNeed(board))
     return `<div class="rushNote"><strong>${hint('The Architect’s door is locked', lockedDetail + ' Connect more in front of him to fight.')} · ${coord(architect(board))}</strong></div>`
   const detail = skip
-    ? 'The fight risks extra rooms. Loot what you can reach without crossing his chamber.'
+    ? 'The fight risks extra rooms, so stay out of his chamber.'
     : layoutOf(state)
       ? 'He has to move for your layout. Expect extra room losses when the temple closes.'
       : 'Defeat him for new reward cards. Expect extra room losses when the temple closes.'
@@ -1073,7 +1080,7 @@ function bossPanel() {
   const room = atziri ? state.board.findIndex((c) => c?.id === 'access') : architect(state.board)
   return `<div class="runBoss">${glyph(state.run.step)}<div><h2>${atziri ? 'Atziri' : 'The Architect'}</h2>
     <span>${atziri ? 'Ritual · ' + coord(room) + ' → Atziri · E1' : 'Chamber · ' + coord(room)}</span></div></div>
-    ${visitRooms(state.board)}
+    ${visitRooms(state.board, visiting)}
     ${state.rush ? '' : preserve(state.board)}
     ${second ? secondBoss(atziri, skip) : atziri ? (skip ? skipAtziri() : '') : architectAdvice(state.board)}
     <div class="cta">${button(skip ? 'skipBoss' : defeated, icon('check') + (skip ? ' Skipped the fight' : ' ' + boss + ' defeated'), 'primary')}</div>
@@ -1195,8 +1202,9 @@ function planning() {
   if (state.encounter || state.run) {
     const panel = state.encounter ? specialPanel() : adjustment ? updatePanel() : bossPanel()
     return (
+      (adjustment && visiting ? shortRun(state.board, visiting) : '') +
       panel +
-      (state.run ? wishList({ board: adjustment?.board ?? state.board, spend: [], settled: !!adjustment }) : '') +
+      (state.run ? wishList(runningTurn()) : '') +
       button('medals', icon('medal') + ' Medallions · ' + state.inventory.length + '/6', 'small tracker')
     )
   }
@@ -1414,44 +1422,52 @@ function turnDetails(saved) {
     ${rows}</details>`
 }
 
-function visitRooms(board) {
-  const active = reachable(board)
-  const rewards = exposedRewards(board, active).filter(
-    (i) => board[i].id !== 'access' && !biomes.includes(board[i].id),
-  )
-  const labels = {
-    reward: 'Kishara’s Vault',
-    gems: 'Vault of Reverence',
-    smithy: 'Infusers + boss',
-  }
-  if (!state.rush) {
-    for (const i of active) {
+const vaultNames = { reward: 'Kishara’s Vault', gems: 'Vault of Reverence' }
+
+function lootRow(board, indices, title, detail) {
+  if (!indices.length) return ''
+  const chips = indices
+    .map((i) => {
       const { id, t } = board[i]
-      if (id === 'smithy' && t >= 3) rewards.push(i)
-    }
-  }
-  if (!rewards.length) return ''
-  const boss = architect(board)
-  const beforeBoss = active.has(boss) ? reachable(board.map((c, i) => (i === boss ? null : c))) : active
-  const loot = rewards.filter((i) => beforeBoss.has(i))
-  const beyond = rewards.filter((i) => !beforeBoss.has(i))
-  function group(indices, title, detail) {
-    if (!indices.length) return ''
-    const chips = indices
-      .map((i) => {
-        const id = board[i].id
-        const label = id === 'smithy' && board[i].t === 3 ? 'Infuser' : (labels[id] ?? rooms[id].name)
-        return button('inspect:' + i, glyph(id) + label + ' · ' + coord(i), 'chip')
-      })
-      .join('')
-    return `<h3 class="order">${hint(title, detail)}</h3><div class="chips">${chips}</div>`
-  }
+      const label = id === 'smithy' ? (t === 3 ? 'Infuser' : 'Infusers + boss') : (vaultNames[id] ?? rooms[id].name)
+      return button('inspect:' + i, glyph(id) + label + ' · ' + coord(i), 'chip')
+    })
+    .join('')
+  return `<h3 class="order">${hint(title, detail)}</h3><div class="chips">${chips}</div>`
+}
+
+function shortRun(board, { boss, rooms: list }) {
+  if (!list.length)
+    return boss || state.run
+      ? ''
+      : '<p class="skip"><strong>Nothing worth running</strong><br>Go in, leave and close the temple. Your next cards come either way.</p>'
+  const chips = list.map(({ i, reason, small }, n) => {
+    const step = state.run ? n + 1 + ' ' : ''
+    const label = rooms[board[i].id].name + ' · ' + coord(i)
+    return `<button type="button" class="instructionHint wish" aria-label="${step + label}" aria-description="${reason}">${step && `<b>${n + 1}</b>`}${glyph(board[i].id)}<span>${small ? coord(i) : label}</span></button>`
+  })
+  const door = boss === 'atziri' ? 'Royal Access opens' : 'His door opens'
+  const title = boss
+    ? hint(
+        'Run these to reach ' + (boss === 'atziri' ? 'Atziri' : 'the Architect'),
+        door + ' once you complete half of the temple’s rooms. These are enough.',
+      )
+    : hint(
+        'Worth running',
+        'In walking order. You can skip the rest. It brings loot and a few more medallions, but your next cards come either way.',
+      )
+  return `<h3 class="order">${title}</h3><div class="chips">${chips.join('')}</div>`
+}
+
+function visitRooms(board, short) {
+  const { loot, beyond } = lootRooms(state, board)
   const detail = loot.some((i) => board[i].id === 'smithy')
     ? 'Take Vaal Infusers from forges to sell. Kill tier IV Smithy bosses for extras. Loot vaults before a temple boss.'
     : 'Loot these before the boss. Connected reward rooms usually disappear when you leave, even unopened.'
   return (
-    group(loot, 'Loot this run', detail) +
-    group(
+    (short ? shortRun(board, short) : lootRow(board, loot, 'Loot this run', detail)) +
+    lootRow(
+      board,
       beyond,
       'Behind the Architect',
       'If the exit stays shut, you’ll have to kill the Architect to reach these rooms. That risks extra losses.',
@@ -1632,7 +1648,7 @@ function review() {
   const begun = state.turnStart !== null
   const skip = !moves && !begun && !reroll && !shut && (state.hand.length || state.rush)
   const keepRooms = state.rush || reroll ? '' : preserve(plan.board, plan.moves.filter((m) => m.side))
-  const visit = reroll ? '' : visitRooms(plan.board)
+  const visit = reroll ? '' : visitRooms(plan.board, roomsToRun(state, plan))
   const looking = wishList(plan)
   const actions = roomMedallions(state, plan)
   const spare = spareMedallion(state, plan)
@@ -1657,13 +1673,13 @@ function review() {
     ${spend}
     ${waystoneRow(waystone)}
     ${optional}
+    ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Hold Ctrl and click Run Temple in game. On controller, accept the prompt.</p>' : ''}
     ${visit}
     ${looking}
     ${keepRooms}
     ${!reroll && projection.spies.length ? button('view:after', icon('info') + ' Spymaster at risk · ' + projection.spies.map(coord).join(', '), 'small warning spyNotice') : ''}
     ${advice}
     ${reroll ? rerollRow() : ''}
-    ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Hold Ctrl and click Run Temple in game. On controller, accept the prompt.</p>' : ''}
     ${!moves && !spend && !waystone.use && !waystone.suggest && !reroll && !skip && !keepRooms && !visit && !advice && !optional ? '<p class="skip">No changes needed.</p>' : ''}
     </div>${turnDetails(savedMedallions(saved, waystone))}
     <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Rerolled in game', 'primary reroll') : button('confirm', icon('check') + ' Done in game', 'primary')}</div>
@@ -1705,6 +1721,7 @@ function render() {
   const focus = document.activeElement
   const scroll = $('.controls .picker')?.scrollTop || 0
   adjustment = state.run?.step === 'update' && !state.encounter ? runLayout(state) : null
+  visiting = roomsThisRun()
   const guided = state.encounter || state.run
   app.classList.toggle('guided', !!guided)
   app.classList.toggle('reviewing', state.phase === 'review')
@@ -2312,6 +2329,7 @@ function showGuide() {
  <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
  <h3>3. Build for loot</h3>
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Place the cards in order, then select <strong>Done in game</strong>. Unused cards expire.</p>
+ <p>You don’t have to clear every room. While your temple grows, run the rooms under <strong>Worth running</strong> and leave. Your next cards come either way.</p>
  <h3>4. Keep the valuable rooms</h3>
  <p>After the Architect fight, paste a screenshot of his console with a card selected, or enter the rewards and lit tiles yourself. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
  <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>

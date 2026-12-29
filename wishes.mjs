@@ -12,13 +12,13 @@ import {
 } from './engine.mjs'
 import { layoutGains } from './planner.mjs'
 import { roadGains } from './rush.mjs'
-import { rooms } from './rooms.mjs'
+import { medallionRooms, rooms } from './rooms.mjs'
 import { layoutOf, layoutSupply } from './target.mjs'
 import { beginRun, canRerollReward, medallionUse, roomMedallions, skipFight, waystoneSettings } from './state.mjs'
 
 const bagSize = 6
 const wishCount = 3
-const spareBelow = 15
+export const spareBelow = 15
 const secondRoom = 0.6
 const laterRoom = 0.4
 const mostLinks = 4
@@ -208,4 +208,13 @@ export function spareMedallion(state, plan) {
     .sort((a, b) => a.value - b.value || rank(a.item) - rank(b.item) || b.n - a.n)
   if (!worst || worst.value >= spareBelow) return null
   return { item: worst.item, n: worst.n, reason: spareReason(state, view, worst.item, worst.copies) }
+}
+
+export function medallionWorth(state, plan) {
+  const held = leftOver(state, plan)
+  if (held.length >= bagSize && !spareMedallion(state, plan)) return () => 0
+  const { worth } = weigh(state, plan)
+  const value = (item) => worth(item, held.filter((k) => k === item).length)
+  const room = medallionRooms.reduce((sum, id) => sum + value('add:' + id), 0) / medallionRooms.length
+  return (kind) => (kind === 'add' ? room : value(kind))
 }
