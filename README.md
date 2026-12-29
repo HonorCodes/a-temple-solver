@@ -71,7 +71,7 @@ Open the Temple Console with your cards and medallions visible. Paste a screensh
 
 Check the preview, tap any highlighted slots, then choose **Apply & solve**. **Apply only** lets you edit first. Cropped lists stay unchecked and hidden panels keep their saved contents. Use **Undo** to revert the import.
 
-**One screenshot per turn is enough.** After a run, wait for the next hand. Paste the new board and cards together, then confirm the changes. Finish any boss prompts first. If your hand includes a red **Sacrifice Room** card, the solver opens that step before the rest of your cards.
+**One screenshot per turn is enough.** After a run, wait for the next hand. Paste the new board and cards together, then confirm the changes. Finish any boss prompts first. A red **Sacrifice Room** card gets picked up with the rest of your hand.
 
 **After the Architect**, select one of his cards in game so the tiles light up. Paste that screenshot and the offered cards and lit tiles fill in. Check them, then select **Solve rewards**.
 
@@ -225,7 +225,22 @@ The Architect and his rewards can sit off the route. The board only flags discon
 - **Kishara’s Vault and other restricted rooms** usually expire once accessible, even if you skip them. Check **Loot this run** before a boss fight.
 - **Treasure Vault** comes from a normal hand. Clear the room and loot the side chests. Leave the central vault closed for a chance to keep the rarity bonus. Opening it triggers loss. A normal run can still remove a closed vault. Both vault types have one tier.
 
-If you receive a **Sacrifice Room** card with a tier I or II Sacrificial Chamber, mark the eligible rooms. The solver checks the upgrade against lost bonuses and skips sacrifices that break the chain.
+#### Use the Sacrifice Room card
+
+You get this red card as soon as you place a **Sacrificial Chamber**. If the Chamber isn’t at tier III yet, the card can also come back with a new hand. It removes one tile that nothing else hangs on and raises the Chamber by a tier.
+
+The solver treats it as a tool, not a goal. The red line on your turn names the tile to sacrifice:
+
+- **Something in the way**, like a room or Path on a tile your layout needs.
+- **A Path that leads nowhere**, if the upgrade is worth more than the loss it would take for your rooms.
+- **A leftover card.** It goes down just to be sacrificed, on a tile nothing else needs.
+
+If every tile still helps you, you’ll see **Keep all your tiles** and leave the card unused. Rush never gives up a tile of its road.
+
+Solve your turn as usual, the card comes last. If you didn’t use a screenshot, tap **Sacrifice Room** in the card list to add it. It takes the place of the Sacrificial Chamber once you have one. If the game doesn’t light up the tile, tap the red line and select **Not offered in game** for another one.
+
+> [!CAUTION]
+> The game also lights up the Chamber itself. Don’t pick it, or you lose the Chamber.
 
 ### Choose which medallions to keep
 
@@ -289,7 +304,7 @@ Confirm the changes to start your next hand. The layout stays locked between run
 
 **Why the solver still adds Paths.** Most of them are loose ends that take the losses for your rooms. You find them under **These take the losses**. Leaving them out costs a grown Full Temple about a fifth of its loot in our simulations. If you’d rather have a temple with only a few Paths, turn **Snake** off in **Menu → Settings**. It builds a wider temple with about 4 Paths instead of 17 and earns the same for the first 25 runs, later a little less. Keep Snake on while your temple is still crowded, because only the Snake builds well around old Paths.
 
-If you get a **Sacrifice Room** card, mark only the tiles the game offers. The solver checks whether removing a Path would cut off another room. Keep the Path if the remaining route needs it.
+A [**Sacrifice Room** card](#use-the-sacrifice-room-card) can clear a Path on purpose, as long as nothing else hangs on it.
 
 #### A recovery example
 

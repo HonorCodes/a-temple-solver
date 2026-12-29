@@ -1317,6 +1317,15 @@ dialog details ol {
 .spare span {
   overflow-wrap: anywhere;
 }
+.use.sacrifice {
+  color: #ffc1b3;
+  background: #35201d;
+  border-color: #8a4236;
+}
+.chip.redCard {
+  border-color: #8a4236;
+  background: #35201d;
+}
 .use.upgrade {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   background: #1e2c39;

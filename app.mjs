@@ -1,5 +1,6 @@
 import { bossRoute, doorsNeed } from './rush.mjs'
-import { architect, chamber, canMark, canUseConsole, newEncounter, pool, planEncounter } from './encounters.mjs'
+import { architect, canMark, canUseConsole, newEncounter, pool, planEncounter } from './encounters.mjs'
+import { chamber, holdsCard } from './sacrifice.mjs'
 import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
@@ -15,6 +16,7 @@ import {
   medallionUse,
   roomMedallions,
   recordRoomMedallion,
+  notOffered,
   waystoneSettings,
   recordPlan,
   planTurn,
@@ -85,6 +87,7 @@ let state = initial(),
 let enlarged = false
 let running = null
 let settled = 0
+let refocus = false
 let worker = null
 let previewTimer
 function cancelCalculation() {
@@ -122,6 +125,8 @@ function calculate(kind) {
       projection = predict()
     } else goal = result
     render()
+    if (refocus) $('[data-act="cut"], [data-act="confirm"]')?.focus({ preventScroll: true })
+    refocus = false
     if (modal.open && modal.querySelector('#modifierList')) updateModifiers()
   }
   function local() {
@@ -327,7 +332,8 @@ function renderBoard() {
           const marked = selection?.tiles.includes(i) && !state.encounter.review
           const onRoute = route?.tiles.includes(i)
           const changed = adjustment?.changes.includes(i)
-          const lost = (view === 'after' && projection?.changes.includes(i)) || (changed && !c)
+          const cut = !c && cutAt(i)
+          const lost = (view === 'after' && projection?.changes.includes(i)) || (changed && !c) || cut
           const next = !c && !lost && target?.[i]
           const classes = [
             next ? 'planned' : '',
@@ -347,18 +353,18 @@ function renderBoard() {
           const title =
             (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
             (upgrade ? 'Upgrade ' + upgradeTiers(c) + ' · ' : '') +
+            (cut ? 'Sacrifice ' + rooms[plan.sacrifice.card.id].name + ' · ' : '') +
             (onRoute ? 'Boss route · ' : '') +
             (changed
               ? lost
                 ? name(adjustment.original[i]) + ' removed · '
                 : 'Updated · '
-              : lost
+              : lost && !cut
                 ? 'Expected change · '
                 : '') +
             (marked ? 'Selected · ' : '') +
             coord(i) +
-            ' · ' +
-            (c ? name(c) : next ? rooms[next].name + ' in your layout' : 'Empty') +
+            (cut ? '' : ' · ' + (c ? name(c) : next ? rooms[next].name + ' in your layout' : 'Empty')) +
             (c?.locked ? ' · Protected' : '') +
             (gaps.includes(i) ? ' · Disconnected' : '') +
             (restricted.includes(c?.id) && !active.has(i) ? ' · Saved for later' : '')
@@ -366,7 +372,7 @@ function renderBoard() {
           return button(
             'cell:' + i,
             inner +
-              (changed && !c ? icon('close') : '') +
+              ((changed && !c) || cut ? icon('close') : '') +
               (marked ? '<b aria-hidden="true">✓</b>' : '') +
               (order >= 0 ? `<b data-order="${order + 1}" aria-hidden="true"></b>` : ''),
             classes,
@@ -377,7 +383,7 @@ function renderBoard() {
     $('.maphead'),
     `<div class="maptop"><h2>${locked() ? icon('lock') : ''}${boardHeading(selection)}</h2><div class="tools">${tool('undo', 'undo', 'Undo', !undo.length)}${tool('redo', 'redo', 'Redo', !redo.length)}${boardAction()}</div></div>
     ${adjustment ? mapTools() : ''}
-    ${selection && !selection.review ? `<div class="markBar">${glyph(selection.kind === 'console' ? 'architect' : 'sacrificial')}<span>${selection.kind === 'console' ? 'Highlighted tiles' : 'Sacrifice targets'} · ${selection.tiles.length}</span></div>` : ''}
+    ${selection && !selection.review ? `<div class="markBar">${glyph('architect')}<span>Highlighted tiles · ${selection.tiles.length}</span></div>` : ''}
     ${
       state.phase === 'review' && !needsLayout()
         ? `<div class="switch">${[
@@ -696,7 +702,7 @@ function renderSummary(board, active) {
   const target = layoutOf(state)
   const layout = target && layoutStatus(view === 'goal' && plan ? plan.board : board, target)
   const finish = rushPreview()
-  const steps = finish?.moves.filter((m) => !m.side).length
+  const steps = finish?.moves.filter((m) => !m.side && !m.spare).length
   const status =
     finish?.route.ready && !route.ready
       ? (route.stage === 'atziri' ? 'Atziri' : 'Architect') +
@@ -859,10 +865,8 @@ function inventory() {
 }
 function encounterButtons() {
   const boss = canUseConsole(state) ? architect(state.board) : -1
-  const active = reachable(state.board)
-  const altar = chamber(state.board, active)
-  if (!active.has(boss) && altar < 0) return ''
-  return `<div class="triggers">${active.has(boss) ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small') : ''}${altar >= 0 ? button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card', 'small') : ''}</div>`
+  if (!reachable(state.board).has(boss)) return ''
+  return `<div class="triggers">${button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small')}</div>`
 }
 
 function currentRewards() {
@@ -923,26 +927,17 @@ function rewardInstructions() {
 
 function specialPanel() {
   const e = state.encounter
-  const altar = e.kind === 'altar'
-  const exit = button('exitEvent', 'Cancel', 'small')
-  const title = altar ? 'Sacrifice Room' : 'Xipocado’s Console'
-  const header = `<div class="row"><h2>${title}</h2>${exit}</div>`
+  const header = `<div class="row"><h2>Xipocado’s Console</h2>${button('exitEvent', 'Cancel', 'small')}</div>`
   if (e.review) {
-    const { moves, board } = plan
-    const instructions = !altar
-      ? rewardInstructions()
-      : moves.length
-        ? `<div class="use">${glyph('sacrificial')}<span>Sacrifice ${name(state.board[moves[0].i])} · ${coord(moves[0].i)}<br>Upgrade ${coord(chamber(state.board))} to ${roman[board[chamber(state.board)].t]}</span></div>`
-        : '<p>Skip this card. Keep your rooms.</p>'
     const finish = endsTurnAtConsole(state)
-    const confirm = finish ? 'Finish turn' : moves.length ? 'Done in game' : altar ? 'Done' : 'Skip rewards'
+    const confirm = finish ? 'Finish turn' : plan.moves.length ? 'Done in game' : 'Skip rewards'
     const warning =
       finish && (state.hand.length || state.redraw)
         ? '<p class="warning">Finishing this turn clears your current hand.</p>'
         : ''
     return (
       header +
-      instructions +
+      rewardInstructions() +
       warning +
       `<div class="cta pair">${button('reviseEvent', 'Edit tiles', 'secondary')}${button('applyEvent', confirm, 'primary')}</div>`
     )
@@ -970,27 +965,23 @@ function specialPanel() {
   const area = state.run
     ? `<details class="areaOptions"><summary>${areas[e.area]}${e.secrets && e.area !== 'Present' ? ' · Secrets of the Ancients' : ''}</summary>${settings}</details>`
     : settings
-  const choices = altar
-    ? ''
-    : `${area}
+  const choices = `${area}
     <div class="row"><strong>Offered cards <small>${e.cards.length}</small></strong>${button('capture', icon('camera') + ' Paste screenshot', 'small')}</div>
     ${picker(pool(state.board, e), 'special')}
     <div class="chips">${cards || 'Paste a screenshot with a card selected, or enter every card yourself.'}</div>`
-  const needsTiles = !altar && e.cards.length > 0 && !e.tiles.length
-  const marked = altar
-    ? '<p>Tap every room the game lets you sacrifice.</p>'
-    : `<div class="row"><strong>${hint('Highlighted tiles', 'Mark each tile the console highlights. The same tiles work for every card.')} <small>${e.tiles.length}</small></strong>${needsTiles ? '' : button('markSlots', icon('edit') + ' Mark tiles', 'small')}</div>`
+  const needsTiles = e.cards.length > 0 && !e.tiles.length
+  const marked = `<div class="row"><strong>${hint('Highlighted tiles', 'Mark each tile the console highlights. The same tiles work for every card.')} <small>${e.tiles.length}</small></strong>${needsTiles ? '' : button('markSlots', icon('edit') + ' Mark tiles', 'small')}</div>`
   return (
     header +
     choices +
     marked +
-    `<div class="chips">${slots || (altar ? '' : 'Mark each highlighted tile once.')}</div>` +
+    `<div class="chips">${slots || 'Mark each highlighted tile once.'}</div>` +
     `<div class="cta">${
       needsTiles
         ? button('markSlots', icon('edit') + ' Mark the lit tiles', 'primary')
-        : button('solveEvent', icon('spark') + (altar ? ' Check sacrifice' : ' Solve rewards'), 'primary', e.cards.length && e.tiles.length ? '' : 'disabled')
+        : button('solveEvent', icon('spark') + ' Solve rewards', 'primary', e.cards.length && e.tiles.length ? '' : 'disabled')
     }</div>` +
-    (state.run && !altar ? button('skipRewards', 'Skip rewards', 'small finish') : '')
+    (state.run ? button('skipRewards', 'Skip rewards', 'small finish') : '')
   )
 }
 
@@ -998,9 +989,8 @@ function updateEncounter(patch) {
   change({ encounter: { ...state.encounter, ...patch } })
 }
 function markTile(i) {
-  const { kind, tiles } = state.encounter
-  if (!canMark(state.board, kind, i))
-    return notify(kind === 'console' ? 'Choose an empty highlighted tile.' : 'Choose an eligible room.')
+  const { tiles } = state.encounter
+  if (!canMark(state.board, i)) return notify('Choose an empty highlighted tile.')
   updateEncounter({ tiles: tiles.includes(i) ? tiles.filter((j) => j !== i) : [...tiles, i] })
 }
 
@@ -1045,11 +1035,6 @@ function eventAction(a, x, i) {
   }
 }
 
-function sacrificeCard() {
-  const altar = chamber(state.board)
-  if (state.run.sacrificed || altar < 0) return ''
-  return button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card · ' + coord(altar), 'small')
-}
 const secondFree = 'Two bosses in one run cost no more rooms than one.'
 function skipAtziri(board = state.board) {
   const both = architectToo(board)
@@ -1088,7 +1073,6 @@ function bossPanel() {
   const room = atziri ? state.board.findIndex((c) => c?.id === 'access') : architect(state.board)
   return `<div class="runBoss">${glyph(state.run.step)}<div><h2>${atziri ? 'Atziri' : 'The Architect'}</h2>
     <span>${atziri ? 'Ritual · ' + coord(room) + ' → Atziri · E1' : 'Chamber · ' + coord(room)}</span></div></div>
-    ${sacrificeCard()}
     ${visitRooms(state.board)}
     ${state.rush ? '' : preserve(state.board)}
     ${second ? secondBoss(atziri, skip) : atziri ? (skip ? skipAtziri() : '') : architectAdvice(state.board)}
@@ -1147,7 +1131,6 @@ function updatePanel() {
     ${rows ? `<h3 class="order">${edited ? 'Check changes' : 'Likely changes'}</h3>${rows}` : ''}
     ${survivingSpies.length ? `<h3 class="order">Check Spymaster tiers</h3><div class="chips">${survivingSpies.map((i) => button('editSpy:' + i, glyph('spymaster') + coord(i) + ' · ' + roman[board[i].t] + icon('edit'), 'chip')).join('')}</div>` : ''}
     ${alternateBoss ? button('trigger:console', glyph('architect') + ' Architect defeated · ' + coord(boss), 'small') : ''}
-    ${sacrificeCard()}
     <div class="cta">${needsArchitect && activeTool() !== 'move' ? button('runTool:move', glyph('architect') + ' Place Architect', 'primary') : button(changes.length ? 'saveRun' : 'unchanged', icon('check') + (changes.length ? ' Matches my temple' : ' Nothing changed'), 'primary', needsArchitect ? 'disabled' : '')}</div>
     ${!state.run.architectDefeated && changes.length && !edited ? button('unchanged', 'Nothing changed', 'small finish') : ''}`
 }
@@ -1167,14 +1150,23 @@ function renderHand(hand) {
     (c) => rooms[c.id].name,
     name,
   )
+  const red = state.sacrifice
+    ? button(
+        'dropSacrifice',
+        glyph('sacrificial') + '<span class="chipName">Sacrifice Room</span>' + icon('close'),
+        'chip redCard',
+        'aria-label="Remove Sacrifice Room" title="Sacrifice Room"',
+      )
+    : ''
+  const held = state.hand.length + Number(state.sacrifice)
   update(
     hand,
-    `<div class="row"><strong>${label} <small>${state.hand.length}${redrawing ? ' / ' + state.redraw : ''}</small></strong>${state.hand.length ? button('clear', 'Clear cards', 'small') : ''}</div>
-    <div class="chips">${cards || (redrawing ? '<span>Solves after ' + state.redraw + (state.redraw === 1 ? ' card.' : ' cards.') + '</span>' : '<span>Tap a card for each copy you drew.</span>')}</div>`,
+    `<div class="row"><strong>${label} <small>${held}${redrawing ? ' / ' + state.redraw : ''}</small></strong>${held ? button('clear', 'Clear cards', 'small') : ''}</div>
+    <div class="chips">${cards + red || (redrawing ? '<span>Solves after ' + state.redraw + (state.redraw === 1 ? ' card.' : ' cards.') + '</span>' : '<span>Tap a card for each copy you drew.</span>')}</div>`,
   )
   for (const choice of document.querySelectorAll('.picker [data-act^="offer:"]')) {
     const id = choice.dataset.act.split(':')[1]
-    const count = state.hand.filter((c) => c.id === id).length
+    const count = id === 'sacrificial' ? Number(state.sacrifice) : state.hand.filter((c) => c.id === id).length
     const badge = choice.querySelector('b')
     if (count === Number(badge?.textContent ?? 0)) continue
     if (count) {
@@ -1188,9 +1180,16 @@ function renderHand(hand) {
   if (solve)
     solve.disabled =
       !state.redraw &&
+      !state.sacrifice &&
       !state.hand.length &&
       !state.inventory.length &&
       !(state.rush && bossRoute(state.board).ready)
+}
+function cardChoices() {
+  const cards = ids.filter((id) => offered.includes(id))
+  if (!state.board.some((c) => c?.id === 'sacrifice')) return cards
+  const red = chamber(state.board) < 0 ? [] : ['sacrificial']
+  return cards.flatMap((id) => (id === 'sacrifice' ? red : [id]))
 }
 function planning() {
   if (state.encounter || state.run) {
@@ -1213,12 +1212,7 @@ function planning() {
     ${encounterButtons()}
     <div id="hand"></div>
     ${redrawing ? '' : inventory()}
-    ${picker(
-      ids.filter(
-        (id) => offered.includes(id) && (id !== 'sacrifice' || !state.board.some((c) => c?.id === id)),
-      ),
-      'offer',
-    )}
+    ${picker(cardChoices(), 'offer')}
     <div class="cta pair">${redrawing ? button('medals', icon('medal') + ' Medallions', 'secondary') : ''}${solveButton}</div>`
 }
 function delta(before, after) {
@@ -1242,7 +1236,7 @@ function placement(m, n, card) {
   const extra = !m.side && outsideLayout(m.i, card)
   const hint = [
     card.source ? 'Use Uromoti first' : card.id === 'path' ? exits.join(' · ') : '',
-    extra ? (card.id === 'path' ? 'Temporary' : 'Spare room') : '',
+    m.spare ? 'Only to sacrifice it' : extra ? (card.id === 'path' ? 'Temporary' : 'Spare room') : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -1260,6 +1254,41 @@ function refusals() {
   const detail =
     'When a run hits a road tile you still need, the game rebuilds it. It still connects, but takes no new Paths. Tap the spot that didn’t work for a new plan.'
   return `<div class="refusals">${hint('Won’t fit in game?', detail)}${tiles.join('')}</div>`
+}
+
+const cutAt = (i) => state.phase === 'review' && view === 'plan' && plan?.sacrifice?.i === i
+function sacrificeRow() {
+  if (plan.sacrifice) {
+    const { i, card } = plan.sacrifice
+    const action = 'Sacrifice this ' + rooms[card.id].name
+    return button(
+      'cut',
+      `${glyph('sacrificial')}<span>${action}<small>Sacrifice Room card</small></span><strong>${coord(i)}</strong>`,
+      'use sacrifice',
+    )
+  }
+  if (!state.sacrifice || plan.reroll) return ''
+  const detail = state.unoffered.length
+    ? 'No other tile is worth giving up. Leave the card unused.'
+    : 'Every tile the card could take still helps you. Leave the card unused.'
+  return `<div class="use sacrifice">${glyph('sacrificial')}<span>${hint('Keep all your tiles', detail)}<small>Sacrifice Room card</small></span></div>`
+}
+function showCut() {
+  const { i, card } = plan.sacrifice
+  const old = state.board.find((c) => c?.id === 'sacrifice')
+  const { t } = plan.board[chamber(plan.board)]
+  const before = plan.moves.filter((m) => !m.after).length
+  const detail = [
+    old ? '' : 'You get the red card as soon as you place the Sacrificial Chamber.',
+    before ? `Use the red card after step ${before}.` : '',
+    'This tile disappears' + (t > (old?.t ?? 1) ? ` and your Sacrificial Chamber goes to tier ${roman[t]}.` : '.'),
+    'Don’t pick the Chamber itself, the game would take it.',
+  ]
+  dialog(
+    coord(i) + ' · ' + rooms[card.id].name,
+    `<div class="room-info">${glyph('sacrificial')}<p>${detail.filter(Boolean).join(' ')}</p></div>
+    ${button('unoffered:' + i, 'Not offered in game', 'secondary')}${button('close', 'Done', 'primary')}`,
+  )
 }
 
 function savedMedallions(items, waystone) {
@@ -1352,7 +1381,7 @@ function turnDetails(saved) {
       ? `<div class="row"><span>Maps to room target if rooms survive</span><b>${before.maps} → ${after.maps}</b></div>`
       : ''
   const conversions = plan.board.flatMap((c, i) => {
-    if (!c) return []
+    if (!c || i === plan.sacrifice?.i) return []
     const original = state.board[i] ?? plan.cards[plan.moves.find((m) => m.i === i).index]
     return c.id !== original.id || c.t !== original.t
       ? [`<div class="row"><span>${coord(i)}</span><b>${name(c)}</b></div>`]
@@ -1366,6 +1395,7 @@ function turnDetails(saved) {
         space: 'This Path opens space for another room.',
       }[plan.extension]
   const unused = plan.skipped.map((i) => name(state.hand[i]))
+  if (!plan.sacrifice && holdsCard(state, plan.board)) unused.push('Sacrifice Room')
   const rows = [
     [plan.reroll ? 'Cards to reroll' : 'Unused cards', unused],
     ['Saved medallions', saved],
@@ -1551,10 +1581,14 @@ function review() {
   }${button('view:plan', 'Back to this turn', 'primary')}`
   if (view === 'current')
     return `<h2>Current layout</h2><p>Before this turn.</p>${button('view:plan', 'Show this turn', 'primary')}`
-  const list = (side) =>
-    plan.moves.flatMap((m, i) => (!!m.side === side ? [placement(m, i, plan.cards[m.index])] : [])).join('')
-  const [route, sides] = [list(false), list(true)]
-  const moves = route + sides
+  const list = (kind) =>
+    plan.moves.flatMap((m, i) => (kind(m) ? [placement(m, i, plan.cards[m.index])] : [])).join('')
+  const route = list((m) => !m.side && !m.spare && !m.after)
+  const sides = list((m) => m.side)
+  const thrown = list((m) => m.spare)
+  const cut = sacrificeRow()
+  const refill = list((m) => m.after)
+  const moves = route + sides + thrown + (plan.sacrifice ? cut : '')
   const sideTitle = hint(
     'These take the losses',
     'Loose ends go first when the temple closes. ' +
@@ -1595,7 +1629,8 @@ function review() {
       '</div>'
     )
   const shut = plan.route?.stage === 'atziri' && plan.route.ready && doorsNeed(plan.board) > 0
-  const skip = !moves && !reroll && !shut && (state.hand.length || state.rush)
+  const begun = state.turnStart !== null
+  const skip = !moves && !begun && !reroll && !shut && (state.hand.length || state.rush)
   const keepRooms = state.rush || reroll ? '' : preserve(plan.board, plan.moves.filter((m) => m.side))
   const visit = reroll ? '' : visitRooms(plan.board)
   const looking = wishList(plan)
@@ -1613,9 +1648,12 @@ function review() {
         ? ''
         : architectAdvice(plan.board) || chainHint(plan.board, keep) || recoveryHint()
   return `<h2>Turn ${state.turn}</h2>
-    <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in this order</h3>' + route : ''}
+    <div class="actions" aria-live="polite">${plan.moves.some((m) => !m.after) ? '<h3 class="order">Place in this order</h3>' + route : ''}
     ${sides ? `<h3 class="order">${sideTitle}</h3>${sides}` : ''}
+    ${thrown}
     ${refusals()}
+    ${cut}
+    ${refill}
     ${spend}
     ${waystoneRow(waystone)}
     ${optional}
@@ -1730,13 +1768,11 @@ function dialog(title, html) {
   target.focus({ preventScroll: true })
 }
 const atConsole = () =>
-  state.encounter
-    ? state.encounter.kind === 'console'
-    : canUseConsole(state) &&
-      (state.run?.step === 'architect' || (state.run?.step === 'atziri' && meetsArchitect(state.board)))
+  !!state.encounter ||
+  (canUseConsole(state) &&
+    (state.run?.step === 'architect' || (state.run?.step === 'atziri' && meetsArchitect(state.board))))
 function captureBlock() {
   if (atConsole()) return ''
-  if (state.encounter) return 'Finish the Sacrifice Room first, then paste again.'
   return state.run && state.run.step !== 'update' ? 'Finish the boss fight first, then paste again.' : ''
 }
 let captureRequest = 0
@@ -1945,6 +1981,7 @@ function choosePath(action, current) {
 function inspect(i) {
   const b = preview(),
     c = b[i]
+  if (!c && cutAt(i)) return showCut()
   if (!c) {
     const next = state.encounter || state.run ? null : layoutOf(state)?.[i]
     notify(next ? coord(i) + ' · ' + rooms[next].name + ' in your layout' : 'Empty tile ' + coord(i))
@@ -2255,7 +2292,7 @@ function showGuide() {
  <details class="medGuide"><summary>Too many Paths?</summary>
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
  <p>When a run hits a road tile you still need, the game rebuilds it as a simple Path. It still connects, but new Paths and Generators don’t fit beside it. If the game refuses a spot, tap it next to <strong>Won’t fit in game?</strong> for a new plan. A screenshot with a Path card selected marks the rebuilt tiles for you.</p>
- <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. If you draw <strong>Sacrifice Room</strong>, mark the tiles the game offers. The solver checks which cuts keep the rest connected.</p>
+ <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. A red <strong>Sacrifice Room</strong> card can. You get one when you place a Sacrificial Chamber, and your turn shows which tile to give up.</p>
  <p>You don’t need to clear them. Every strategy builds around Paths, and a crowded temple does as well as a fresh one. Don’t fight bosses just to make space, because that costs you more rooms than it frees.</p>
  <p>The solver may still add Paths. Look for <strong>These take the losses</strong>. Those Paths and rooms are loose ends, so the temple drops them first and the rooms you want stay longer.</p>
  <p>If you’d rather have only a few Paths in Full Temple, turn Snake off in Settings. You earn about the same at first and a little less later. While your temple is still crowded, keep Snake on.</p>
@@ -2278,7 +2315,6 @@ function showGuide() {
  <h3>4. Keep the valuable rooms</h3>
  <p>After the Architect fight, paste a screenshot of his console with a card selected, or enter the rewards and lit tiles yourself. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
  <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>
- <p>For a Sacrifice Room card, tap only eligible rooms.</p>
  <p>Leave rewards off the route to save them. Once the entrance reaches a restricted room, visit it that run. Skipping its reward won’t protect it.</p>
  <p>Use one Quipolatl per blue tile before entering. Turn on <strong>Transcendent Progress</strong> if you’ve unlocked tier IV. If the game refuses an upgrade, tap it here and select <strong>Already used Quipolatl here</strong>.</p>
  <p>Check <strong>After run</strong> for likely losses. Using a listed device can cost you the room. A vulnerable Spymaster can die to upgrade another.</p>
@@ -2479,7 +2515,7 @@ function act(action) {
       if (state.board[76]?.id !== 'path' || !(state.board[76].mask & 4))
         return notify('Place a Path with a southwest exit at E9 first.')
       brush = null
-      change({ ...finishRun(state), phase: 'plan' })
+      change({ ...finishRun(state), phase: 'plan', sacrifice: state.sacrifice && chamber(state.board) >= 0 })
       return reveal('.controls')
     case 'erase':
       brush = brush?.id === 'erase' ? null : { id: 'erase' }
@@ -2501,14 +2537,12 @@ function act(action) {
     case 'toCards':
       return $('.controls').scrollIntoView({ block: 'start' })
     case 'trigger':
-      if (x === 'console' && !canUseConsole(state)) return
-      if (x === 'console' && !reachable(state.board).has(architect(state.board)))
+      if (!canUseConsole(state) || state.phase !== 'plan' || architect(state.board) < 0) return
+      if (!reachable(state.board).has(architect(state.board)))
         return notify('Connect the Architect to the entrance first.')
-      if (state.phase !== 'plan' || (x === 'console' ? architect(state.board) : chamber(state.board)) < 0)
-        return
       modal.close()
       change({ encounter: newEncounter(x, state.atlasReady) })
-      return reveal(x === 'altar' ? '.map' : '.controls')
+      return reveal('.controls')
     case 'cell':
       if (state.encounter && !state.encounter.review) return markTile(i)
       if (adjustment) return adjustTile(i)
@@ -2583,14 +2617,28 @@ function act(action) {
       const path = editablePath(editing)
       return assign(editing, path ? matchExits(adjustment ? state.board : [], path, editing, i) : tile('path', 1, i))
     }
+    case 'cut':
+      return plan?.sacrifice && showCut()
+    case 'dropSacrifice':
+      return change({ sacrifice: false, unoffered: [] })
+    case 'unoffered': {
+      const next = plan?.sacrifice?.i === i && notOffered(state, plan)
+      if (!next) return
+      settled = performance.now() + 400
+      modal.close()
+      refocus = true
+      change(next)
+      return notify(coord(i) + ' stays.')
+    }
     case 'offer':
+      if (x === 'sacrificial') return change({ sacrifice: true })
       return x === 'path' ? choosePath('pathOffer') : handAdd(tile(x))
     case 'pathOffer':
       return handAdd(tile('path', 1, i))
     case 'remove':
       return change({ hand: state.hand.filter((_, n) => n !== i) })
     case 'clear':
-      return change({ hand: [] })
+      return change({ hand: [], sacrifice: false, unoffered: [] })
     case 'medals':
       return showMedals()
     case 'spare':
@@ -2723,10 +2771,11 @@ $('.controls').addEventListener('contextmenu', (e) => {
     return
   }
   if (state.run) return
-  const card = e.target.closest('[data-act^="offer:"], [data-act^="remove:"]')
+  const card = e.target.closest('[data-act^="offer:"], [data-act^="remove:"], [data-act="dropSacrifice"]')
   if (!card) return
   e.preventDefault()
   const [action, value] = card.dataset.act.split(':')
+  if (action === 'dropSacrifice' || value === 'sacrificial') return state.sacrifice && act('dropSacrifice')
   const i = action === 'remove' ? Number(value) : state.hand.findLastIndex((c) => c.id === value)
   if (i >= 0) act('remove:' + i)
 })

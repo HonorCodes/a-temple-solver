@@ -32,10 +32,10 @@ import {
   runLayout,
   skipFight,
 } from './state.mjs'
+import { encounterPlan, newEncounter } from './encounters.mjs'
 import { spareMedallion } from './wishes.mjs'
 import { layoutStatus, roomsIn } from './target.mjs'
 import { rebuild } from './connections.mjs'
-import { encounterPlan, newEncounter, canMark, planEncounter } from './encounters.mjs'
 
 const state = { ...initial(), atlasReady: true }
 const rules = atlasRules(state)
@@ -113,8 +113,9 @@ function play(board, cards, inventory = []) {
   const plan = planTurn({ ...state, board, hand: cards, inventory })
   const used = new Set()
   let current = board
-  for (const { i, index } of plan.moves) {
+  for (const { i, index, after } of plan.moves) {
     const card = plan.cards[index]
+    if (after) current = current.with(plan.sacrifice.i, null)
     assert.ok(!used.has(index))
     used.add(index)
     const active = reachable(current)
@@ -320,25 +321,22 @@ test('all single breaks in a 49-room chain reconnect with a replacement and two 
   }
 })
 
-test('temporary Paths can only be sacrificed when offered and the chain survives', () => {
-  const board = play(outer, hand('sacrifice'), supply).board
-  const offer = { ...newEncounter('altar', true), tiles: [10, 76, 0] }
-  assert.ok(canMark(board, 'altar', 10))
-  assert.ok(!canMark(board, 'altar', 76))
-  const proposal = encounterPlan(board, offer, true)
-  assert.deepEqual(
-    proposal.moves.map((m) => m.i),
-    [10],
-  )
-  assert.equal(proposal.board[43].t, 2)
-  assert.equal(proposal.board[10], null)
-  const broken = board.slice()
-  broken[0] = null
-  assert.deepEqual(encounterPlan(broken, offer, true).moves, [])
-  const worn = board.slice()
-  worn[10] = { ...board[10], converted: true }
-  assert.ok(canMark(worn, 'altar', 10))
-  assert.deepEqual(encounterPlan(worn, offer, true).moves, proposal.moves)
+const cutFor = (board, mode = {}) => {
+  const plan = planTurn({ ...state, ...mode, board, hand: [], sacrifice: true })
+  return { ...plan, cut: plan.sacrifice && coord(plan.sacrifice.i) }
+}
+
+test('the Snake gives up temporary Paths it is done with and keeps every room', () => {
+  const first = play(outer, hand('sacrifice'), supply)
+  const second = cutFor(first.board)
+  for (const [plan, tier] of [[first, 2], [second, 3]]) {
+    assert.ok(road.includes(plan.sacrifice.i), coord(plan.sacrifice.i))
+    assert.equal(plan.board[plan.sacrifice.i], null)
+    assert.equal(plan.board[43].t, tier)
+  }
+  const rooms = (board) => board.filter((c) => c && c.id !== 'path').length
+  assert.equal(rooms(second.board), rooms(first.board))
+  assert.equal(reachable(second.board).size, reachable(first.board).size - 1)
 })
 
 test('an old invalid medallion does not erase a temple or create a Sacrificial Chamber', () => {
@@ -513,12 +511,8 @@ function smithyChain(mirrored) {
   turn('golem', 'smithy', 'golem', 'golem', 'smithy', 'golem')
   turn('smithy', 'golem', 'smithy', 'golem', 'smithy')
   assert.equal(snakeGuide(board, state).label, 'Leave lost Paths empty')
-  const altar = encounterPlan(board, { ...newEncounter('altar', true), tiles: [49, 67] }, true)
-  assert.deepEqual(
-    altar.moves.map((m) => m.i),
-    [49],
-  )
-  board = altar.board
+  board = board.slice()
+  board[49] = null
   lose(58)
   turn('corruption')
   lose(16, 15, 14, 10, 11, 12, 13, 22)
@@ -889,18 +883,14 @@ test('a Path on a Snake tile stays on the board until the game clears it', () =>
   assert.ok(!next.board[31] || next.board[31].id === 'alchemy')
 })
 
-test('Snake chooses an offered blocking Path over a spare and rejects a cut that strands a room', () => {
+test('Sacrifice Room takes the Path that blocks the Snake, unless a room hangs on it', () => {
   const board = centerRoad()
   board[13] = board[22] = null
   board[68] = tile('sacrifice')
   board[77] = tile('path')
-  const event = { ...newEncounter('altar', true), tiles: [77, 31] }
-  const solve = () => encounterPlan(board, event, true, false, rules)
-  assert.deepEqual(solve().moves.map((m) => coord(m.i)), ['E4'])
+  assert.equal(cutFor(board).cut, 'E4')
   board[22] = tile('garrison')
-  assert.deepEqual(solve().moves.map((m) => coord(m.i)), ['F9'])
-  event.tiles = [31]
-  assert.deepEqual(solve().moves, [])
+  assert.notEqual(cutFor(board).cut, 'E4')
 })
 
 test('a long road to the Architect does not count as a long chain of rooms', () => {
@@ -955,25 +945,14 @@ test('side rooms and normal losses do not change where the Snake goes', () => {
   }
 })
 
-test('an offered shortcut can restore the long chain without losing rooms in either offer order', () => {
+test('giving up a shortcut can restore the long chain without losing rooms', () => {
   const board = finished.slice()
   for (const i of [67, 68, 58]) board[i] = tile('path')
   assert.equal(distance(board, 32), 22)
-  for (const tiles of [[58, 68], [68, 58]]) {
-    const cut = encounterPlan(board, { ...newEncounter('altar', true), tiles }, true, false, rules)
-    assert.equal(cut.moves[0]?.i, 68)
-    assert.equal(distance(cut.board, 32), 50)
-    assert.equal(forecast(cut.board).count, 49)
-  }
+  board[43] = { ...board[43], t: 1 }
+  const plan = cutFor(board)
+  assert.equal(plan.sacrifice.i, 68)
+  assert.equal(distance(plan.board, 32), 50)
+  assert.equal(forecast(plan.board).count, 49)
   assert.doesNotMatch(snakeGuide(board, state).label, /Reach the Architect/)
-})
-
-test('Sacrifice Room clears what blocks the Snake, in a Rush it keeps the road', () => {
-  const board = start()
-  for (const i of [67, 58, 49, 40, 31, 68, 59]) board[i] = tile('path')
-  board[75] = tile('sacrifice')
-  const encounter = { ...newEncounter('altar', true), tiles: [59, 31], review: true }
-  const sacrifice = (rush) => planEncounter({ ...state, board, encounter, rush }).moves.map((m) => coord(m.i))
-  assert.deepEqual(sacrifice(false), ['E4'])
-  assert.deepEqual(sacrifice(true), ['F7'])
 })
