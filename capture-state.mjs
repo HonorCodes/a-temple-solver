@@ -129,7 +129,7 @@ export function applyCapture(state, capture) {
   if (!edits) return state
   const hasBoard = Object.keys(edits).length > 0
   if (!hasBoard && !hand && !inventory) return state
-  const next = { ...state, skipReroll: false, tryOne: false }
+  const next = { ...state, skipReroll: false }
   if (inventory != null) {
     if (!Array.isArray(inventory) || inventory.length > 6) return state
     next.inventory = [...inventory]

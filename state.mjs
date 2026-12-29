@@ -74,7 +74,6 @@ export const initial = () => ({
   turnStart: null,
   redraw: 0,
   limitSet: false,
-  tryOne: false,
   skipReroll: false,
   sacrifice: false,
   unoffered: [],
@@ -126,7 +125,6 @@ export function restore(raw) {
     turnStart,
     redraw,
     limitSet,
-    tryOne,
     skipReroll,
     sacrifice,
     unoffered,
@@ -194,8 +192,7 @@ export function restore(raw) {
         : null,
     turnStart: roomCount(turnStart) ? turnStart : null,
     redraw: roomCount(turnStart) && roomCount(redraw) && redraw <= 12 ? redraw : 0,
-    limitSet: limitSet === true,
-    tryOne: false,
+    limitSet: limitSet === true || waystones?.target > 0,
     skipReroll: false,
     sacrifice: sacrifice === true || (encounter?.kind === 'altar' && !run && chamber(layout) >= 0),
     unoffered: Array.isArray(unoffered) ? [...new Set(unoffered.filter((i) => Number.isInteger(i) && layout[i]))] : [],
@@ -204,7 +201,6 @@ export function restore(raw) {
   if (phase === 'plan' && (run || (state.pending && !cards.length))) state.run = restoreRun(state, run)
   if (!state.run && (layout[76]?.id !== 'path' || !(layout[76].mask & 4))) state.phase = 'setup'
   if (state.phase === 'review') {
-    state.tryOne = tryOne === true
     state.skipReroll = skipReroll === true
   }
   return state
@@ -340,15 +336,17 @@ export function skipFight(board, state, step) {
   return valuableFarm(board, state.farm, atlasRules(state))
 }
 
+export const mostModifiers = 8
+export const modifierLimit = ({ limitSet, waystones }) =>
+  limitSet ? waystoneSettings(waystones).target : mostModifiers
+
 export function waystonePlan(state, plan, reroll = plan.reroll) {
-  const { active, target } = waystoneSettings(state.waystones)
+  const { active } = waystoneSettings(state.waystones)
+  const limit = modifierLimit(state)
   const held = state.inventory.filter((k) => k === 'waystone').length
-  if (active === 8) return { use: 0, reason: 'Eight modifiers active' }
   if (reroll) return { use: 0, reason: 'Finish the hand first' }
-  if (!forecast(plan.board, state.farm).count) return { use: 0, reason: 'Add bonus rooms first' }
-  if (!target && state.tryOne && held) return { use: 1, reason: 'One copy this run' }
-  if (!target) return { use: 0, reason: 'Limit off', suggest: held > 0 && !state.limitSet && !active }
-  return { use: Math.min(held, Math.max(0, target - active)), reason: 'Limit reached' }
+  if (active === mostModifiers) return { use: 0, reason: 'Eight modifiers active' }
+  return { use: Math.min(held, Math.max(0, limit - active)), reason: limit ? 'Limit reached' : 'Too hard for your build' }
 }
 
 function openTemple(settings, added) {
@@ -376,7 +374,6 @@ export function submitHand(state, board, reroll = false, added = 0) {
     hand: [],
     redraw: 0,
     rushed: false,
-    tryOne: false,
     skipReroll: false,
     sacrifice: false,
     unoffered: [],
