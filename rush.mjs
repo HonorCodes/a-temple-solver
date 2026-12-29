@@ -121,17 +121,22 @@ export function bossRoute(board) {
   return { stage, target, tiles, gaps, steps: Math.floor(cost / gapCost), ready: !gaps.length, cost, detour }
 }
 
-const lockedDoors = ['architect', 'access']
+export const lockedDoors = ['architect', 'access']
 const withoutBosses = (board) => board.map((c) => (lockedDoors.includes(c?.id) ? null : c))
 const beforeDoors = (board) => reachable(withoutBosses(board))
 
+function countedRooms(board, active = reachable(board)) {
+  return [...active].filter((i) => board[i].id !== 'path').length + Number(active.has(door))
+}
+export const doorRooms = (board) => Math.floor(countedRooms(board) / 2)
+
 export function doorsNeed(board, planned = 0) {
-  const active = [...reachable(board)]
-  const doors = active.filter((i) => lockedDoors.includes(board[i].id))
+  const active = reachable(board)
+  const doors = [...active].filter((i) => lockedDoors.includes(board[i].id))
   if (!planned && !doors.length) return 0
   const outside = beforeDoors(board)
   const ready = [...outside].filter((i) => board[i].id !== 'path')
-  const total = active.filter((i) => board[i].id !== 'path').length + Number(active.includes(door)) + planned
+  const total = countedRooms(board, active) + planned
   const royal = planned > 0 || doors.some((i) => board[i].id === 'access')
   const first = Number(royal && ready.every((i) => restricted.includes(board[i].id)))
   return Math.max(first, total - 2 * ready.length - 1)

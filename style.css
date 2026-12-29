@@ -2192,6 +2192,9 @@ summary {
 .guided .order {
   margin-top: 14px;
 }
+.guided .content > .order:first-child {
+  margin-top: 0;
+}
 .estimateNote,
 .spyNotice {
   font-size: 14px;

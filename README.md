@@ -65,6 +65,18 @@ Monster item rarity rises from **25% to 52%**. Monster packs fall from **30% to 
 
 If you skip the entire hand, hold **Ctrl** and click **Run Temple** or accept the controller prompt. Unused cards expire.
 
+### Run only the rooms that matter
+
+You don’t have to clear every room. You get your next hand when you close the temple, no matter how much you ran. So while your temple is still growing, the solver lists the rooms to run under **Worth running**, in walking order. They’re close to your road and can drop a medallion you need. Usually that’s three rooms. Tap one to see why it’s there, and skip the rest if you want to be quick.
+
+- **Reward rooms and tier III or IV Smithies** are always on the list, so you don’t miss their loot. That can make it longer.
+- **Rooms without a name** are on the way. Their doors stay shut until you clear them.
+- **Run these to reach the Architect** shows enough rooms to open his door when you should fight him. The same goes for Atziri.
+- **Nothing worth running** means go in, leave and close the temple. You may see it early on, or when your bag is full of medallions you want to keep. In Rush you see it until you can reach a boss.
+- **During the run** the board shows the same numbers, so you can find the rooms on the map in game.
+
+Once you reach your room target, every room is worth clearing again and the list goes away.
+
 ### Paste a screenshot
 
 Open the Temple Console with your cards and medallions visible. Paste a screenshot anywhere in the planner with **Ctrl+V** or **⌘V**, or select **Paste screenshot** to choose a file. Keep Atziri or the entrance in the frame and move the cursor off the board to hide tooltips.
@@ -222,7 +234,7 @@ Use these medallions **before opening the temple**.
 
 The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths.
 
-- **Kishara’s Vault and other restricted rooms** usually expire once accessible, even if you skip them. Check **Loot this run** before a boss fight.
+- **Kishara’s Vault and other restricted rooms** usually expire once accessible, even if you skip them. Your turn lists them under **Worth running** or **Loot this run**.
 - **Treasure Vault** comes from a normal hand. Clear the room and loot the side chests. Leave the central vault closed for a chance to keep the rarity bonus. Opening it triggers loss. A normal run can still remove a closed vault. Both vault types have one tier.
 
 #### Use the Sacrifice Room card

@@ -336,6 +336,17 @@ function playedInGame(state, plan) {
 const temples = [...Array(150).keys(), 254, 310, 2307]
 const modes = { rush: { rush: true }, smithies: { smithies: true }, snake: {}, open: { snake: false } }
 
+test('a spare room that holds the temple together stays where it is', () => {
+  const state = turn(
+    'G2:architect F5:path G5:path H5:sacrifice:2 F6:smithy:2 G6:path G7:path F8:smithy:2 G8:path H8:alchemy C9:smithy:2 D9:golem F9:path G9:path',
+    { hand: hand('armoury', 'corruption', 'surgeon', 'synth', 'smithy'), inventory: ['upgrade', 'add:thaumaturge'] },
+  )
+  const plain = planTurn({ ...state, sacrifice: false })
+  assert.ok(plain.moves.some((m) => coord(m.i) === 'F7'), 'the Armoury at F7 closes the loop that frees G8')
+  const plan = planTurn(state)
+  if (plan.sacrifice) assert.deepEqual(playedInGame(state, plan), plan.board.map((c) => c?.id))
+})
+
 for (const [name, mode] of Object.entries(modes))
   test(`in ${name} random temples keep every tile they need`, () => {
     let used = 0
