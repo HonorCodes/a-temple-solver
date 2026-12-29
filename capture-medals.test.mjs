@@ -9,10 +9,12 @@ const templates = [
   { kind: 'medal', name: 'MLevelUpRoom', id: 'upgrade' },
 ]
 
-function inventory(width, height, columns, rows) {
+function inventory(width, height, columns, rows, count = columns.length * rows.length) {
   const image = { w: width, h: height, g: new Float32Array(width * height).fill(8) }
-  for (const x of columns) {
+  let held = 0
+  for (const x of columns.slice().reverse()) {
     for (const y of rows) {
+      if (++held > count) continue
       for (let j = -29; j <= 43; j++) {
         for (let i = -37; i < 37; i++) {
           if (x + i >= width || y + j >= height) continue
@@ -23,7 +25,7 @@ function inventory(width, height, columns, rows) {
       }
     }
   }
-  for (let y = 360; y < 384; y++) image.g.fill(30, y * width + columns.at(-1) + 30, y * width + columns.at(-1) + 44)
+  for (let y = rows[0] - 66; y < rows[0] - 42; y++) image.g.fill(30, y * width + columns.at(-1) + 30, y * width + columns.at(-1) + 44)
   return readTrays(image, board, templates, (_, types, x, y) => {
     if (types[0].kind === 'room') return ['Commander', 0.82]
     const level = image.g[Math.round(y - 7) * width + x]
@@ -47,7 +49,21 @@ test('the medallion panel can sit inside a window or at a clipped edge', () => {
 })
 
 test('a second monitor or black bar beside the game does not make the bag look cropped', () => {
-  for (const width of [1320, 3000]) assert.equal(inventory(width, 890, [1144, 1227], [426, 509]).partial, width === 1320)
+  for (const width of [1320, 3000])
+    assert.equal(inventory(width, 890, [1144, 1227], [426, 509, 592], 4).partial, width === 1320)
+})
+
+test('one or two medallions sit lower in the panel and still count as the whole bag', () => {
+  for (const [rows, held] of [
+    [[509], 1],
+    [[467, 550], 2],
+    [[426, 509, 592], 3],
+  ]) {
+    const { items, partial } = inventory(1274, 890, [1227], rows)
+    assert.deepEqual([items.length, partial], [held, false])
+  }
+  assert.equal(inventory(1274, 890, [1227], [426, 592]).partial, true, 'the one in the middle is covered')
+  assert.equal(inventory(1274, 890, [1144, 1227], [426, 509]).partial, true, 'the third row is covered')
 })
 
 test('a clipped frame needs a recognizable symbol to complete the bag', () => {

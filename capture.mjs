@@ -1,14 +1,13 @@
 import { rooms, medallionRooms, offered } from './rooms.mjs'
-import { medallions, runLayout } from './state.mjs'
+import { medallions } from './state.mjs'
 import { coord, minimum, paths, pathName, tile } from './engine.mjs'
 import { icon, glyph, medal } from './icons.mjs'
-import { bossRoute } from './rush.mjs'
-import { applyCapture, applyRewards, confirmedTurn, openedTurn, storedTile } from './capture-state.mjs'
+import { storedTile } from './capture-state.mjs'
+import { printOf, understand } from './capture-story.mjs'
 
 const action = (value, label, cls = '', attr = '') =>
   `<button type="button" class="${cls}" data-shot="${value}" ${attr}>${label}</button>`
-const keys = ['board', 'hand', 'inventory']
-const headings = { board: 'Temple', hand: 'Room cards', inventory: 'Medallions' }
+const tooMany = 15
 const formats = ['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/bmp']
 const accepted = formats.join(',')
 const problems = {
@@ -17,24 +16,21 @@ const problems = {
   hidden: 'Your browser scrambles pictures to stop tracking. Allow canvas for this page or use another browser.',
   small: 'This picture is too small to read. Use the original, not a preview.',
   unclear: 'Many tiles are hard to read. Use the original screenshot and turn HDR off.',
+  cropped: 'Your card list is cut off. Show the whole Temple Console and paste again.',
+  odd: 'This doesn’t fit your temple. Check that the whole console is in the picture, then paste again.',
 }
 let dispose
 
-export function openCapture({ state, plan, file, atConsole, modal, dialog, name, titleOf, roman, apply }) {
+export function openCapture({ now, file, atConsole, modal, dialog, titleOf, roman, apply, notify }) {
   dispose?.()
   const session = new AbortController()
   const { signal } = session
-  const finished = confirmedTurn(state, plan)
-  let base = state
-  let saved = state.run ? runLayout(state).board : state.board
   let worker,
     result,
+    print,
     source,
     current,
-    next,
-    check,
     reading = 0
-  const selected = new Set()
   dispose = () => {
     session.abort()
     worker?.terminate()
@@ -44,16 +40,19 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
   modal.addEventListener(
     'close',
     () => {
-      if (!modal.open) dispose?.()
+      if (modal.open) return
+      if (current) notify('This screenshot wasn’t used. Paste it again to continue.')
+      dispose?.()
     },
     { signal },
   )
   function show(title, html) {
     dialog(title, '<div class="capture">' + html + '</div>')
     modal.scrollTop = 0
-    modal.querySelector('[data-shot]')?.focus({ preventScroll: true })
+    modal.querySelector('#shotType, [data-shot]')?.focus({ preventScroll: true })
   }
   function start(message = '') {
+    current = null
     show(
       'Paste screenshot',
       `
@@ -107,38 +106,46 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
       worker.onmessage = ({ data }) => {
         worker.terminate()
         if (data.error) return failed(data.error)
-        if (atConsole || (data.rewards && state.phase !== 'setup' && (state.run || !data.uncertain.length))) {
-          const readable = !data.hand && (data.rewards || data.lit.length)
-          const next = readable && applyRewards(openedTurn(state, plan), data)
-          if (next) {
-            modal.close()
-            const corrected = next.board.some((c, i) => c?.id !== state.board[i]?.id || c?.mask !== state.board[i]?.mask)
-            return apply(next, rewardNote(data, next) || (corrected ? 'Your board now matches the screenshot too.' : ''))
-          }
-          if (atConsole || state.run) return start(consoleProblem(data))
-        }
-        if (!data.board && !data.hand && !data.inventory) return start(boardProblem(data))
         source = URL.createObjectURL(blob)
-        result = data
-        for (const key of keys) {
-          if (data[key] && !data[key].partial) selected.add(key)
-        }
-        preview()
+        received(data)
       }
       worker.postMessage(blob)
     } catch {
       failed()
     }
   }
+  function received(data) {
+    result = data
+    if (!data.rewards) {
+      if (!data.board && !data.hand && !data.inventory) return start(boardProblem(data))
+      if (data.hand?.partial) return start(problems.cropped)
+      if (data.uncertain.length > tooMany) return start(data.width < 700 ? problems.small : problems.unclear)
+    }
+    if (data.inventory?.partial) result.inventory = null
+    print = printOf(picture())
+    finish()
+  }
+  const picture = () => ({ ...result, hand: result.hand?.items ?? null, inventory: result.inventory?.items ?? null, print })
+  function finish() {
+    const { state, plan } = now()
+    const story = understand(state, plan, picture())
+    if (story?.ask) return edit(...story.ask[0], story.ask.length)
+    if (!story) return start(result.rewards ? consoleProblem(result) : result.board ? problems.odd : problems.cropped)
+    current = null
+    modal.close()
+    apply(story.next, {
+      note: story.note,
+      plan: story.plan,
+      alert: story.next.encounter ? rewardNote(result, story.next) : '',
+    })
+  }
   function boardProblem({ width }) {
     return width < 700 ? problems.small : 'No temple found. Show the whole board with Atziri or the entrance in view.'
   }
   function consoleProblem(data) {
-    if (data.hand) return 'These are your own room cards. Paste a screenshot of the Architect’s console.'
     if (!data.board) return boardProblem(data)
-    if (data.rewards && state.consoleUsed) return 'You already used this console. Paste again once the run is over.'
-    if (data.rewards) return 'The Architect isn’t connected on your board. Check your layout, then paste again.'
-    return 'No offered cards or lit tiles found. Select a card in game, then paste again.'
+    if (now().state.consoleUsed) return 'You already used this console. Paste again once the run is over.'
+    return 'The Architect isn’t connected on your board. Check your layout, then paste again.'
   }
   function rewardNote({ rewards, hidden, uncertain }, { encounter }) {
     const unread = rewards?.items.flatMap((c, i) => (c ? [] : [i + 1])) ?? []
@@ -150,147 +157,6 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
     if (hidden.length || uncertain.length) return 'Part of the board is covered. Check for lit tiles there.'
     return ''
   }
-  function heading(key, count) {
-    const checked = selected.has(key)
-    const previous = key === 'board' ? saved.filter(Boolean).length : state[key].length
-    const amount = previous && previous !== count ? previous + ' → ' + count : count
-    return `<label class="capture-label"><input type="checkbox" data-section="${key}" ${checked ? 'checked' : ''}>${headings[key]} <span>${amount}</span></label>`
-  }
-  function boardView() {
-    if (!result.board) return ''
-    const cells = saved.map((prior, i) => {
-      const seen = Object.hasOwn(result.board, i)
-      const c = seen ? storedTile(base, i, result.board[i]) : prior
-      const flagged = result.uncertain.includes(i)
-      const covered = !seen && result.hidden.includes(i)
-      const title =
-        coord(i) + ' · ' + (flagged ? 'Check tile' : covered ? 'Hidden by tooltip' : c ? name(c) : 'Empty')
-      const tier = c && rooms[c.id].max > 1 ? '<small>' + (roman[c.t] || '?') + '</small>' : ''
-      const contents = (c ? glyph(c.id, c.mask) + tier : '') + (flagged ? '<b>?</b>' : '')
-      return action(
-        'board:' + i,
-        contents,
-        'cell ' +
-          (c ? 'filled ' : '') +
-          (c?.id === 'path' ? 'road ' : '') +
-          (c?.converted ? 'rebuilt ' : '') +
-          (flagged ? 'check' : seen ? '' : 'unseen'),
-        `title="${title}" aria-label="${title}" ${!seen && !flagged && !covered ? 'disabled' : ''}`,
-      )
-    })
-    const count = saved.filter((c, i) => (Object.hasOwn(result.board, i) ? result.board[i] : c)).length
-    const unseen = saved.filter(
-      (_, i) => !Object.hasOwn(result.board, i) && !result.uncertain.includes(i),
-    ).length
-    const covered = result.hidden.filter((i) => !Object.hasOwn(result.board, i)).length
-    const note = covered
-      ? 'Covered tiles stay unchanged. Close the tooltip and paste again for a full scan.'
-      : unseen === 1
-        ? 'One unseen tile stays unchanged.'
-        : unseen + ' unseen tiles stay unchanged.'
-    return `<section>${heading('board', count)}
-      <div class="board"><div class="grid">
-       <div class="chamber">${glyph('atziri')}</div>
-       <div class="foyer"><span>Entrance</span></div>${cells.join('')}
-      </div></div>
-      ${unseen ? '<p class="capture-note">' + note + '</p>' : ''}</section>`
-  }
-  function tray(key) {
-    const group = result[key]
-    if (!group) return ''
-    const slots = group.items.map((item, i) => {
-      const label = !item ? 'Check slot ' + (i + 1) : key === 'hand' ? name(item) : titleOf(item)
-      const html = !item
-        ? '?'
-        : key === 'hand'
-          ? glyph(item.id, item.mask)
-          : item.startsWith('add:')
-            ? medal(item) + glyph(item.slice(4))
-            : medal(item)
-      return action(key + ':' + i, html, item ? '' : 'check', `title="${label}" aria-label="${label}"`)
-    })
-    return `<section>${heading(key, slots.length)}
-      <div class="capture-slots">${slots.join('')}</div>
-      ${group.partial ? '<p class="capture-note">Cropped list. Select to replace the saved list.</p>' : ''}</section>`
-  }
-  function turnChoice() {
-    if (state.phase !== 'review' || !plan) return ''
-    if (!finished) return '<p class="capture-note">For the next turn, finish the boss steps first.</p>'
-    const label = plan.reroll ? 'I rerolled in game' : 'I followed the plan and finished turn ' + state.turn
-    return `<label class="capture-label"><input type="checkbox" id="shotFinished" ${base === finished ? 'checked' : ''}>${label}</label>`
-  }
-  function cardsOnBoard(seen = {}) {
-    return saved.map((prior, i) => (Object.hasOwn(seen, i) ? seen[i] : prior))
-  }
-  function preview() {
-    check = []
-    const patch = {}
-    for (const key of selected) {
-      if (key === 'board') {
-        for (const i of result.uncertain) check.push(['board', i])
-        patch.board = result.board
-      } else {
-        patch[key] = result[key].items
-        patch[key].forEach((item, i) => {
-          if (!item) check.push([key, i])
-        })
-      }
-    }
-    if (result.rewards) Object.assign(patch, { rewards: result.rewards, lit: result.lit })
-    next = check.length ? null : applyCapture(base, patch)
-    const solve =
-      next &&
-      next !== base &&
-      !next.run &&
-      next.phase === 'plan' &&
-      !next.encounter &&
-      (next.hand.length || next.sacrifice) &&
-      (!next.rush || bossRoute(next.board).tiles.length)
-    const missing = keys
-      .filter((k) => !result[k] && !(k === 'hand' && result.rewards))
-      .map((k) => headings[k])
-      .join(' · ')
-    const twoChambers =
-      patch.hand?.some((c) => c?.id === 'sacrifice') &&
-      cardsOnBoard(patch.board).some((c) => c?.id === 'sacrifice')
-    const issue =
-      next !== base || !selected.size
-        ? ''
-        : twoChambers
-          ? 'You already have a Sacrificial Chamber. For the red card, choose Sacrifice Room.'
-          : 'Check for duplicate chambers or invalid cards.'
-    const unclear = selected.has('board') && result.uncertain.length > 15
-    const blurry = unclear && (result.width < 700 ? problems.small : problems.unclear)
-    const cta = check.length
-      ? action('check', 'Check ' + check.length + (check.length === 1 ? ' slot' : ' slots'), 'primary')
-      : action(
-          'apply',
-          solve ? 'Apply &amp; solve' : base.run ? 'Review changes' : 'Apply screenshot',
-          'primary',
-          next === base ? 'disabled' : solve ? 'data-solve' : '',
-        )
-    show(
-      'Check screenshot',
-      `
-      <div class="capture-preview">
-        ${boardView()}
-        <div class="capture-options">
-          ${turnChoice()}
-          ${tray('hand')}${tray('inventory')}
-          ${missing ? '<p class="capture-note">' + missing + ' unchanged</p>' : ''}
-          ${issue ? '<p class="warning">' + issue + '</p>' : ''}
-          ${blurry ? '<p class="warning">' + blurry + '</p>' : ''}
-          <p class="capture-note">Tap a tile or slot to correct it.</p>
-        </div>
-      </div>
-      <div class="capture-actions">
-        ${action('restart', 'Try another', 'secondary')}
-        ${solve ? action('only', 'Apply only', 'secondary') : ''}
-        ${cta}
-      </div>`,
-    )
-    modal.querySelector('.primary:enabled')?.focus({ preventScroll: true })
-  }
   function position(key, i) {
     if (key !== 'board') return result[key].positions?.[i]
     const { x, y, dx, dy } = result.geometry
@@ -300,10 +166,10 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
       size: dx * 2,
     }
   }
-  function edit(key, i) {
-    const card =
-      key === 'board' ? (result.board[i] === undefined ? saved[i] : result.board[i]) : result[key].items[i]
-    const label = key === 'board' ? coord(i) : key === 'hand' ? 'Card ' + (i + 1) : 'Medallion ' + (i + 1)
+  function edit(key, i, left) {
+    const card = key === 'board' ? result.board[i] : result[key].items[i]
+    const { state } = now()
+    const label = key === 'board' ? coord(i) : key === 'hand' ? 'card ' + (i + 1) : 'medallion ' + (i + 1)
     const ids =
       key === 'board'
         ? i === 76
@@ -319,19 +185,19 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
     const option = (id, label) => `<option value="${id}">${label}</option>`
     const options = choices.map((k) => option(k, key === 'inventory' ? titleOf(k) : rooms[k].name))
     show(
-      'Check ' + label,
+      'What’s at ' + label + '?',
       `
+      <p>This spot is hard to read.${left > 1 ? ' ' + left + ' left.' : ''}</p>
       <div class="capture-edit">
         <canvas width="140" height="140" aria-label="Original slot"></canvas>
-        <label>${headings[key]}<select id="shotType">${option('', 'Choose…')}${options.join('')}</select></label>
+        <label>${key === 'inventory' ? 'Medallion' : 'Room'}<select id="shotType">${option('', 'Choose…')}${options.join('')}</select></label>
       </div>
       <div id="shotDetail"></div>
       <div class="capture-actions">
-        ${action('back', 'Back', 'secondary')}
-        ${key === 'board' ? (i === 76 ? '' : action('clear', 'Empty tile', 'secondary')) : action('clear', 'Remove', 'secondary')}
+        ${key === 'board' ? action('clear', 'Empty tile', 'secondary') : ''}
         ${action('save', 'Done', 'primary')}
       </div>
-      ${key === 'board' ? action('keep', 'Keep saved tile', 'small') : ''}`,
+      ${key === 'board' && state.phase !== 'setup' ? action('keep', 'Same as before', 'small') : ''}`,
     )
     const pos = position(key, i)
     const canvas = modal.querySelector('canvas')
@@ -349,7 +215,7 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
     modal.querySelector('#shotType').value = id || ''
     details(card)
   }
-  const wasRebuilt = (card, i) => !!storedTile(base, i, card).converted
+  const wasRebuilt = (card, i) => !!storedTile(now().state, i, card).converted
   const picked = () => Number(modal.querySelector('#shotDetail .active')?.dataset.shot.split(':')[1]) || 0
   function checkPath() {
     const { i } = current
@@ -424,32 +290,16 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
       if (mode === 'keep') delete result.board[i]
       else result.board[i] = item
       result.uncertain = result.uncertain.filter((j) => j !== i)
-    } else if (item) result[key].items[i] = item
-    else {
-      result[key].items.splice(i, 1)
-      result[key].positions?.splice(i, 1)
-    }
-    preview()
+    } else result[key].items[i] = item
+    finish()
   }
   modal.addEventListener(
     'change',
     (event) => {
       const input = event.target
       if (input.type === 'file' && input.files[0]) read(input.files[0])
-      else if (input.id === 'shotFinished' && finished) {
-        base = input.checked ? finished : state
-        saved = base.run ? runLayout(base).board : base.board
-        preview()
-        modal.querySelector('#shotFinished').focus()
-      }
       else if (input.id === 'shotType') details()
       else if (input.id === 'shotSource') input.dataset.chosen = true
-      else if (input.dataset.section) {
-        if (input.checked) selected.add(input.dataset.section)
-        else selected.delete(input.dataset.section)
-        preview()
-        modal.querySelector('[data-section="' + input.dataset.section + '"]').focus()
-      }
     },
     { signal },
   )
@@ -458,20 +308,12 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
     (event) => {
       const hit = event.target.closest('[data-shot]')
       if (!hit || hit.disabled) return
-      const [cmd, value] = hit.dataset.shot.split(':')
+      const [cmd] = hit.dataset.shot.split(':')
       switch (cmd) {
         case 'upload':
           return modal.querySelector('input[type=file]').click()
         case 'clipboard':
           return clipboard()
-        case 'restart':
-          return openCapture({ state, plan, atConsole, modal, dialog, name, titleOf, roman, apply })
-        case 'check':
-          return edit(...check[0])
-        case 'board':
-        case 'hand':
-        case 'inventory':
-          return edit(cmd, Number(value))
         case 'mask':
         case 'tier':
           for (const choice of hit.parentNode.querySelectorAll('button')) {
@@ -485,27 +327,7 @@ export function openCapture({ state, plan, file, atConsole, modal, dialog, name,
         case 'keep':
         case 'clear':
           return finishEdit(cmd)
-        case 'back':
-          return preview()
-        case 'only':
-        case 'apply':
-          if (!next || next === base) return
-          modal.close()
-          apply(
-            hit.hasAttribute('data-solve') ? { ...next, phase: 'review', redraw: 0 } : next,
-            next.encounter?.kind === 'console' ? rewardNote(result, next) : '',
-          )
       }
-    },
-    { signal },
-  )
-  modal.addEventListener('dragover', (event) => event.preventDefault(), { signal })
-  modal.addEventListener(
-    'drop',
-    (event) => {
-      event.preventDefault()
-      const image = event.dataTransfer.files[0]
-      if (image) openCapture({ state, plan, file: image, atConsole, modal, dialog, name, titleOf, roman, apply })
     },
     { signal },
   )

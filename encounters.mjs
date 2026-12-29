@@ -42,6 +42,18 @@ export function pool(board, event) {
 
 export const canMark = (board, i) => Number.isInteger(i) && i >= 0 && i < board.length && i !== 76 && !board[i]
 
+function spentCards({ cards, placed = [] }) {
+  const spent = new Set()
+  for (const { id } of placed) spent.add(cards.findIndex((c, n) => c.id === id && !spent.has(n)))
+  return spent
+}
+
+function restorePlaced(saved, { cards, tiles }) {
+  const placed = Array.isArray(saved) ? saved.map((p) => ({ i: p?.i, id: p?.id })) : []
+  const known = placed.every(({ i }, n) => tiles.includes(i) && placed.findIndex((p) => p.i === i) === n)
+  return known && !spentCards({ cards, placed }).has(-1) ? placed : []
+}
+
 export function restoreEncounter(board, event) {
   if (
     !event ||
@@ -69,6 +81,8 @@ export function restoreEncounter(board, event) {
     return null
   next.cards = event.cards.map(({ id }) => ({ id }))
   next.tiles = [...new Set(groups.flat())]
+  const placed = restorePlaced(event.placed, next)
+  if (placed.length) next.placed = placed
   next.review = event.review === true && !!next.cards.length && !!next.tiles.length && groups.length === 1
   if (next.review && Array.isArray(event.picks)) {
     const picks = [...new Set(event.picks.filter((i) => Number.isInteger(i) && next.cards[i]))]
@@ -265,10 +279,18 @@ function optionalRewards(board, projected, base, cards, picks, open, optionalKey
   return { ...base, board: withRewards(board, moves), moves, optional: optional.map((c) => c.move) }
 }
 
+const placedRooms = (placed = []) => placed.map(({ i, id }) => ({ i, card: tile(id) }))
+export const withPlaced = (board, { placed }) => withRewards(board, placedRooms(placed))
+
 export function planEncounter(state) {
   const { board, encounter, atlasReady, rush, farm } = state
   const rules = { ...atlasRules(state), layout: layoutOf(state) }
-  return encounterPlan(board, encounter, atlasReady, rush, rules, farm)
+  const solve = (event) => encounterPlan(board, event, atlasReady, rush, rules, farm)
+  const { placed = [] } = encounter
+  const whole = solve({ ...encounter, placed: [] })
+  const isPlaced = (m) => placed.some((p) => p.i === m.i && p.id === m.card.id)
+  const moves = whole.moves.filter((m) => !isPlaced(m))
+  return moves.length + placed.length === whole.moves.length ? { ...whole, moves } : solve(encounter)
 }
 
 export function encounterPlan(
@@ -280,8 +302,10 @@ export function encounterPlan(
   farm = defaultFarm,
 ) {
   const allowed = pool(board, event)
-  const slots = [...new Set(event.tiles)].filter((i) => canMark(board, i))
-  const projected = afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board
+  const spent = spentCards(event)
+  const standing = withPlaced(board, event)
+  const slots = [...new Set(event.tiles)].filter((i) => canMark(standing, i))
+  const projected = withPlaced(afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board, event)
   const active = reachable(projected)
   const open = growthTiles(projected, active)
   const chain = snakeProfile(projected, active, farm, rules)
@@ -290,8 +314,8 @@ export function encounterPlan(
   const rank = (id) => (priority.includes(id) ? priority.indexOf(id) : priority.length)
   const cards = event.cards
     .flatMap(({ id }, index) => {
-      if (!allowed.includes(id) || (id === 'access' && event.cards.findIndex((c) => c.id === id) !== index))
-        return []
+      if (spent.has(index) || !allowed.includes(id)) return []
+      if (id === 'access' && event.cards.findIndex((c) => c.id === id) !== index) return []
       const score = (i) => {
         const near = adj[i].filter((j) => active.has(j))
         return (
@@ -308,16 +332,16 @@ export function encounterPlan(
   const optionalKey = atlasReady && !rush
   const base = rush
     ? rushRewards(
-        board,
+        standing,
         projected,
         cards.filter((c) => c.card.id !== 'uniques'),
         open,
       )
     : farmRewards(
-        board,
+        standing,
         projected,
         cards.filter((c) => priority.includes(c.card.id) && !(optionalKey && c.card.id === 'access')),
         open,
       )
-  return optionalRewards(board, projected, base, cards, event.picks ?? [], open, optionalKey)
+  return optionalRewards(standing, projected, base, cards, event.picks ?? [], open, optionalKey)
 }

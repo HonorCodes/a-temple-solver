@@ -7,7 +7,9 @@ import { bossRoute, calculatePlan, doorsNeed } from './rush.mjs'
 import { offered, restricted } from './rooms.mjs'
 import { encodeLayout, fits, layoutStatus } from './target.mjs'
 import { blank, putRoom } from './blueprint.mjs'
-import { applyCapture, confirmedTurn } from './capture-state.mjs'
+import { applyCapture, openedTurn } from './capture-state.mjs'
+import { understand } from './capture-story.mjs'
+import { carryOut } from './progress.mjs'
 import { giveUp } from './sacrifice.mjs'
 import { newEncounter } from './encounters.mjs'
 import { applyEncounter, completeRun, initial, notOffered, planTurn, recordPlan, refuse, restore, runLayout } from './state.mjs'
@@ -259,6 +261,22 @@ test('a leftover card that belongs on the freed tile goes there right away', () 
   assert.deepEqual(notOffered({ ...state, hand: [], inventory: ['add:commander'] }, stored).inventory, ['add:commander'])
 })
 
+test('screenshots follow the sacrifice and the card that takes its place', () => {
+  const state = turn(surgeons + 'surgeon', { ...custom(surgeons + 'commander'), hand: hand('commander') })
+  const plan = planTurn(state)
+  assert.deepEqual(carryOut(state, plan).map((c) => c && [c.id, c.t]), plan.board.map((c) => c && [c.id, c.t]))
+  const photo = (board, cards) => ({ board: Object.fromEntries(board.map((c, i) => [i, c && { id: c.id, t: c.t, mask: c.mask }])), hand: cards, inventory: [], lit: [] })
+  const altar = state.board.findIndex((c) => c?.id === 'sacrifice')
+  const cut = state.board.with(at('F7'), null)
+  cut[altar] = { ...cut[altar], t: 2 }
+  const freed = understand(state, plan, photo(cut, hand('commander')))
+  const rest = planTurn(reload(freed.next))
+  assert.equal(chamber(freed.next.board).t, 2)
+  assert.deepEqual([freed.next.turn, rest.sacrifice, rest.moves.map((m) => coord(m.i))], [state.turn, undefined, ['F7']])
+  const done = understand(freed.next, rest, photo(plan.board, []))
+  assert.deepEqual([planTurn(done.next).moves, done.next.hand, done.next.sacrifice], [[], [], false])
+})
+
 test('Rush gives up nothing while it does not know where the road goes', () => {
   assert.deepEqual(choices(turn('E3-E8:path D8:sacrifice F8:garrison F6:path', { rush: true })), ['nothing'])
 })
@@ -449,7 +467,7 @@ test('finishing the turn books the sacrifice and uses up the card', () => {
   assert.equal(done.pending.sent, 3)
   const entered = reload(done)
   assert.equal(completeRun(entered, runLayout(entered).board).farm.history.at(-1).sent, 3)
-  const pasted = confirmedTurn(state, plan)
+  const pasted = openedTurn(state, plan)
   assert.equal(pasted.board[at('F7')], null)
 })
 

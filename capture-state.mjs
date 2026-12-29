@@ -79,22 +79,31 @@ function updateRun(state, edits) {
   return run
 }
 
-export function confirmedTurn(state, plan) {
-  if (state.phase !== 'review' || !plan || state.run || state.encounter) return null
-  const turn = finishTurn(state, plan)
-  if (!turn || (turn.run && turn.run.step !== 'update')) return null
-  return { ...state, ...turn }
-}
-
 const earlyRewards = ['reward', 'augments', 'uniques']
 
-function fillConsole(state, rewards, lit) {
+const sorted = (list) => JSON.stringify([...new Set(list)].sort())
+
+function offeredCards({ cards }, rewards, placed) {
+  const known = cards.map(({ id }) => id)
+  const spent = placed.map(({ id }) => id)
+  if (!rewards || (rewards.partial && known.length)) return known.length ? known : spent
+  const seen = [...spent, ...rewards.items.flatMap((c) => (c ? [c.id] : []))]
+  return JSON.stringify(known.slice().sort()) === JSON.stringify(seen.slice().sort()) ? known : seen
+}
+
+function litTiles({ tiles }, lit, placed) {
+  const seen = [...placed.map(({ i }) => i), ...(lit.length ? lit : tiles)]
+  return sorted(seen) === sorted(tiles) ? tiles : [...new Set(seen)]
+}
+
+function fillConsole(state, rewards, lit, placed = []) {
   const { encounter, board } = state
   const early = state.run?.step === 'atziri' && !meetsArchitect(board)
   if (!encounter && (early || !canUseConsole(state))) return null
-  const event = { ...newEncounter('console', state.atlasReady), ...encounter, review: false, picks: undefined }
-  const keep = !rewards || (rewards.partial && event.cards.length)
-  const ids = (keep ? event.cards : rewards.items).flatMap((c) => (c ? [c.id] : []))
+  const known = { ...newEncounter('console', state.atlasReady), ...encounter }
+  const ids = offeredCards(known, rewards, placed)
+  const same = ids.length === known.cards.length && known.cards.every(({ id }, n) => id === ids[n])
+  const event = { ...known, review: false, picks: same ? known.picks : undefined, placed: placed.length ? placed : undefined }
   if (ids.some((id) => biomes.includes(id))) event.secrets = true
   if (ids.includes('access')) event.area = '75+'
   else if (event.area === 'Present' && ids.some((id) => !earlyRewards.includes(id))) event.area = 'Below 75'
@@ -104,7 +113,7 @@ function fillConsole(state, rewards, lit) {
     .filter((id, i) => allowed.includes(id) && (id !== 'access' || ids.indexOf(id) === i))
     .slice(0, 12)
     .map((id) => ({ id }))
-  event.tiles = (lit.length ? lit : event.tiles).filter((i) => canMark(board, i))
+  event.tiles = litTiles(event, lit, placed).filter((i) => canMark(board, i))
   return { ...state, phase: 'plan', encounter: event }
 }
 
@@ -113,14 +122,15 @@ export function openedTurn(state, plan) {
   return { ...state, ...finishTurn(state, plan) }
 }
 
-export function applyRewards(state, { board, uncertain = [], rewards, lit = [] }) {
-  const cells = Object.fromEntries(Object.entries(board ?? {}).filter(([i]) => !uncertain.includes(Number(i))))
+export function applyRewards(state, { board, uncertain = [], rewards, lit = [] }, placed = []) {
+  const skip = new Set([...uncertain, ...placed.map(({ i }) => i)])
+  const cells = Object.fromEntries(Object.entries(board ?? {}).filter(([i]) => !skip.has(Number(i))))
   const edits = readBoard({ ...state, run: null }, cells)
   const seen = { ...state, board: Object.assign(state.board.slice(), edits) }
   const kept = ([i]) => seen.board[i]?.id === state.board[i]?.id
   if (state.run) seen.run = { ...state.run, edits: Object.fromEntries(Object.entries(state.run.edits).filter(kept)) }
   if (state.pending) seen.pending = { ...state.pending, sent: forecast(seen.board).count }
-  return fillConsole(seen, rewards, lit) ?? fillConsole(state, rewards, lit)
+  return fillConsole(seen, rewards, lit, placed) ?? fillConsole(state, rewards, lit, placed)
 }
 
 export function applyCapture(state, capture) {

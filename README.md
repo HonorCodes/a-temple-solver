@@ -6,7 +6,7 @@
 
 <p align="center">
   Plan your next Vaal Temple run in Path of Exile&nbsp;2.<br>
-  Enter your cards or paste a screenshot to see which rooms to place, in order.<br>
+  Paste a screenshot or enter your cards to see which rooms to place, in order.<br>
   Follow our strategies or build your own layout.
 </p>
 
@@ -54,6 +54,8 @@ Monster item rarity rises from **25% to 52%**. Monster packs fall from **30% to 
 
 ## Plan your own turn
 
+**The quickest way is to [paste a screenshot](#paste-a-screenshot) whenever something changed.** The solver follows along, and you don’t have to press anything. These are the steps if you’d rather enter everything yourself:
+
 1. **Match the Temple Console.** Start at E9. Tap a tile to set its room, tier or Path exits. Right-click a tile to remove it during setup or after a run. If the game rebuilt a road tile, tap it and turn on **Rebuilt after a run**.
 2. **Lock the layout.** This prevents accidental edits. In the game, Juatalotli’s Medallion protects one room or Path for one destabilisation.
 3. **Enter your hand.** Tap once per copy. Right-click a room to remove one copy, or tap a selected card to remove it. Add only the medallions you have. For Uromoti, choose the room it grants.
@@ -79,15 +81,20 @@ Once you reach your room target, every room is worth clearing again and the list
 
 ### Paste a screenshot
 
-Open the Temple Console with your cards and medallions visible. Paste a screenshot anywhere in the planner with **Ctrl+V** or **⌘V**, or select **Paste screenshot** to choose a file. Keep Atziri or the entrance in the frame and move the cursor off the board to hide tooltips.
+Open the Temple Console with your cards and medallions visible, take a screenshot and paste it anywhere in the planner with **Ctrl+V** or **⌘V**. That’s all you have to do. You can also select **Paste screenshot** to choose a file.
 
-Check the preview, tap any highlighted slots, then choose **Apply & solve**. **Apply only** lets you edit first. Cropped lists stay unchecked and hidden panels keep their saved contents. Use **Undo** to revert the import.
+You never have to tell the solver what happened in between. It compares the picture with your last turn:
 
-**One screenshot per turn is enough.** After a run, wait for the next hand. Paste the new board and cards together, then confirm the changes. Finish any boss prompts first. A red **Sacrifice Room** card gets picked up with the rest of your hand.
+| You paste | The solver |
+| --- | --- |
+| Your new cards | Solves the turn. |
+| A turn you’re still placing | Ticks off what’s done and shows what’s left. The plan stays the same. |
+| The Architect’s console with one of his cards selected | Shows which reward goes on which tile. |
+| Your next cards after the run | Records the finished turn with its lost rooms, bosses and Waystone modifiers, then solves the new hand. |
 
-**After the Architect**, select one of his cards in game so the tiles light up. Paste that screenshot and the offered cards and lit tiles fill in. Check them, then select **Solve rewards**.
+The line above your turn says what it understood. Tap **Undo** if that’s not what happened. If you played a few turns without it, the solver starts from your temple as it is now.
 
-Still on **Review**? Check **I followed the plan** if you finished the turn in game. This records the planned upgrades and Waystone modifiers once. Leave it unchecked to correct the current turn.
+It only asks about spots it can’t read and can’t work out. Keep Atziri or the entrance in the frame and move the cursor off the board to hide tooltips. Cards or medallions that aren’t in the picture stay as they were. A red **Sacrifice Room** card gets picked up with the rest of your hand.
 
 Any size works, from 720p to 4K ultrawide, also with several monitors in one picture. Screenshots stay on your device.
 

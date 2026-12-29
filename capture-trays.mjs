@@ -92,6 +92,17 @@ function cardFrames(image, geometry) {
   return rows
 }
 
+function addCovered(slots, center, height) {
+  const last = Math.max(...slots.map(({ i }) => Math.abs(i)))
+  const missing = Array.from({ length: last + 1 }, (_, n) => 2 * n - last).filter((i) => slots.every((p) => p.i !== i))
+  if (missing.length !== 1) return slots
+  const [i] = missing
+  const { x, size } = slots[0]
+  const y = Math.round(center + (i * 1.035 * size) / 2.2)
+  if (y < size / 2 || y > height - size / 2) return slots
+  return [...slots, { x, y, size, i, covered: true }].sort((a, b) => a.i - b.i)
+}
+
 function pathMask({ w, h, g }, { x, y, size }) {
   if (Math.min(x, w - x, y, h - y) < size * 0.27) return null
   let mask = 0
@@ -249,6 +260,8 @@ function brightCenter({ g, w, h }, x, y, dx) {
   return lighter < total * 0.205
 }
 
+const bagLines = [[2], [1, 3], [0, 2, 4]]
+
 function incompleteBag(image, geometry, positions) {
   if (!geometry || !positions.length) return true
   if (positions.length === 6) return false
@@ -258,8 +271,9 @@ function incompleteBag(image, geometry, positions) {
   const end = Math.max(...positions.map((p) => p.x))
   const margin = image.w - end
   if (margin < dx * 3.1 && Math.abs(margin - dx * 1.15) > dx * 0.23) return true
+  const head = Math.min(...positions.map((p) => p.y)) - 0.54 * dx
   const backdrop = []
-  for (let i = Math.max(0, Math.round(center - 2 * dx)); i < center - 1.4 * dx; i++) {
+  for (let i = Math.max(0, Math.round(head - 2 * dx)); i < head - 1.4 * dx; i++) {
     for (let j = Math.round(end + 0.76 * dx); j < Math.min(image.w, end + 1.07 * dx); j++)
       backdrop.push(image.g[i * image.w + j])
   }
@@ -267,19 +281,60 @@ function incompleteBag(image, geometry, positions) {
   const threshold = backdrop[Math.floor(backdrop.length * 0.6)] + 4
   let bright = 0
   let samples = 0
-  for (let i = Math.round(center - 1.1 * dx); i < center - 0.5 * dx; i++) {
+  for (let i = Math.round(head - 1.1 * dx); i < head - 0.5 * dx; i++) {
     for (let j = Math.round(end + 0.76 * dx); j < Math.min(image.w, end + 1.07 * dx); j++) {
       bright += image.g[i * image.w + j] > threshold
       samples++
     }
   }
   if (bright < samples * 0.5) return true
-  for (const pos of positions) {
-    const x = (end - pos.x) / (2.07 * dx)
-    const y = (pos.y - center - dx * 0.54) / (2.07 * dx)
-    if (x > 1.15 || Math.abs(x - Math.round(x)) > 0.1 || Math.abs(y - Math.round(y)) > 0.1) return true
+  const rows = bagLines[Math.min(3, positions.length) - 1]
+  const slots = [0, 1].flatMap((column) => rows.map((row) => ({ column, row }))).slice(0, positions.length)
+  return !slots.every(({ column, row }) =>
+    positions.some(
+      (p) =>
+        Math.abs((end - p.x) / (2.07 * dx) - column) < 0.1 &&
+        Math.abs(((p.y - center) / dx - 0.54) / 1.035 - row) < 0.2,
+    ),
+  )
+}
+
+function screenEdges({ w, h }, { x, y, dx }, cards, medals) {
+  const slack = 0.3 * dx
+  const top = y - 3.16 * dx
+  if (top < -slack || top + 20.77 * dx > h + slack) return null
+  let half = w / 2
+  if (cards.length) half = x - cards[0].x + 5.45 * dx
+  else if (medals.length) half = Math.max(...medals.map((p) => p.x)) + 1.16 * dx - x
+  const [left, right] = [x - half, x + half]
+  return half < 16 * dx || left < -slack || right > w + slack ? null : { left, right }
+}
+
+function isPlain({ w, h, pixels }, [left, right], [top, bottom], step) {
+  let marks = 0
+  let samples = 0
+  for (let row = Math.max(0, Math.round(top)); row < Math.min(h, bottom); row += step) {
+    for (let col = Math.max(0, Math.round(left)); col < Math.min(w, right); col += step) {
+      const k = 4 * (row * w + col)
+      if (pixels[k] > 45 && pixels[k] > pixels[k + 2] - 10) marks++
+      samples++
+    }
   }
-  return false
+  return marks < samples * 0.004
+}
+
+function emptyTrays(image, geometry, cards, medals) {
+  const edges = geometry && screenEdges(image, geometry, cards, medals)
+  if (!edges) return {}
+  const { y, dx, dy } = geometry
+  const center = y + 8 * dy
+  const step = Math.max(1, Math.round(dx / 26))
+  const without = (columns, rows) =>
+    isPlain(image, columns, rows.map((row) => center + row * dx), step) ? { items: [], partial: false, positions: [] } : null
+  return {
+    cards: !cards.length && without([edges.left, edges.left + 6.7 * dx], [-7.5, 5]),
+    medals: !medals.length && without([edges.right - 4.4 * dx, edges.right], [-1.1, 5]),
+  }
 }
 
 function tray(items, positions, partial) {
@@ -297,16 +352,18 @@ export function readTrays(image, geometry, templates, bestMatch) {
     const [name, score, , , , , next] = bestMatch(image, types, x, y, sizes, Math.ceil(dx * 0.1))
     return [ids.get(name), score, score - next]
   }
-  const cardSlots = cardFrames(image, geometry)
+  const frames = cardFrames(image, geometry)
+  const cardSlots = geometry && frames.length ? addCovered(frames, geometry.y + 8 * geometry.dy, image.h) : frames
   const partialHand =
     !geometry ||
     !cardSlots.length ||
     cardSlots.some((p, i) => p.i !== 1 - cardSlots.length + 2 * i) ||
-    Math.max(cardSlots[0].y, image.h - cardSlots.at(-1).y) < geometry.dx * 2.1
+    (cardSlots.length < 6 && Math.max(cardSlots[0].y, image.h - cardSlots.at(-1).y) < geometry.dx * 2.1)
   const cards =
     cardSlots.length > 12
       ? []
       : cardSlots.map((position) => {
+          if (position.covered) return null
           const { x, y, size } = position
           const [id, score, lead] = roomIcon(x, y, size / 2.2)
           if (score > 0.6) return restricted.includes(id) && lead < 0.05 ? null : tile(id)
@@ -338,9 +395,10 @@ export function readTrays(image, geometry, templates, bestMatch) {
   }
   const slots = medallionFrames(image, geometry, readMedallion)
   const inventory = slots.map(readMedallion)
+  const empty = emptyTrays(image, geometry, cardSlots, slots)
   return {
-    hand: rewards ? null : column,
+    hand: rewards ? null : column || empty.cards || null,
     rewards: rewards ? column : null,
-    inventory: tray(inventory, slots, incompleteBag(image, geometry, slots)),
+    inventory: tray(inventory, slots, incompleteBag(image, geometry, slots)) || empty.medals || null,
   }
 }
