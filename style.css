@@ -2093,6 +2093,14 @@ summary {
   color: #ded8cc;
   margin-top: 4px;
 }
+.switchNow .chips {
+  margin: 10px 0 3px;
+}
+.switchNow .chips .small {
+  background: #263d36;
+  border-color: #4f8d7a;
+  color: #dcfff2;
+}
 .rushSummary {
   display: flex;
   align-items: center;

@@ -9,6 +9,8 @@ import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import {
   initial,
   beginRun,
+  leaveBoss,
+  meetsArchitect,
   skipFight,
   medallionUse,
   roomMedallions,
@@ -619,7 +621,7 @@ function rushAction(route, board) {
     'Complete the ritual at ' +
     at +
     (route.target === atziriDoor ? '. Defeat Atziri.' : '. Enter at E1 and defeat Atziri.') +
-    (route.tiles.some((i) => board[i]?.id === 'architect') ? ' This route crosses the Architect.' : '')
+    (meetsArchitect(board) ? ' Then take the Architect at ' + coord(architect(board)) + ' too.' : '')
   )
 }
 function rushNote(board) {
@@ -631,7 +633,7 @@ function rushNote(board) {
     return `<div class="rushNote danger" role="alert"><strong>Don’t open the temple yet.</strong> ${hint('Connect Atziri’s door at E1 first.', risk)} ${record}</div>`
   }
   const route = bossRoute(board)
-  if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
+  if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri(board)
   const need = route.ready ? doorsNeed(board) : 0
   if (need) {
     const missing = need > 1 ? 'more rooms' : 'a room'
@@ -646,6 +648,13 @@ function rushNote(board) {
   }
   const vault = route.stage === 'atziri' && route.ready
   return `<div class="rushNote"><strong>${text}</strong>${vault ? '<span>Use Atziri’s Medallion to open her vault.</span>' : ''}</div>`
+}
+function rushDone() {
+  if (!state.rushed || !rushing()) return ''
+  const detail =
+    'Rush only builds a road, so your temple stays small. The other strategies use that road and fill your temple with rooms. Stay in Rush if you want her next kill.'
+  return `<div class="rushNote switchNow"><strong>${hint('Atziri is down. Time to switch your strategy.', detail)}</strong>
+    <div class="chips">${button('farm', glyph('vault') + ' Full Temple', 'small')}${button('smithies', glyph('smithy') + ' Smithies', 'small')}${button('rushAgain', 'Rush again', 'small')}</div></div>`
 }
 function bossView() {
   const { route, board } = plan
@@ -685,12 +694,13 @@ function renderSummary(board, active) {
   const target = layoutOf(state)
   const layout = target && layoutStatus(view === 'goal' && plan ? plan.board : board, target)
   const finish = rushPreview()
+  const steps = finish?.moves.filter((m) => !m.side).length
   const status =
     finish?.route.ready && !route.ready
       ? (route.stage === 'atziri' ? 'Atziri' : 'Architect') +
         ' · ' +
-        finish.moves.length +
-        (finish.moves.length === 1 ? ' placement' : ' placements')
+        steps +
+        (steps === 1 ? ' placement' : ' placements')
       : route && routeStatus(route, board)
   const title = hint(heading, 'The three highest tiers of each room type count in full. We estimate half the bonus for the fourth copy, a quarter for the fifth and so on.')
   const bonuses = `<div class="row"><h3>${title}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
@@ -1038,8 +1048,19 @@ function sacrificeCard() {
   if (state.run.sacrificed || altar < 0) return ''
   return button('trigger:altar', glyph('sacrificial') + ' Sacrifice Room card · ' + coord(altar), 'small')
 }
-function skipAtziri() {
-  return `<div class="rushNote"><strong>${hint('Skip Atziri', 'Killing Atziri can cost you extra rooms. Royal Access usually disappears even if you skip the fight.')}</strong></div>`
+const secondFree = 'Two bosses in one run cost no more rooms than one.'
+function skipAtziri(board = state.board) {
+  const both = meetsArchitect(board)
+  const detail =
+    'Killing Atziri can cost you extra rooms. Royal Access usually disappears even if you skip the fight.' +
+    (both ? ' If you do fight her, take the Architect too. ' + secondFree : '')
+  return `<div class="rushNote"><strong>${hint(both ? 'Skip both bosses' : 'Skip Atziri', detail)}</strong></div>`
+}
+function secondBoss(skip) {
+  const advice = skip
+    ? hint('Leave the Architect alive', 'Your temple is built around the place where he stands. If you defeat him, he moves.')
+    : hint('Take the Architect too', secondFree + ' His console has more rewards for your temple.')
+  return `<div class="rushNote"><strong>${advice}</strong></div>`
 }
 function architectAdvice(board) {
   if (state.rush || beginRun(board, state).step !== 'architect') return ''
@@ -1065,7 +1086,7 @@ function bossPanel() {
     ${sacrificeCard()}
     ${visitRooms(state.board)}
     ${state.rush ? '' : preserve(state.board)}
-    ${atziri && skip ? skipAtziri() : architectAdvice(state.board)}
+    ${atziri ? (skip ? skipAtziri() : '') : state.run.atziri ? secondBoss(skip) : architectAdvice(state.board)}
     <div class="cta">${button(skip ? 'skipBoss' : defeated, icon('check') + (skip ? ' Skipped the fight' : ' ' + boss + ' defeated'), 'primary')}</div>
     ${button(skip ? defeated : 'skipBoss', skip ? boss + ' defeated' : 'Skipped the fight', 'small finish')}`
 }
@@ -1182,7 +1203,7 @@ function planning() {
       ? button('edit', icon('edit') + ' Edit layout', 'primary')
       : button('solve', icon('spark') + label, 'primary')
   return `<h2>${redrawing ? 'Enter replacement cards' : 'Plan turn ' + state.turn}</h2>
-    ${redrawing ? '' : planningHint()}
+    ${redrawing ? '' : rushDone() + planningHint()}
     ${encounterButtons()}
     <div id="hand"></div>
     ${redrawing ? '' : inventory()}
@@ -1212,7 +1233,7 @@ function outsideLayout(i, card) {
 }
 function placement(m, n, card) {
   const exits = ['NE', 'SE', 'SW', 'NW'].filter((_, bit) => card.mask & (1 << bit))
-  const extra = outsideLayout(m.i, card)
+  const extra = !m.side && outsideLayout(m.i, card)
   const hint = [
     card.source ? 'Use Uromoti first' : card.id === 'path' ? exits.join(' · ') : '',
     extra ? (card.id === 'path' ? 'Temporary' : 'Spare room') : '',
@@ -1528,7 +1549,17 @@ function review() {
   }${button('view:plan', 'Back to this turn', 'primary')}`
   if (view === 'current')
     return `<h2>Current layout</h2><p>Before this turn.</p>${button('view:plan', 'Show this turn', 'primary')}`
-  const moves = plan.moves.map((m, i) => placement(m, i, plan.cards[m.index])).join('')
+  const list = (side) =>
+    plan.moves.flatMap((m, i) => (!!m.side === side ? [placement(m, i, plan.cards[m.index])] : [])).join('')
+  const [route, sides] = [list(false), list(true)]
+  const moves = route + sides
+  const sideTitle = hint(
+    'These take the losses',
+    'Loose ends go first when the temple closes. ' +
+      (state.rush
+        ? 'With rooms beside it, your road stays. Skip them if you want fewer rooms to clear.'
+        : 'With these around, the rooms you want stay longer.'),
+  )
   const spend = plan.spend
     .filter(({ n }) => !state.inventory[n].startsWith('add:'))
     .map(({ n, i }) => {
@@ -1581,7 +1612,9 @@ function review() {
         : architectAdvice(plan.board) || chainHint(plan.board, keep)
   const recovery = state.rush || unsafe || boss ? '' : recoveryHint(true)
   return `<h2>Turn ${state.turn}</h2>${recovery}
-    <div class="actions" aria-live="polite">${moves ? '<h3 class="order">Place in this order</h3>' + moves + refusals() : ''}
+    <div class="actions" aria-live="polite">${route ? '<h3 class="order">Place in this order</h3>' + route : ''}
+    ${sides ? `<h3 class="order">${sideTitle}</h3>${sides}` : ''}
+    ${refusals()}
     ${spend}
     ${waystoneRow(waystone)}
     ${optional}
@@ -2225,7 +2258,7 @@ function showGuide() {
  <h3>Atziri Rush</h3>
  <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
  <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Paste a screenshot of his console with a card selected, or enter every card and lit tile yourself. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, along with at least one ordinary room, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
- <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
+ <p>If you can reach both bosses, fight both in the same run. The second one costs no extra rooms. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Clear Lira Vaal maps northeast of the Atlas start. Use Atziri Rush for your first kills. Defeat the Architect to unlock medallions, then open Royal Access and defeat Atziri in your own temple. Switch back to Full Temple to build while you earn the remaining points.</p>
  ${button('atlas', 'Atziri’s Assets · 3 Wealth ' + icon('guide'), 'secondary atlas-link')}
@@ -2274,9 +2307,12 @@ function act(action) {
           smithies: a === 'smithies',
           custom: a === 'custom',
           recovering: false,
+          rushed: false,
           skipReroll: false,
         })
       return
+    case 'rushAgain':
+      return change({ rushed: false })
     case 'build':
       return openBuilder()
     case 'editLayout':
@@ -2410,8 +2446,8 @@ function act(action) {
       )
     case 'defeated':
     case 'skipBoss':
-      change({ run: { ...state.run, step: 'update', atziri: a === 'defeated' } })
-      return reveal('.map')
+      change({ run: leaveBoss(state, a === 'defeated') })
+      return reveal(state.run.step === 'update' ? '.map' : '.controls')
     case 'runTool':
       runTool = x
       render()

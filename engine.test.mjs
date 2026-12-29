@@ -839,6 +839,20 @@ test('Royal Access at E1 counts each missing tile once and needs no extra door c
   assert.equal(new Set(plan.moves.map((m) => m.index)).size, 7)
 })
 
+test('once Atziri falls in a Rush the next turn asks for another strategy, then lets it rest', () => {
+  const reached = { ...initial(), rush: true, phase: 'plan', run: { ...beginRun(start()), step: 'update', atziri: true } }
+  const rushed = (state) => ({ ...state, ...completeRun(state, state.board) }).rushed
+  assert.equal(rushed(reached), true)
+  assert.equal(rushed({ ...reached, run: { ...reached.run, atziri: false } }), false)
+  assert.equal(rushed({ ...reached, rush: false }), false)
+  assert.equal(rushed({ ...reached, recovering: true }), false)
+  const next = { ...reached, ...completeRun(reached, reached.board) }
+  assert.equal(restore(JSON.stringify(next)).rushed, true)
+  assert.equal(restore(JSON.stringify({ ...next, rush: false })).rushed, false)
+  assert.equal(restore(JSON.stringify({ ...next, rushed: 'yes' })).rushed, false)
+  assert.equal({ ...next, ...submitHand(next, next.board) }.rushed, false)
+})
+
 test('Rush only picks a marked Royal Access slot, even on a completed Atlas', () => {
   const { board } = demo()
   const event = newEncounter('console', true)
@@ -1191,7 +1205,7 @@ test('Golem Works finishes the route from E1 through the H1 Currency Vault to Ro
   assert.deepEqual(disconnected(state.board), [])
   const plan = calculatePlan(state)
   assert.deepEqual(
-    plan.moves.map(({ i, index }) => [coord(i), plan.cards[index].id]),
+    plan.moves.filter((m) => !m.side).map(({ i, index }) => [coord(i), plan.cards[index].id]),
     [
       ['E1', 'armoury'],
       ['F1', 'smithy'],
@@ -1409,7 +1423,7 @@ test('Rush rerolls for progress toward the current boss, and saves the medallion
   state.hand.push(tile('smithy'))
   const ready = calculatePlan(state)
   assert.ok(ready.route.ready)
-  assert.deepEqual(ready.skipped, [0])
+  assert.deepEqual(ready.moves.map((m) => [m.index, !!m.side]), [[1, false], [0, true]])
   assert.equal(ready.reroll, false)
   assert.deepEqual(recordPlan(state, ready).inventory, ['reroll'])
   const royal = vaultRoute()

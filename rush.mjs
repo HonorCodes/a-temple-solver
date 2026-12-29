@@ -442,6 +442,30 @@ function slowsRoute(next, current) {
   return !next.tiles.length || next.cost > current.cost || (next.detour && !current.detour)
 }
 
+const enoughLoose = 6
+const lowerRows = 45
+
+function addSideRooms(state, cards, cap) {
+  const { board, active, route, remaining, moves } = state
+  const loose = looseTiles(board, active).length
+  if (loose >= enoughLoose) return state
+  const spare = remaining.filter((n) => cards[n].id !== 'path' && !cards[n].source)
+  const beside = [...options(board, active)].filter(([i]) => i >= lowerRows && !route.tiles.includes(i))
+  const takesLosses = (next) =>
+    !next.exposed && next.active.size === active.size + 1 && looseTiles(next.board, next.active).length > loose
+  const choices = [...placements({ ...state, remaining: spare }, cards, cap, beside)].filter(takesLosses)
+  const need = doorsNeed(board)
+  for (const next of choices.sort((a, b) => bonuses(b) - bonuses(a))) {
+    next.route = bossRoute(next.board)
+    if (slowsRoute(next.route, route) || doorsNeed(next.board) > need) continue
+    const { index, i } = next.moves.at(-1)
+    next.moves = [...moves, { index, i, side: true }]
+    next.remaining = remaining.filter((n) => n !== index)
+    return addSideRooms(next, cards, cap)
+  }
+  return state
+}
+
 export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
   const cards = turnCards(hand, inventory, rules.reserve)
   const active = reachable(board)
@@ -507,6 +531,7 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
     const looted = openDoors(collect(best), cards, cap)
     const opened = doorsNeed(looted.board) ? collect(openDoors(best, cards, cap)) : looted
     best = doorsNeed(opened.board) < doorsNeed(looted.board) ? opened : looted
+    if (rules.sideRooms && best.route.tiles.length) best = addSideRooms(best, cards, cap)
   }
   const result = best.board.slice()
   const spend = []
@@ -591,7 +616,7 @@ export function calculatePlan(state) {
   if (rush && state.recovering) {
     rules.recovering = true
     if (!royalAtRisk(board)) rules.reserve = farmingReserve(board, state)
-  }
+  } else if (rush) rules.sideRooms = true
   if (!rush && !royalAtRisk(board)) return solve(board, hand, inventory, farm, rules)
   const plan = rushPlan(board, hand, inventory, rules.cap, rules)
   if (plan.reroll || royalAtRisk(plan.board) || rules.recovering) return plan

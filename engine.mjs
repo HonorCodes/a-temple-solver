@@ -464,7 +464,7 @@ export function lootValue(mods) {
   )
 }
 
-const forgeRooms = new Set(['smithy', 'golem', 'generator', 'armoury'])
+export const forgeRooms = new Set(['smithy', 'golem', 'generator', 'armoury'])
 const forgeSupply = { smithy: Infinity, golem: Infinity, generator: Infinity }
 const forgeValue = [0, 32, 62, 155, 215]
 

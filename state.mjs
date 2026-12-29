@@ -1,14 +1,17 @@
 import { architect, restoreEncounter } from './encounters.mjs'
-import { encodeLayout, readCode } from './target.mjs'
+import { encodeLayout, isMatch, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import { calculatePlan, doorsNeed } from './rush.mjs'
 import { followLayout } from './planner.mjs'
-import { rebuild, unsureAnchors } from './connections.mjs'
+import { looseTiles, rebuild, unsureAnchors } from './connections.mjs'
 import {
   afterRun,
   adjustTiers,
+  eligible,
+  forgeRooms,
   markSpentUpgrades,
   minimum,
+  options,
   place,
   recordedRoom,
   atlasRules,
@@ -66,6 +69,7 @@ export const initial = () => ({
   custom: false,
   layout: '',
   recovering: false,
+  rushed: false,
   consoleUsed: false,
   encounter: null,
   run: null,
@@ -118,6 +122,7 @@ export function restore(raw) {
     custom,
     layout: savedLayout,
     recovering,
+    rushed,
     pending,
     turnStart,
     redraw,
@@ -182,6 +187,7 @@ export function restore(raw) {
     custom: custom === true,
     layout: target ? encodeLayout(target) : '',
     recovering: rush === true && recovering === true,
+    rushed: rush === true && rushed === true,
     pending:
       roomCount(pending?.before) && roomCount(pending.sent)
         ? { before: pending.before, sent: pending.sent, ...(pending.rush === true ? { rush: true } : {}) }
@@ -272,13 +278,56 @@ export function beginRun(board, { consoleUsed = false, rush = false } = {}) {
 
 const layoutInUse = (state) => (state.hand && royalAtRisk(state.board) ? null : layoutFor(state))
 
+function build(state, { cards }, moves) {
+  const { cap } = atlasRules(state)
+  let board = markSpentUpgrades(state.board)
+  for (const { index, i } of moves) {
+    const active = reachable(board)
+    const near = options(board, active).get(i)
+    if (!near || !eligible(board, i, cards[index], near, active)) return null
+    board = place(board, i, cards[index], cap)
+  }
+  return board
+}
+
+function sparesLast(state, plan, cells) {
+  const loose = new Set(looseTiles(plan.board, reachable(plan.board)))
+  const wanted = ({ index, i }) => {
+    const { id } = plan.cards[index]
+    if (cells) return isMatch(cells[i], plan.board[i])
+    return state.smithies ? forgeRooms.has(id) : id !== 'path'
+  }
+  const spare = plan.moves.filter((m) => loose.has(m.i) && !wanted(m))
+  if (!spare.length) return plan
+  const moves = plan.moves.filter((m) => !spare.includes(m)).concat(spare.map((m) => ({ ...m, side: true })))
+  const built = (order) => JSON.stringify(build(state, plan, order))
+  return built(moves) === built(plan.moves) ? { ...plan, moves } : plan
+}
+
 export function planTurn(state) {
   const layout = layoutInUse(state)
-  return layout ? followLayout(state, layout) : calculatePlan(state)
+  const plan = layout ? followLayout(state, layout) : calculatePlan(state)
+  return state.hand && !plan.route ? sparesLast(state, plan, layout?.cells) : plan
+}
+
+export const meetsArchitect = (board) => reachable(board).has(architect(board)) && !doorsNeed(board)
+
+function needsArchitect(board, state) {
+  const layout = layoutInUse({ ...state, board, hand: [] })
+  if (layout) return layout.cells[architect(board)] === 'architect'
+  const chain = chainFor(board, state)
+  return !!chain && (chain.anchored || chain.boss === chain.plan.anchor)
+}
+
+export function leaveBoss({ run, board, consoleUsed }, defeated) {
+  const atziri = run.atziri || (defeated && run.step === 'atziri')
+  const second = atziri && run.step === 'atziri' && !consoleUsed && meetsArchitect(board)
+  return { ...run, atziri, step: second ? 'architect' : 'update' }
 }
 
 export function skipFight(board, state, step) {
   if (state.rush || step === 'update') return false
+  if (step === 'architect' && state.run?.atziri) return needsArchitect(board, state)
   if (step === 'architect' && doorsNeed(board)) return true
   const layout = step === 'architect' && layoutInUse({ ...state, board, hand: [] })
   if (layout) return !layout.moveBoss
@@ -328,6 +377,7 @@ export function submitHand(state, board, reroll = false, added = 0) {
     board: reroll ? placed : placed.map(forgetProof),
     hand: [],
     redraw: 0,
+    rushed: false,
     tryOne: false,
     skipReroll: false,
     run: reroll ? null : beginRun(board, state),
@@ -449,6 +499,7 @@ function restoreRun(state, saved) {
   const { board, consoleUsed } = state
   const run = beginRun(board, state)
   if (consoleUsed || saved?.step === 'update') run.step = 'update'
+  else if (saved?.step === 'architect' && saved.atziri === true && meetsArchitect(board)) run.step = 'architect'
   run.architectDefeated = consoleUsed && (!saved || saved.architectDefeated === true)
   run.atziri = saved?.atziri === true
   run.sacrificed = saved?.sacrificed === true
@@ -535,6 +586,7 @@ export function completeRun(state, board) {
   return {
     ...finishRun({ ...state, board }),
     ...(finished ? { recovering: false, rush: false } : {}),
+    rushed: state.rush && !state.recovering && !!state.run?.atziri,
     board,
     run: null,
     consoleUsed: false,
