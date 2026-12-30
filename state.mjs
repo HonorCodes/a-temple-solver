@@ -1,7 +1,7 @@
 import { architect, restoreEncounter, withPlaced } from './encounters.mjs'
 import { encodeLayout, isMatch, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
-import { calculatePlan, doorsNeed } from './rush.mjs'
+import { calculatePlan, doorsNeed, waitsForAtziri } from './rush.mjs'
 import { followLayout } from './planner.mjs'
 import { chamber, giveUp, holdsCard } from './sacrifice.mjs'
 import { restOfTurn } from './progress.mjs'
@@ -91,6 +91,8 @@ export const initial = () => ({
   unoffered: [],
   farm: defaultFarm,
 })
+export const canTakeAlong = (c) => restricted.includes(c?.id) && c.id !== 'access'
+
 function cleanTile(c) {
   if (
     !c ||
@@ -111,6 +113,7 @@ function cleanTile(c) {
     locked: c.locked === true,
     ...(typeof c.upgraded === 'boolean' ? { upgraded: c.upgraded } : {}),
     ...(restricted.includes(c.id) && c.wanted === true ? { wanted: true } : {}),
+    ...(canTakeAlong(c) && c.along === true ? { along: true } : {}),
     ...(c.id === 'architect' && c.extra === true ? { extra: true } : {}),
   })
 }
@@ -528,9 +531,10 @@ export function roomMedallions(state, plan) {
   const { step } = beginRun(board, state)
   const boss = architect(board)
   const fights = step === 'architect' && !doorsNeed(board) && !skipFight(board, state, step)
+  const staysIn = (c) => state.rush && step === 'atziri' && waitsForAtziri(c)
   const tiles = {
     extra: fights && !board[boss].extra && !board[boss].locked ? [boss] : [],
-    reward: [...reachable(board)].filter((i) => canRerollReward(board[i])),
+    reward: [...reachable(board)].filter((i) => canRerollReward(board[i]) && !staysIn(board[i])),
   }
   const pair = (item) => {
     const copies = state.inventory.flatMap((k, n) => (k === item ? [n] : []))

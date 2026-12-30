@@ -1,4 +1,4 @@
-import { bossRoute, doorsNeed } from './rush.mjs'
+import { bossRoute, companions, doorsNeed, waitsForAtziri } from './rush.mjs'
 import { architect, canMark, canUseConsole, newEncounter, pool, planEncounter } from './encounters.mjs'
 import { chamber, holdsCard } from './sacrifice.mjs'
 import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
@@ -21,6 +21,7 @@ import {
   waystoneSettings,
   planTurn,
   canRecordExposedRun,
+  canTakeAlong,
   recordExposedRun,
   runLayout,
   amendRun,
@@ -310,6 +311,7 @@ function boardAction() {
   if (state.run) return ''
   return locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Start over')
 }
+const waits = (c) => state.rush && waitsForAtziri(c)
 function renderBoard() {
   const b = preview(),
     active = reachable(b)
@@ -362,6 +364,7 @@ function renderBoard() {
             upgrade ? 'upgrade' : '',
             gaps.includes(i) ? 'isolated' : '',
             c?.locked ? 'protected' : '',
+            waits(c) && !active.has(i) ? 'along' : '',
           ].join(' ')
           const title =
             (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
@@ -380,8 +383,9 @@ function renderBoard() {
             (cut ? '' : ' · ' + (c ? name(c) : next ? rooms[next].name + ' in your layout' : 'Empty')) +
             (c?.locked ? ' · Protected' : '') +
             (gaps.includes(i) ? ' · Disconnected' : '') +
-            (restricted.includes(c?.id) && !active.has(i) ? ' · Saved for later' : '')
-          const inner = c ? tileArt(b, i) + (c.locked ? icon('lock') : '') : next ? glyph(next) : ''
+            (restricted.includes(c?.id) && !active.has(i) ? (waits(c) ? ' · Saved for Atziri' : ' · Saved for later') : '')
+          const badge = c?.locked ? icon('lock') : waits(c) && !active.has(i) ? icon('saved') : ''
+          const inner = c ? tileArt(b, i) + badge : next ? glyph(next) : ''
           return button(
             'cell:' + i,
             inner +
@@ -621,6 +625,7 @@ function rushAction(route, board) {
   if (!route.tiles.length) return 'Route blocked. Tap Edit to check your layout against the game.'
   if (route.detour) return 'No single card closes this gap. Build around it.'
   const at = coord(route.target)
+  const others = companions(board).along.map((i) => ' and ' + rooms[board[i].id].name + ' at ' + coord(i)).join('')
   if (route.stage === 'architect')
     return route.ready
       ? 'Defeat the Architect at ' + at + '. Select a card on his console and paste a screenshot.'
@@ -632,10 +637,10 @@ function rushAction(route, board) {
     if (reached)
       return need
         ? keepAccess('E1 connected. Place ' + missing + ' before you connect Royal Access at ' + at + '.')
-        : 'E1 connected. Royal Access at ' + at + ' is next.'
-    if (route.target === atziriDoor) return 'Connect Royal Access at E1.'
+        : 'E1 connected. Royal Access at ' + at + (others ? others + ' are next.' : ' is next.')
+    if (route.target === atziriDoor) return 'Connect Royal Access at E1' + others + '.'
     return keepAccess(
-      'Don’t connect Royal Access at ' + at + ' until you can reach E1' + (need ? ' and have ' + missing + '.' : '.'),
+      'Don’t connect Royal Access at ' + at + ' until you can reach E1' + others + (need ? ' and have ' + missing + '.' : '.'),
     )
   }
   return (
@@ -644,6 +649,12 @@ function rushAction(route, board) {
     (route.target === atziriDoor ? '. Defeat Atziri.' : '. Enter at E1 and defeat Atziri.') +
     (architectToo(board) ? ' Then take the Architect at ' + coord(architect(board)) + ' too.' : '')
   )
+}
+const forestDetail =
+  'Do it before you open the temple. Forest is connected, so the whole temple counts as a Forest area, and that option finds 60% more Lineage Supports there. Nobody knows yet if it reaches her vault.'
+function forestNote(board) {
+  if (![...reachable(board)].some((i) => board[i].id === 'Forest')) return ''
+  return `<strong>${hint('Pick Lineage Supports in Forest Mastery on your Atlas.', forestDetail)}</strong>`
 }
 function rushNote(board) {
   if (royalAtRisk(board)) {
@@ -668,7 +679,7 @@ function rushNote(board) {
     return `<div class="rushNote ready"><strong>${text}</strong><strong>Reach ${target} this turn.</strong></div>`
   }
   const vault = route.stage === 'atziri' && route.ready
-  return `<div class="rushNote"><strong>${text}</strong>${vault ? '<span>Use Atziri’s Medallion to open her vault.</span>' : ''}</div>`
+  return `<div class="rushNote">${vault ? forestNote(board) : ''}<strong>${text}</strong>${vault ? '<span>Use Atziri’s Medallion to open her vault.</span>' : ''}</div>`
 }
 function rushDone() {
   if (!state.rushed || !state.rush) return ''
@@ -1470,13 +1481,16 @@ function shortRun(board, { boss, rooms: list }) {
   return `<h3 class="order">${title}</h3><div class="chips">${chips.join('')}</div>`
 }
 
+const behindAccess = (board, { behind }) =>
+  lootRow(board, behind, 'Loot behind Royal Access', 'Do it after the ritual, before you fight Atziri. These rooms usually disappear when you leave, even unopened.')
+
 function visitRooms(board, short) {
   const { loot, beyond } = lootRooms(state, board)
   const detail = loot.some((i) => board[i].id === 'smithy')
     ? 'Take Vaal Infusers from forges to sell. Kill tier IV Smithy bosses for extras. Loot vaults before a temple boss.'
     : 'Loot these before the boss. Connected reward rooms usually disappear when you leave, even unopened.'
   return (
-    (short ? shortRun(board, short) : lootRow(board, loot, 'Loot this run', detail)) +
+    (short ? shortRun(board, short) + behindAccess(board, short) : lootRow(board, loot, 'Loot this run', detail)) +
     lootRow(
       board,
       beyond,
@@ -2041,7 +2055,7 @@ function inspect(i) {
   const neighbors = linked(b, i).map(coord)
   let status = neighbors.length ? 'Links · ' + neighbors.join(', ') : ''
   if (restricted.includes(c.id)) {
-    if (!reachable(b).has(i)) status = 'Saved for later.'
+    if (!reachable(b).has(i)) status = waits(c) ? 'Saved for Atziri.' : 'Saved for later.'
     else if (!c.locked)
       status = 'This room is connected. You can lose it when you leave, even if you skip it.'
   }
@@ -2050,8 +2064,25 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${refusal}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole(state) && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${takeAlong(i)}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${refusal}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole(state) && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
+}
+function takeAlong(i) {
+  const c = state.board[i]
+  if (!state.rush || state.run || state.encounter || !canTakeAlong(c) || reachable(state.board).has(i)) return ''
+  const key = state.board.findIndex((room) => room?.id === 'access')
+  const waitsBehind = c.along && key >= 0 && !reachable(state.board).has(key) && !companions(state.board).along.includes(i)
+  const detail = waitsBehind
+    ? 'The fight waits for two rooms at most, and two others are closer. This one comes along if your cards reach it, too.'
+    : c.id === 'Forest'
+      ? 'It comes along to Atziri when that costs you no extra run. Switch this on to always wait for it.'
+      : 'Switch this on to run it together with Atziri. The road stays away from it until you can reach both, which can take a run longer.'
+  return `<p>${detail}</p>${button(
+    'along:' + i,
+    'Take it along to Atziri<span></span>',
+    'rushSwitch medProgress',
+    `role="switch" aria-checked="${!!c.along}"`,
+  )}`
 }
 function spentUpgrade(i) {
   const saved = state.board[i]
@@ -2340,6 +2371,7 @@ function showGuide() {
  <h3>Atziri Rush</h3>
  <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
  <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Paste a screenshot of his console with a card selected, or enter every card and lit tile yourself. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, along with at least one ordinary room, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
+ <p>Got a <strong>Forest</strong> card? Once it’s connected, your whole temple counts as a Forest area. The solver keeps it close to your road and connects it for the Atziri fight. Tap any reward room and switch on <strong>Take it along to Atziri</strong> to always wait for it.</p>
  <p>If you can reach both bosses, fight both in the same run. The second one costs no extra rooms. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
  <p>Clear Lira Vaal maps northeast of the Atlas start. Use Atziri Rush for your first kills. Defeat the Architect to unlock medallions, then open Royal Access and defeat Atziri in your own temple. Switch back to Full Temple to build while you earn the remaining points.</p>
@@ -2602,6 +2634,11 @@ function act(action) {
       board[i] = { ...board[i], upgraded: true }
       modal.close()
       return change({ board })
+    }
+    case 'along': {
+      const { along, ...room } = state.board[i]
+      modal.close()
+      return change({ board: state.board.with(i, along ? room : { ...room, along: true }), begun: null })
     }
     case 'pathSource': {
       const c = editablePath(i)
