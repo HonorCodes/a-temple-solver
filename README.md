@@ -169,7 +169,7 @@ On equally fast routes, Rush favors nearby currency, gems and useful modifiers. 
 
 Aim for **36 Temple Atlas points**. Take reduced destabilisation early to help keep your rooms. Use **Atziri Rush** for the first boss kills, then build your Snake as you earn the remaining points.
 
-Open **Quick guide** and select **Atziri’s Assets** to see the route. In **Still earning points?**, mark **Transcendent Progress** for tier IV rooms and **Royal Prerogative** for a 15% chance to keep each restricted room. Select **I have all 36 points** when you finish the Atlas. This enables both passives and the full Atlas bonus estimates.
+Open **Quick guide** and select **Atziri’s Assets** to see the route. In **Still earning points?**, mark **Transcendent Progress** for tier IV rooms and **Royal Prerogative** for a 15% chance to keep each restricted room. Select **I have all 36 points** when you finish the Atlas. This enables both passives and the full Atlas bonuses.
 
 1. Clear maps in Lira Vaal, northeast of the Atlas start.
 2. Defeat the Architect to unlock medallions. Use Royal Access to reach Atziri in your own temple.
@@ -192,7 +192,7 @@ In level 75+ City areas, **History of the Precursors** offers a fourth Tablet sl
 
 Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Corruption Chambers, Treasure Vaults and Sacrificial Chambers.
 
-**Different tiers still count as the same room.** The solver counts your three strongest copies in full. Based on player reports, it estimates 50% of the fourth room’s bonus, 25% of the fifth and so on. Upgrading a room can move it into the top three. Check the Temple Console for exact totals.
+**Different tiers still count as the same room.** Your three strongest copies count in full, the fourth counts half, the fifth a quarter and so on. Upgrading a room can move it into the top three. The bonuses in the app match the Temple Console.
 
 ### Build a Snake in Full Temple
 

@@ -366,15 +366,28 @@ test('a second Sacrificial Chamber cannot count as the last way out of a crowded
   assert.deepEqual(growthTiles(board, reachable(board)), new Set([58, 68]))
 })
 
+test('an Alchemy Lab can connect two Armouries', () => {
+  const board = start()
+  board[67] = tile('armoury')
+  board[58] = tile('alchemy')
+  assert.ok(accepts(board, 49, tile('armoury')))
+  board[58] = null
+  board[66] = tile('path')
+  board[57] = tile('path')
+  board[48] = tile('path')
+  board[49] = tile('armoury')
+  assert.ok(accepts(board, 58, tile('alchemy')))
+})
+
 test('a conversion that would strand the new barracks cannot count as room to grow', () => {
   const board = start()
   board[67] = tile('armoury')
   board[57] = tile('armoury')
   board[58] = tile('legion', 2)
-  board[48] = tile('alchemy')
-  board[39] = tile('thaumaturge')
-  board[40] = tile('corruption')
-  board[41] = tile('sacrifice')
+  board[56] = tile('alchemy')
+  board[47] = tile('thaumaturge')
+  board[38] = tile('corruption')
+  board[39] = tile('sacrifice')
   const lab = tile('synth')
   assert.equal(reachable(board).size, 8)
   assert.equal(reachable(place(board, 49, lab)).size, 2)
