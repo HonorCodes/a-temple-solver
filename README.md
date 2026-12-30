@@ -119,6 +119,8 @@ The row below your bonuses shows how many connected rooms you have and how many 
 
 **Current** shows your saved board. **This turn** shows the numbered placements. **After run** estimates what stays. **Future route** builds on that estimate with a possible set of later cards.
 
+With Snake on, the solver looks for a long route from your existing rooms to the Architect. If the usual route is blocked, it searches for other ways around your tiles. The preview tries to keep every room before it assumes that a later run clears space.
+
 You can try a device in **After run** to see the cost before you use it. Only confirmed placements change your saved board. Match the actual losses after you close the temple.
 
 ## Build your own layout

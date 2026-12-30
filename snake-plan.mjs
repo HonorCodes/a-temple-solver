@@ -247,6 +247,9 @@ export function futureSnake({ board, used, architectDefeated }, rules) {
     steps.push({ index: steps.length, i: pick.i, card: tile(pick.id) })
     return build(pick.next.b, grown(arms, pick.arm), done)
   }
+  const kept = build(now)
+  if (findSnake(kept).complete) return { board: kept, steps }
+  steps.length = 0
   return { board: build(openWay(now, draw)), steps }
 }
 
