@@ -91,12 +91,22 @@ export function restoreEncounter(board, event) {
   return next
 }
 
-const wasted = (layout, route) => !route.ready && [...reachable(layout)].some((i) => waitsForAtziri(layout[i]))
+const joined = (layout) => [...reachable(layout)].filter((i) => waitsForAtziri(layout[i])).length
+const wasted = (before, after, route) => !route.ready && joined(after) > joined(before)
+
+function leavesBehind(layout) {
+  const active = reachable(layout)
+  const open = active.has(layout.findIndex((c) => c?.id === 'access'))
+  return open && layout.some((c, i) => c?.along && !active.has(i))
+}
+
+const tooSoon = (before, after, route) =>
+  wasted(before, after, route) || (leavesBehind(after) && !leavesBehind(before))
 
 function rushRewards(board, projected, cards, open) {
   const royal = cards.find((c) => c.card.id === 'access')
   if (!royal && !projected.some((c) => c?.id === 'access')) return { moves: withForest(board, projected, cards, [], open) }
-  let plans = [{ board, projected, moves: [], route: bossRoute(projected), unsafe: royalAtRisk(projected) }]
+  let plans = [{ board, projected, moves: [], route: bossRoute(projected), unsafe: royalAtRisk(projected), hasty: false }]
   const ordered = royal ? [royal, ...cards.filter((c) => c !== royal)] : cards
   for (const entry of ordered) {
     const choices = entry === royal ? [] : plans.slice()
@@ -121,13 +131,14 @@ function rushRewards(board, projected, cards, open) {
         const after = plan.projected.slice()
         current[i] = after[i] = card
         const route = bossRoute(after)
-        if (!route.tiles.length || (!route.ready && blocksGrowth(after, open)) || wasted(after, route)) continue
+        if (!route.tiles.length || (!route.ready && blocksGrowth(after, open)) || wasted(plan.projected, after, route)) continue
         const unsafe = royalAtRisk(current) || royalAtRisk(after)
-        choices.push({ board: current, projected: after, moves, route, unsafe })
+        choices.push({ board: current, projected: after, moves, route, unsafe, hasty: leavesBehind(after) })
       }
     }
     choices.sort(
       (a, b) =>
+        Number(a.hasty) - Number(b.hasty) ||
         a.route.steps - b.route.steps ||
         Number(a.route.detour) - Number(b.route.detour) ||
         a.moves.length - b.moves.length ||
@@ -141,7 +152,8 @@ function rushRewards(board, projected, cards, open) {
   const best = plans.find((p) => !p.unsafe && p.route.tiles.length)
   if (!best) return { moves: withForest(board, projected, cards, [], open), noSafeSlot: !!royal }
   const moves = withForest(board, projected, cards, best.moves, open)
-  const road = bossRoute(withRewards(projected, moves))
+  const layout = withRewards(projected, moves)
+  const road = bossRoute(layout)
   for (const { index, card, choices } of cards) {
     if (!['reward', 'gems'].includes(card.id) || moves.some((m) => m.index === index)) continue
     for (const i of choices) {
@@ -151,7 +163,7 @@ function rushRewards(board, projected, cards, open) {
       if (!reachable(after).has(i) || blocksGrowth(after, open)) continue
       if (royalAtRisk(withRewards(board, candidate)) || royalAtRisk(after)) continue
       const route = bossRoute(after)
-      if (route.cost > road.cost || routeGaps(route) > routeGaps(road) || wasted(after, route)) continue
+      if (route.cost > road.cost || routeGaps(route) > routeGaps(road) || tooSoon(layout, after, route)) continue
       moves.push({ index, card, i })
       break
     }
@@ -165,13 +177,14 @@ function withForest(board, projected, cards, moves, open) {
   const forest = cards.find(({ card, index }) => isForest(card) && !moves.some((m) => m.index === index))
   if (!forest || projected.some(isForest)) return moves.slice()
   const { index, card, choices } = forest
+  const before = withRewards(projected, moves)
   let best = { passed: true, steps: Infinity, moves: moves.slice() }
   for (const i of choices) {
     if (i === atziriDoor || moves.some((m) => m.i === i)) continue
     const chosen = [...moves, { index, card, i }]
     const [current, after] = [board, projected].map((layout) => withRewards(layout, chosen))
     const route = bossRoute(after, { along: [i] })
-    if (wasted(after, route) || royalAtRisk(current) || royalAtRisk(after) || blocksGrowth(after, open)) continue
+    if (tooSoon(before, after, route) || royalAtRisk(current) || royalAtRisk(after) || blocksGrowth(after, open)) continue
     const passed = !reachable(after).has(i) && !companions(after).apart.includes(i)
     const steps = route.tiles.length ? route.steps : stepsTo(after, i)
     if (passed < best.passed || (passed === best.passed && steps < best.steps)) best = { passed, steps, moves: chosen }
@@ -243,7 +256,7 @@ function optionalSlot(board, projected, moves, open, entry, rush) {
     const current = withRewards(board, moves)
     current[i] = entry.card
     if (royalAtRisk(current) || royalAtRisk(after) || blocksGrowth(after, open)) continue
-    if (rush && wasted(after, bossRoute(after))) continue
+    if (rush && tooSoon(next, after, bossRoute(after))) continue
     const gaps = route ? routeGaps(bossRoute(after)) : 0
     if (route && (!Number.isFinite(gaps) || gaps > routeGaps(route))) continue
     const rank = slotRank(i, replaced, active, open, next)
@@ -276,12 +289,12 @@ function optionalRewards(board, projected, base, cards, picks, open, optionalKey
   let moves = base.moves
   function suggestions() {
     const remaining = cards.filter((c) => !moves.some((m) => m.index === c.index))
-    const normal = remaining.find((c) => c.card.id !== 'access')
-    const slot = normal && optionalSlot(board, projected, moves, open, normal, rush)
     return remaining.flatMap((entry) => {
       const { card, index } = entry
       const choice =
-        card.id === 'access' ? optionalKey && royalChoice(board, projected, moves, cards, open, entry) : slot
+        card.id === 'access'
+          ? optionalKey && royalChoice(board, projected, moves, cards, open, entry)
+          : optionalSlot(board, projected, moves, open, entry, rush)
       if (!choice || choice.replaces === card.id) return []
       const move = {
         index,

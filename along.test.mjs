@@ -283,6 +283,30 @@ test('no reward connects a waiting room before the fight is next', () => {
   assert.deepEqual(optional.map(({ card, i, replaces }) => [card.id, i, replaces]), [['tablets', at('G6'), 'Forest']])
 })
 
+test('no reward opens Royal Access while a marked room still waits', () => {
+  const open = 'E1-E8:path D7:golem D4:architect'
+  assert.deepEqual(rewards(open + ' C3:access G4:augments', offer('D3', 'reward')), { reward: at('D3') })
+  assert.deepEqual(rewards(open + ' C3:access G4:augments:along', offer('D3', 'reward')), {})
+  assert.deepEqual(rewards(open + ' C3:access G4:augments:along', offer('D3', 'Forest')), {})
+  assert.deepEqual(rewards(open + ' G4:augments:along', offer('D3 C3', 'access')), { access: at('C3') })
+  assert.deepEqual(rewards(open + ' G4:augments:along', offer('D3', 'access')), { access: at('D3') })
+  const encounter = offer('D3', 'tablets')
+  const { optional } = planEncounter({ ...initial(), rush: true, board: temple(open + ' C3:access G4:augments:along'), hand: [], encounter })
+  assert.deepEqual(optional, [])
+})
+
+test('a Forest that already touches the road doesn’t block Royal Access', () => {
+  const encounter = { ...offer('C3 F6', 'access', 'Forest'), placed: [{ i: at('F6'), id: 'Forest' }] }
+  const { moves, noSafeSlot } = planEncounter({ ...initial(), rush: true, board: temple('E1-E8:path D7:golem D4:architect'), hand: [], encounter })
+  assert.deepEqual([moves.map(({ card, i }) => [card.id, i]), !!noSafeSlot], [[['access', at('C3')]], false])
+})
+
+test('an optional Forest needs a tile of its own', () => {
+  const encounter = offer('F6', 'reward', 'Forest')
+  const { optional } = planEncounter({ ...initial(), rush: true, board: temple('E4-E8:path D4:smithy E3:architect'), hand: [], encounter })
+  assert.deepEqual(optional.map(({ card, i }) => [card.id, i]), [['reward', at('F6')]])
+})
+
 test('a room that only Royal Access leads to is named for the fight', () => {
   const told = (room) => {
     const state = rush(temple('E1-E8:path D3:access D8:smithy F8:golem ' + room), [])
