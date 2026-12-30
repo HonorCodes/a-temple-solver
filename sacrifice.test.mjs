@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { looseTiles } from './connections.mjs'
+import { sacrificable } from './connections.mjs'
 import {
   adjustTiers,
+  atlasRules,
   coord,
   eligible,
   linked,
@@ -24,6 +25,7 @@ import { applyCapture, openedTurn } from './capture-state.mjs'
 import { understand } from './capture-story.mjs'
 import { carryOut } from './progress.mjs'
 import { giveUp } from './sacrifice.mjs'
+import { snakeJudge } from './snake-plan.mjs'
 import { newEncounter } from './encounters.mjs'
 import { applyEncounter, completeRun, initial, notOffered, planTurn, recordPlan, refuse, restore, runLayout } from './state.mjs'
 
@@ -127,7 +129,7 @@ const leftover = () => [tile('path', 1, 10), tile('path', 1, 10)]
 test('a Path that carries power to a room stays', () => {
   const chain = 'E7-E9:path E6:generator D7:path C7:path C6:golem:2 C8:path D8:sacrifice F8:garrison F7:garrison F9:garrison'
   const fed = temple(chain)
-  assert.ok(looseTiles(fed, reachable(fed)).includes(at('C8')))
+  assert.ok(sacrificable(fed).includes(at('C8')))
   for (const mode of [{ smithies: true }, { snake: false }, {}])
     for (const pick of choices(turn(chain, mode)).slice(0, -1)) {
       const next = temple(chain).with(at(pick), null)
@@ -304,6 +306,65 @@ test('the card comes with a Chamber placed this turn and never decides that turn
   assert.deepEqual(planTurn(idle).moves, plain.moves, 'the card has no say in where the Chamber goes')
 })
 
+test('the card keeps Paths connected to the entrance even when rooms give a way around', () => {
+  const lit = (layout) => sacrificable(temple(layout)).map(coord).sort().join(' ')
+  const ring = 'E7-E8:path D8:path C8:path C7:path D7:smithy B8:garrison'
+  assert.equal(lit(ring), 'B8 C7 D7 E7')
+  assert.equal(lit(ring + ' C9:path'), 'B8 C7 C9 D7 E7')
+  assert.equal(lit(ring + ' D9:path C9:path'), 'B8 C7 C9 D7 D8 D9 E7')
+  assert.equal(lit('E7-E8:path D7:sacrifice E6:architect F8:garrison'), 'D7 F8')
+})
+
+const small = `B4:architect H7:path G7:path E7:path D7:golem E6:vault F7:smithy:2 G6:garrison D6:smithy G8:path F8:path
+  E8:path D8:path F9:path D9:golem C9:smithy:2 H6:generator:2`
+
+test('a room can keep another room connected, but cannot replace a link between Paths', () => {
+  const board = temple(`B3:golem C3:smithy D3:architect F3:alchemy G3:armoury H3:legion A4:armoury B4:smithy
+    E4:alchemy F4:thaumaturge G4:alchemy H4:spymaster B5:armoury E5:thaumaturge F5:sacrifice G5:armoury H5:legion
+    A6:commander B6:garrison:4 E6:golem F6:path G6:surgeon H6:spymaster I6:legion B7:commander C7:garrison D7:golem
+    E7:path F7:path G7:path I7:armoury B8:synth C8:commander D8:path E8:path F8:path G8:corruption I8:armoury
+    B9:path C9:path D9:path F9:commander G9:garrison H9:commander I9:garrison`)
+  assert.equal(sacrificable(board).map(coord).sort().join(' '), 'A4 A6 B8 D7 D8 E4 E5 E6 E7 F3 F8 G3 G4 G5 G6 G7 G8 H3 H4 I7 I8')
+})
+
+test('a spare four-way Path raises the Chamber without touching a shortcut', () => {
+  const state = turn(
+    'H4:architect B5:thaumaturge A6:sacrifice B6:generator:3 C6:garrison E6:vault F6:smithy:2 A7:thaumaturge B7:path C7:path D7:smithy:2 E7:path F7:golem B8:garrison D8:path E8:path D9:path F9:golem G9:smithy:2',
+    { turn: 3, hand: [tile('path', 1, 6), tile('path', 1, 15)] },
+  )
+  state.board[at('C8')] = tile('path', 1, 11)
+  state.board[at('F8')] = tile('path', 1, 10)
+  assert.equal(sacrificable(state.board).map(coord).sort().join(' '), 'A6 A7 B5 B8 C6 D7 D9 E6 F6 F8 G9')
+  const plan = planTurn(state)
+  assert.equal(given(plan), 'G8')
+  assert.deepEqual(thrown(plan), [{ index: 1, i: at('G8'), spare: true }])
+  assert.equal(chamber(plan.board).t, 2)
+  assert.deepEqual(playedInGame(state, plan), plan.board.map((c) => c?.id))
+})
+
+test('a better Chamber is worth it in a small temple too', () => {
+  for (const [layout, spots] of [
+    [small, 'G9 C8 H8 I7 H5 I6'],
+    ['B4:architect G7:path E7:path F7:smithy G8:path F8:path E8:path D8:path F9:path D9:golem C9:smithy:2', 'G9 E6 D7 H7'],
+  ])
+    for (const cell of spots.split(' ')) {
+      const board = temple(`${layout} ${cell}:sacrifice`)
+      const { lift } = snakeJudge(board, atlasRules(turn('E8:path', {})))
+      const better = place(board, at(cell), tile('sacrifice', 2), 4)
+      assert.ok(lift(better) > 0, cell)
+      assert.ok(lift(place(board, at(cell), tile('sacrifice', 3), 4)) > lift(better), cell)
+    }
+})
+
+test('a Chamber placed in a small temple clears a loose Path right away', () => {
+  const state = turn(small, { sacrifice: false, hand: hand('sacrifice') })
+  const plan = planTurn(state)
+  const { i, card } = plan.sacrifice
+  assert.equal(card.id, 'path')
+  assert.ok(sacrificable(state.board).includes(i))
+  assert.deepEqual([plan.board[i], chamber(plan.board).t], [null, 2])
+})
+
 test('a tier III Chamber only clears what is in the way, a cut-off one does nothing', () => {
   const layout = custom(surgeons + 'commander')
   const full = turn((surgeons + 'surgeon').replace('sacrifice', 'sacrifice:3'), layout)
@@ -356,7 +417,7 @@ function playedInGame(state, plan) {
     board = place(board, i, plan.cards[index], 4)
   }
   plan.moves.filter((m) => !m.after).forEach(put)
-  assert.ok(looseTiles(board, reachable(board)).includes(plan.sacrifice.i), 'the game lights up loose tiles only')
+  assert.ok(sacrificable(board).includes(plan.sacrifice.i), 'the game does not light it up')
   assert.equal(board[plan.sacrifice.i].id, plan.sacrifice.card.id)
   board = board.with(plan.sacrifice.i, null)
   plan.moves.filter((m) => m.after).forEach(put)
@@ -384,7 +445,11 @@ test('a spare room that holds the temple together stays where it is', () => {
   const plain = planTurn({ ...state, sacrifice: false })
   assert.ok(plain.moves.some((m) => coord(m.i) === 'F7'), 'the Armoury at F7 closes the loop that frees G8')
   const plan = planTurn(state)
-  assert.equal(given(plan), 'G8')
+  assert.ok(!sacrificable(plain.board).includes(at('G8')))
+  assert.equal(given(plan), 'E8')
+  assert.equal(plan.sacrifice.card.id, 'surgeon')
+  assert.equal(plan.board[at('G8')].id, 'path')
+  assert.equal(plan.board[at('F7')].id, 'armoury')
   assert.deepEqual(playedInGame(state, plan), plan.board.map((c) => c?.id))
 })
 
@@ -428,7 +493,10 @@ for (const [name, mode] of Object.entries(modes))
       if (!before[i]) {
         const [move] = thrown(plan)
         const stuck = place(before, i, plan.cards[move.index], 4)
-        assert.equal(linked(stuck, i).length, 1, label + ' closes a loop')
+        if (linked(stuck, i).length > 1) {
+          const ends = [...options(before, left)].filter(([j]) => !plain.moves.some((m) => m.i === j) && linked(place(before, j, card, 4), j).length === 1)
+          assert.ok(ends.every(([j, near]) => !eligible(before, j, card, near)), label + ' closes a loop for nothing')
+        }
         assert.ok(name !== 'snake' || !findSnake(before).arms.flatMap(wayAhead).includes(i), label + ' is a tile the Snake needs')
         if (mode.custom) {
           const { landing } = layoutStatus(before, layout.cells)
@@ -560,9 +628,25 @@ test('a save from the old marking step still knows about the card', () => {
     assert.deepEqual(reload({ ...saved, unoffered }).unoffered, Array.isArray(unoffered) ? [at('D8')] : [])
 })
 
-test('the tile to give up only goes last when the other cards fit without it', () => {
+test('a new Path stays when another Path needs it to reach the entrance', () => {
   const state = turn('E8:path E7:sacrifice F8:vault D2:architect', { hand: hand('path', 'path') })
-  const { cards, moves, sacrifice } = planTurn(state)
-  assert.ok(moves.some(({ i }) => i === sacrifice.i))
-  assert.ok(playMoves(state, cards, moves))
+  const plan = planTurn(state)
+  assert.deepEqual(plan.moves.map((m) => coord(m.i)), ['D8', 'D7'])
+  assert.equal(plan.sacrifice, undefined)
+  assert.ok(playMoves(state, plan.cards, plan.moves))
+})
+
+test('a Path needed for placement stays first even when it can be sacrificed last', () => {
+  const cards = [tile('path'), tile('path', 1, 6)]
+  const state = turn('E8:path E7:sacrifice F8:vault D2:architect C7-C9:path D9:path', { hand: cards, unoffered: ['D9', 'C9', 'C8', 'C7', 'D7'].map(at) })
+  const moves = [
+    { index: 0, i: at('D8') },
+    { index: 1, i: at('D7') },
+  ]
+  const board = playMoves(state, cards, moves)
+  assert.ok(board)
+  assert.equal(playMoves(state, cards, moves.toReversed()), null)
+  const plan = giveUp(state, solved(state, cards, { board, moves, skipped: [] }), null)
+  assert.equal(given(plan), 'D8')
+  assert.deepEqual(plan.moves, moves)
 })

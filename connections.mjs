@@ -53,6 +53,13 @@ export function needsConnection(c) {
   return !!c && c.id !== 'architect' && !restricted.includes(c.id)
 }
 
+export function sacrificable(b) {
+  const paths = b.map((c) => (c?.id === 'path' ? c : null))
+  const road = reachable(paths)
+  const spare = new Set(looseTiles(paths, road))
+  return looseTiles(b, reachable(b)).filter((i) => !road.has(i) || spare.has(i))
+}
+
 export function looseTiles(b, active) {
   const order = new Map()
   const low = new Map()
