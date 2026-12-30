@@ -248,7 +248,7 @@ Use these medallions **before opening the temple**.
 
 The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths.
 
-- **Kishara’s Vault waits for chest rarity.** The more your temple has, the better its chests get. With the Snake the solver keeps the vault off your temple until you have 100%, then connects it. In Custom it waits for most of what your layout can reach. Tap the vault to see how much you have.
+- **Kishara’s Vault waits for chest rarity.** The more your temple has, the better its chests get. With the Snake the solver leaves the vault closed until you have 100%, unless it stands where your temple has to grow. In Custom it waits for most of what your layout can reach. Tap the vault to see how much you have.
 - **Kishara’s Vault and other restricted rooms** usually expire once accessible, even if you skip them. Your turn lists them under **Worth running** or **Loot this run**.
 - **Treasure Vault** comes from a normal hand. Clear the room and loot the side chests. Leave the central vault closed for a chance to keep the rarity bonus. Opening it triggers loss. A normal run can still remove a closed vault. Both vault types have one tier.
 

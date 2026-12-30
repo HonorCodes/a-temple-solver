@@ -198,10 +198,17 @@ function withRewards(layout, moves) {
   return next
 }
 
+function opensVault(before, after) {
+  const active = reachable(before)
+  return [...reachable(after)].some((i) => after[i].id === 'reward' && !after[i].wanted && !active.has(i))
+}
+
 function farmRewards(board, projected, cards, open) {
   const key = cards.find((entry) => entry.card.id === 'access')
+  const saving = cards.some((entry) => entry.early)
   const safe = (moves) => {
     const next = withRewards(projected, moves)
+    if (saving && opensVault(projected, next)) return false
     return !royalAtRisk(withRewards(board, moves)) && !royalAtRisk(next) && !blocksGrowth(next, open)
   }
   let best = []
@@ -209,14 +216,14 @@ function farmRewards(board, projected, cards, open) {
   for (const reserved of [...(key?.choices ?? []), undefined]) {
     const moves = []
     if (reserved !== undefined) moves.push({ i: reserved, index: key.index, card: key.card })
-    for (const { index, card, choices, waits, apart } of cards) {
+    for (const { index, card, choices, early, apart } of cards) {
       if (card.id === 'access') continue
+      const waits = card.id === 'reward' && early
       const next = withRewards(projected, moves)
       const active = reachable(next)
-      const touches = (i) => adj[i].some((j) => active.has(j))
-      const isNear = (i) => touches(i) || adj[i].some((j) => !next[j] && open.has(j))
+      const isNear = (i) => adj[i].some((j) => active.has(j) || (!next[j] && open.has(j)))
       const near = waits ? [] : choices.filter(isNear).map((i) => ({ index, card, i }))
-      const later = apart.filter((i) => !touches(i)).map((i) => ({ index, card, i, saved: waits || true }))
+      const later = apart.map((i) => ({ index, card, i, saved: waits || true }))
       const move = [...near, ...later].find((m) => !next[m.i] && safe([...moves, m]))
       if (move) moves.push(move)
     }
@@ -257,7 +264,7 @@ function optionalSlot(board, projected, moves, open, entry, rush) {
     if (rush && tooSoon(next, after, bossRoute(after))) continue
     const gaps = route ? routeGaps(bossRoute(after)) : 0
     if (route && (!Number.isFinite(gaps) || gaps > routeGaps(route))) continue
-    const rank = slotRank(i, replaced, active, open, next)
+    const rank = entry.early && opensVault(next, after) ? 3.5 : slotRank(i, replaced, active, open, next)
     if (!best || gaps < best.gaps || (gaps === best.gaps && rank < best.rank))
       best = { i, gaps, rank, replaces: replaced?.card.id }
   }
@@ -349,7 +356,7 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
   const farthest = slots.filter((i) => !isPlanned(i)).sort((a, b) => steps(b) - steps(a))
   const apart = rules.snake || rules.layout ? farthest : []
   const limit = vaultLimit(rules)
-  const early = chestRarity(projected, rules, active) < limit
+  const early = chestRarity(projected, rules, active) < limit && limit
   const priority = atlasReady ? ['reward', 'gems', 'access'] : ['access', 'reward', 'gems']
   const rank = (id) => (priority.includes(id) ? priority.indexOf(id) : priority.length)
   const cards = event.cards
@@ -366,7 +373,7 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
         )
       }
       const choices = slots.slice().sort((a, b) => score(b) - score(a))
-      return [{ index, card: tile(id), choices, waits: early && id === 'reward' && limit, apart }]
+      return [{ index, card: tile(id), choices, early, apart }]
     })
     .sort((a, b) => rank(a.card.id) - rank(b.card.id))
   const optionalKey = atlasReady && !rush

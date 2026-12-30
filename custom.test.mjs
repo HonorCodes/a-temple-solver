@@ -355,7 +355,8 @@ test('in Custom a vault waits for most of the chest rarity the layout can reach'
   const [plain, rich] = [draw(road), draw(road + forges)]
   const mine = (cells, patch) => following(cells, { atlasReady: true, phase: 'review', ...patch })
   const spots = (cells, built, ...tiles) => {
-    const encounter = { ...newEncounter('console', true), cards: [{ id: 'reward' }], tiles: tiles.map(at), review: true }
+    const cards = ['reward', ...tiles.splice(2)].map((id) => ({ id }))
+    const encounter = { ...newEncounter('console', true), cards, tiles: tiles.map(at), review: true }
     const { moves } = planEncounter(mine(cells, { board: boardOf(built + ' E6:architect'), encounter }))
     return moves.map((m) => [coord(m.i), m.saved])
   }
@@ -363,6 +364,7 @@ test('in Custom a vault waits for most of the chest rarity the layout can reach'
   assert.ok(finished > 20 && finished < 125, String(finished))
   assert.deepEqual(spots(rich, road, 'D8', 'H5'), [['H5', Math.floor(finished * 0.8)]])
   assert.deepEqual(spots(rich, road, 'D8'), [])
+  assert.deepEqual(spots(rich, road, 'C8', 'D8', 'gems').map(([cell]) => cell), ['C8'], 'a gem at D8 would connect it')
   assert.deepEqual(spots(rich, road, 'G8', 'H5').map(([cell]) => cell), ['H5'], 'G8 is for a Smithy')
   assert.deepEqual(spots(rich, grown, 'D8', 'H5'), [['D8', undefined]])
   assert.deepEqual(spots(plain, road, 'D8', 'H5'), [['D8', undefined]], 'nothing to wait for')
