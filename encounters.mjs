@@ -206,14 +206,19 @@ function opensVault(before, after) {
 function farmRewards(board, projected, cards, open) {
   const key = cards.find((entry) => entry.card.id === 'access')
   const saving = cards.some((entry) => entry.early)
-  const safe = (moves) => {
+  const withKey = (i) => (i === undefined ? projected : withRewards(projected, [{ i, card: key.card }]))
+  const opens = (i) => saving && opensVault(projected, withKey(i))
+  const safe = (moves, start) => {
     const next = withRewards(projected, moves)
-    if (saving && opensVault(projected, next)) return false
+    if (saving && opensVault(start, next)) return false
     return !royalAtRisk(withRewards(board, moves)) && !royalAtRisk(next) && !blocksGrowth(next, open)
   }
   let best = []
   let bestScore = 0
-  for (const reserved of [...(key?.choices ?? []), undefined]) {
+  const doors = (key?.choices ?? []).toSorted((a, b) => opens(a) - opens(b))
+  for (const reserved of [...doors, undefined]) {
+    if (best.length && opens(reserved)) break
+    const start = withKey(reserved)
     const moves = []
     if (reserved !== undefined) moves.push({ i: reserved, index: key.index, card: key.card })
     for (const { index, card, choices, early, apart } of cards) {
@@ -224,10 +229,10 @@ function farmRewards(board, projected, cards, open) {
       const isNear = (i) => adj[i].some((j) => active.has(j) || (!next[j] && open.has(j)))
       const near = waits ? [] : choices.filter(isNear).map((i) => ({ index, card, i }))
       const later = apart.map((i) => ({ index, card, i, saved: waits || true }))
-      const move = [...near, ...later].find((m) => !next[m.i] && safe([...moves, m]))
+      const move = [...near, ...later].find((m) => !next[m.i] && safe([...moves, m], start))
       if (move) moves.push(move)
     }
-    if (!safe(moves)) continue
+    if (!safe(moves, start)) continue
     const score = cards.reduce((n, entry) => n * 2 + Number(moves.some((m) => m.index === entry.index)), 0)
     if (score > bestScore) {
       best = moves

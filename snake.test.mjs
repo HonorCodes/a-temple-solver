@@ -615,8 +615,8 @@ test('the console saves Kishara’s Vault off the temple until its chests pay', 
   const met = (board) => build('E8:path E7:architect', board.with(at('F4'), null))
   const [early, late] = [met(snake(6)), met(rich)]
   const [next] = findSnake(early).arms.map(wayAhead)
-  const place = (board, id, ...cells) => {
-    const offer = { ...newEncounter('console', true), tiles: cells.map(at), cards: hand(id) }
+  const place = (board, ids, ...cells) => {
+    const offer = { ...newEncounter('console', true), tiles: cells.map(at), cards: hand(...ids.split(' ')) }
     const { moves, optional } = encounterPlan(board, offer, true, false, rules)
     return [moves.map((m) => coord(m.i) + (m.saved === true ? ' for later' : m.saved ? ` until ${m.saved}%` : '')), optional.map((m) => coord(m.i))]
   }
@@ -631,6 +631,22 @@ test('the console saves Kishara’s Vault off the temple until its chests pay', 
   assert.deepEqual(place(saving, 'gems', 'D8'), [[], ['D8']])
   assert.deepEqual(place(saving, 'uniques', 'D8', 'D9'), [[], ['D9']])
   assert.deepEqual(place(met(rich).with(at('C8'), tile('reward')), 'gems', 'D8', 'D9'), [['D8'], []])
+  assert.deepEqual(place(met(rich).with(at('C8'), tile('reward')), 'uniques', 'D8', 'D9'), [[], ['D8']])
+  const his = early.with(at('C8'), { ...tile('reward'), wanted: true })
+  assert.deepEqual(place(his, 'gems', 'D8', 'D9'), [['D8'], []], 'he put this vault there himself')
+  const open = early.with(at('D8'), { ...tile('reward'), locked: true })
+  assert.deepEqual(place(open, 'gems', 'D9'), [['D9'], []], 'an open vault holds nothing back')
+  assert.deepEqual(place(early, 'reward uniques', 'C8', 'D8'), [['C8 until 100%'], ['D8']], 'open is better than gone')
+  assert.deepEqual(place(saving, 'gems uniques', 'D9', 'D8'), [['D9'], ['D9']], 'a gem goes before the vault opens')
+  const atziri = met(snake(16)).with(at('C8'), tile('reward'))
+  assert.ok(chestRarity(atziri) < 100 && reachable(atziri).has(at('E1')))
+  assert.deepEqual(place(atziri, 'access', 'D8'), [[], ['D8']], 'Royal Access may open it')
+  assert.deepEqual(place(atziri, 'access', 'D8', 'D9'), [[], ['D9']], 'but only without another tile')
+  assert.deepEqual(place(atziri, 'access gems', 'D8', 'D9'), [['D9'], ['D9']], 'and never to keep a gem')
+  const behind = temple('E8:path E7:architect D7:smithy C7:golem B7:smithy A7:golem A8:smithy')
+  const forges = behind.map((c) => (c?.id === 'smithy' ? { ...c, t: 3 } : c))
+  assert.ok(chestRarity(forges) >= 100, 'all of it goes with the Architect')
+  assert.deepEqual(place(forges, 'reward', 'D8', 'H5'), [['H5 until 100%'], []])
   assert.deepEqual(place(early, 'reward', 'D8'), [[], ['D8']])
   assert.deepEqual(place(early, 'reward', coord(next[1])), [[], [coord(next[1])]])
   assert.deepEqual(place(late, 'reward', 'D8', 'C5'), [['D8'], []])
