@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  adj,
   afterRun,
   coord,
   eligible,
@@ -377,6 +378,24 @@ test('an Alchemy Lab can connect two Armouries', () => {
   board[48] = tile('path')
   board[49] = tile('armoury')
   assert.ok(accepts(board, 58, tile('alchemy')))
+})
+
+test('Smithies pairs one Lab with one Armoury and keeps the other tiles for forges', () => {
+  let seed = 5
+  const random = (n) => (seed = (seed * 48271) % 2147483647) % n
+  const ids = ['armoury', 'alchemy', 'armoury', 'alchemy', 'smithy', 'golem', 'path']
+  const most = (board, id, partner) =>
+    Math.max(...board.map((c, i) => (c?.id === id ? adj[i].filter((j) => board[j]?.id === partner).length : 0)))
+  const play = (mode) => {
+    let board = start()
+    for (let turn = 0; turn < 8; turn++) {
+      const hand = Array.from({ length: 6 }, () => tile(ids[random(ids.length)]))
+      board = planTurn({ ...initial(), atlasReady: true, ...mode, phase: 'review', board, hand }).board
+    }
+    return [most(board, 'armoury', 'alchemy'), most(board, 'alchemy', 'armoury')]
+  }
+  for (let game = 0; game < 4; game++) assert.deepEqual(play({ smithies: true }), [1, 1])
+  assert.ok(Math.max(...[0, 1, 2].flatMap(() => play({ snake: false }))) > 1, 'the game allows more')
 })
 
 test('a conversion that would strand the new barracks cannot count as room to grow', () => {
