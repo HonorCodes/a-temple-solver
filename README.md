@@ -47,7 +47,7 @@ In the example above, you draw six cards and play four. The Spymaster at **C6** 
 4. Open **Turn details** to see the two unused Paths and the room changes.
 5. Select **After run** and tap **Central vault · G4**. Opening it costs you the Treasure Vault and its rarity bonus. Tap again to leave it closed.
 
-Monster item rarity rises from **25% to 52%**. Monster packs fall from **30% to 25%** as the Garrison converts. Select **Modifiers** for the full list.
+Monster item rarity rises from **25% to 52%**. Monster packs fall from **28% to 24%** as the Garrison converts. Select **Modifiers** for the full list.
 
 > [!IMPORTANT]
 > The example replaces your saved temple. To restore it, undo the changes before you close or reload the tab.
