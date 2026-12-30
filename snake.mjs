@@ -128,7 +128,7 @@ function routeFor(board, arms, taken, boss) {
   const preset = presetRoute(board, arms, taken, boss)
   let best = preset
   const cost = (way) => way.reduce((n, i, k) => n + (board[i] ? (k < reservedTiles ? 7 : 3) : 0), 0)
-  if (best && !cost(best.way) && (best.arm.built || arms.every((arm) => arm.built < 2))) return best
+  if (best && !board[best.way[0]]) return best
   let score = best ? best.arm.built + best.way.length - cost(best.way) : 0
   const starts = arms.slice()
   if (!arms.some((arm) => arm.from === entrance && arm.built >= freshStart))

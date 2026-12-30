@@ -37,3 +37,9 @@ test('the Future route extends the two standing rooms and keeps the other side o
     assert.equal(turn.moves[0].i, future.steps[0].i)
   }
 })
+
+test('a distant vault leaves the opening move alone while the next tile is free', () => {
+  const board = start().with(32, tile('architect')).with(2, tile('vault'))
+  const turn = planTurn({ ...initial(), atlasReady: true, board, hand: [tile('armoury')] })
+  assert.equal(coord(turn.moves[0].i), 'F9')
+})
