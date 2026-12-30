@@ -15,6 +15,7 @@ import {
   displayedTotals,
   eligible,
   farmValue,
+  hasPathOpening,
   linked,
   options,
   paths,
@@ -386,6 +387,13 @@ test('the last opening for a Path waits for one', () => {
   assert.deepEqual(atEntrance(closed.with(at('D9'), null)), ['alchemy', 'garrison'], 'the other tile takes a room')
   assert.deepEqual(atEntrance(closed.with(at('D9'), tile('path'))), ['alchemy', 'garrison', 'path'], 'D8 is open')
   assert.deepEqual(atEntrance(closed.with(at('D9'), rebuilt)), ['alchemy', 'path'], 'rebuilt, so nothing fits beside it')
+})
+
+test('a temple without an opening for a Path grows on', () => {
+  const closed = temple('D9:golem E8:garrison F9:thaumaturge')
+  assert.ok(!hasPathOpening(closed, reachable(closed)))
+  const { board } = play(closed, hand('alchemy', 'smithy', 'commander'))
+  assert.deepEqual(['G9', 'C9', 'F8'].map((cell) => board[at(cell)]?.id), ['alchemy', 'smithy', 'commander'])
 })
 
 test('a detour leads around a room that turned into a Path, and the Sacrifice Room clears the old tile', () => {
