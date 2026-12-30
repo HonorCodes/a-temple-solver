@@ -7,6 +7,7 @@ import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
 import { advise, finishTurn, lootRooms } from './visits.mjs'
 import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
+import { vaultLimit } from './blueprint.mjs'
 import { snakeGuide } from './snake-plan.mjs'
 import {
   initial,
@@ -52,6 +53,7 @@ import {
   disconnected,
   royalAtRisk,
   atziriDoor,
+  chestRarity,
   displayedTotals,
   forecast,
   levelsOffAt,
@@ -931,8 +933,10 @@ function rewardLabel(card, index) {
   return rooms[card.id].name + copy
 }
 
+const savedUntil = (saved) => (saved === true ? 'Saved for later' : saved && `Saved until ${saved}% chest rarity`)
+
 function rewardRow(m, n) {
-  if (!m.optional) return placement(m, n, m.card)
+  if (!m.optional) return placement(m, n, m.card, savedUntil(m.saved))
   return button(
     'toggleReward:' + m.index,
     `<span class="srOnly">Remove </span><b>${n + 1}</b>${glyph(m.card.id)}<span>${rewardLabel(m.card, m.index)}</span><strong>${coord(m.i)}</strong>${icon('close')}`,
@@ -945,6 +949,7 @@ function optionalReward({ card, index, i, replaces }) {
   const detail = [
     card.id === 'uniques' && 'Only for a valuable unique',
     card.id === 'access' && 'Only if you plan to fight Atziri',
+    card.id === 'reward' && lacksRarity(state.board) && `Not worth it below ${rarityLimit()}% chest rarity`,
     replaces && 'Replaces ' + rooms[replaces].name,
   ]
     .filter(Boolean)
@@ -970,7 +975,7 @@ function rewardInstructions() {
       ? '<p>' + keepAccess('Don’t connect Royal Access until you can reach E1.') + '</p>'
       : ''
   const choices = optional.length
-    ? `<h3 class="order">${hint('Optional', 'Add a reward only if you want it. The tile suggestions update after each choice.')} · ${slots}</h3>` +
+    ? `<h3 class="order">${hint(moves.length ? 'Skip the rest' : 'Skip these', 'Want one anyway? Tap it to add it. The tile suggestions update after each choice.')} · ${slots}</h3>` +
       optional.map(optionalReward).join('')
     : ''
   return placed + warning + choices
@@ -1284,12 +1289,13 @@ function outsideLayout(i, card) {
   const target = state.phase === 'review' && view === 'plan' ? layoutOf(state) : null
   return !!target && !isMatch(target[i], card)
 }
-function placement(m, n, card) {
+function placement(m, n, card, note) {
   const exits = ['NE', 'SE', 'SW', 'NW'].filter((_, bit) => card.mask & (1 << bit))
   const extra = !m.side && outsideLayout(m.i, card)
   const hint = [
     card.source ? 'Use Uromoti first' : card.id === 'path' ? exits.join(' · ') : '',
     m.spare ? 'Only to sacrifice it' : extra ? (card.id === 'path' ? 'Temporary' : 'Spare room') : '',
+    note,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -1472,6 +1478,13 @@ function turnDetails(saved) {
 }
 
 const vaultNames = { reward: 'Kishara’s Vault', gems: 'Vault of Reverence' }
+const rarityLimit = () => vaultLimit({ ...atlasRules(state), layout: layoutOf(state) })
+const lacksRarity = (board) => chestRarity(board, atlasRules(state)) < rarityLimit()
+
+function whySaved(board, { id, wanted }) {
+  if (id !== 'reward' || wanted || !lacksRarity(board)) return savedUntil(true) + '.'
+  return `${savedUntil(rarityLimit())}. Your temple has ${chestRarity(board, atlasRules(state))}% now.`
+}
 
 function lootRow(board, indices, title, detail) {
   if (!indices.length) return ''
@@ -2082,7 +2095,7 @@ function inspect(i) {
   const neighbors = linked(b, i).map(coord)
   let status = neighbors.length ? 'Links · ' + neighbors.join(', ') : ''
   if (restricted.includes(c.id)) {
-    if (!reachable(b).has(i)) status = waits(c) ? 'Saved for Atziri.' : 'Saved for later.'
+    if (!reachable(b).has(i)) status = waits(c) ? 'Saved for Atziri.' : whySaved(b, c)
     else if (!c.locked)
       status = 'This room is connected. You can lose it when you leave, even if you skip it.'
   }
@@ -2366,7 +2379,7 @@ function showGuide() {
  <p><strong>Optional crafting.</strong> You can leave the Infuser and use the Masterwork Forge on matching gear at 20% quality. It can raise quality further or corrupt the item.</p>
  <p><strong>Atziri Rush.</strong> Take the fastest route to Atziri’s Vault. Pick up nearby rewards along the way.</p>
  <p><strong>Rarity.</strong> Alchemy Labs and Treasure Vaults boost monster item rarity. Smithies raise chest rarity. Sacrificial Chambers add rare chests. Tier IV Alchemy bosses drop extra Soul Cores, but the encounter can cost the Lab.</p>
- <p><strong>Restricted vaults.</strong> Loot Kishara’s Vault for currency and the Vault of Reverence for a random Lineage gem. Once connected, these vaults usually disappear on exit. No extra losses elsewhere are confirmed for opening them.</p>
+ <p><strong>Restricted vaults.</strong> Kishara’s Vault holds currency. Its chests get better with chest rarity, so with the Snake the solver saves it until your temple has 100%. In Custom it waits for most of what your layout can reach. The Vault of Reverence holds a random Lineage gem. Once connected, these vaults usually disappear on exit. No extra losses elsewhere are confirmed for opening them.</p>
  <p><strong>Room bonuses.</strong> Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Treasure Vaults, Corruption Chambers and Sacrificial Chambers.</p>
  <p><strong>Repeated rooms.</strong> Different tiers still count as the same room. Your best three copies count in full, the fourth counts half, the fifth a quarter and so on.</p>
  <p><strong>Room loss.</strong> Each run removes about a tenth of your tiles, loose ones first. Side rooms protect the rest. Boss kills take more. An ordinary Treasure Vault has one tier. Leave its central vault closed for a chance to keep the rarity bonus.</p>

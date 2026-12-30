@@ -10,6 +10,7 @@ import {
   markSpentUpgrades,
   options,
   place,
+  rewardGain,
   roomCards,
   royalAtRisk,
   tile,
@@ -17,7 +18,7 @@ import {
   turnCards,
   vulnerableSpies,
 } from './engine.mjs'
-import { buildOrder, layoutBoard } from './blueprint.mjs'
+import { buildOrder, layoutBoard, vaultLimit } from './blueprint.mjs'
 import { futureSnake, planSnake } from './snake-plan.mjs'
 import { entrance, isMatch, layoutStatus, layoutSupply } from './target.mjs'
 
@@ -315,7 +316,13 @@ function opening(board, remaining, goal) {
   return state
 }
 
-const worthIn = (goal, rules) => (state) => outlook(state, goal) + lootValue(totals(state.b, state.active, rules))
+function worthIn(goal, rules) {
+  const limit = vaultLimit({ ...rules, layout: goal.cells })
+  return (state) => {
+    const { b, active } = state
+    return outlook(state, goal) + lootValue(totals(b, active, rules)) + rewardGain(b, active, rules, limit)
+  }
+}
 
 export function layoutWorth(board, layout, rules) {
   const goal = goalFor(board, layout)

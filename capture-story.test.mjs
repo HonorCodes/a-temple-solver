@@ -389,12 +389,12 @@ test('rewards from the last visit are no news at the next one', () => {
 
 test('the second vault stays where it was announced', () => {
   const board = temple('D5:path D6:path E5-E8:path D7:garrison E4:architect')
-  const cards = ['access', 'reward', 'reward', 'tablets'].map((id) => ({ id }))
+  const cards = ['access', 'gems', 'gems', 'tablets'].map((id) => ({ id }))
   const encounter = { ...newEncounter('console', true), cards, tiles: ['C6', 'C7', 'F7'].map(at), review: true }
   const state = { ...initial(), atlasReady: true, phase: 'plan', board, encounter }
   const { moves } = planEncounter(state)
   assert.deepEqual(moves.map((m) => m.i), [at('C6'), at('C7')])
-  const { next } = understand(state, planEncounter(state), offer(['access', 'reward', 'tablets'], [], board.with(at('C6'), tile('reward'))))
+  const { next } = understand(state, planEncounter(state), offer(['access', 'gems', 'tablets'], [], board.with(at('C6'), tile('gems'))))
   assert.deepEqual(planEncounter(next).moves, moves.slice(1))
 })
 

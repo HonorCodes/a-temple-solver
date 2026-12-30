@@ -1,6 +1,6 @@
 import { rooms } from './rooms.mjs'
 import { adj, connects, coord, linked, pathAnchor, reachable } from './connections.mjs'
-import { eligible, place, start, tile } from './engine.mjs'
+import { chestRarity, eligible, place, start, tile } from './engine.mjs'
 import { baseRoom, entrance, parts, readCode, roomsIn, spots } from './target.mjs'
 
 export { blank, encodeLayout, parts, roomsIn } from './target.mjs'
@@ -28,6 +28,14 @@ export function layoutBoard(cells, cap = 3) {
   const boss = cells.indexOf('architect')
   if (boss >= 0) board[boss] = tile('architect')
   return board
+}
+
+const goodRarity = 100
+const mostOfIt = 0.8
+export function vaultLimit({ snake, layout, ...rules }) {
+  if (snake) return goodRarity
+  if (!layout) return 0
+  return Math.min(goodRarity, Math.floor(mostOfIt * chestRarity(layoutBoard(layout, rules.cap), rules)))
 }
 
 function survey(cells) {

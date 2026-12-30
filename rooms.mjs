@@ -124,7 +124,7 @@ export const rooms = {
   ),
   reward: room(
     'Currency Vault',
-    'Kishara’s Vault contains currency chests. Loot them as soon as you can reach them.',
+    'Kishara’s Vault contains currency chests. The more chest rarity your temple has, the better they get.',
   ),
   gems: room('Lineage Gems Vault', 'Vault of Reverence contains a Lineage Support Gem.'),
   augments: room('Augments Vault', 'Jiquani’s Vault contains a Rune Cache.'),

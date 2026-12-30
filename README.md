@@ -190,7 +190,7 @@ In level 75+ City areas, **History of the Precursors** offers a fourth Tablet sl
 | Monster item rarity | Alchemy Labs and ordinary Treasure Vaults raise rarity. |
 | Chest loot | Sacrificial Chambers add rare chests. Smithies improve chest rarity. |
 | Crafting items | Tier IV Smithy bosses drop extra Infusers. Tier IV Alchemy Lab bosses drop extra Soul Cores, but the encounter can cost the Lab. |
-| Currency and gems | Loot Kishara’s Vault for currency and the Vault of Reverence for a random Lineage Support Gem. |
+| Currency and gems | Loot Kishara’s Vault for currency once your chest rarity is high. The Vault of Reverence holds a random Lineage Support Gem. |
 
 Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Corruption Chambers, Treasure Vaults and Sacrificial Chambers.
 
@@ -235,9 +235,9 @@ Match the Architect’s Chamber during setup. When you connect it, the solver as
 
 1. Check the level range. Use **Before Doryani** for the early console without a fight. Royal Access requires level 75 or higher and only one can exist. Enable **Secrets of the Ancients** if you have that passive.
 2. Paste a screenshot with a card selected to fill in the offered cards and highlighted tiles. Or tap each offered card, once per copy, and mark the highlighted tiles **once for the whole hand**. You can edit the cards without losing your tile selection.
-3. Select **Solve rewards**. Check **Optional** before placing the numbered cards. Tap a reward to add it at the suggested tile. Tap it again to remove it. When the temple closes, mark the Architect’s tile, even if he stayed put.
+3. Select **Solve rewards** and place the numbered cards. If you want another one anyway, tap it under **Skip the rest** to add it at the suggested tile. Tap it again to remove it. When the temple closes, mark the Architect’s tile, even if he stayed put.
 
-Leave spare slots empty. Farming favors nearby currency and Lineage gems. After all 36 Atlas points, choose Royal Access under **Optional** if you want the fight. Rush prioritizes Royal Access, keeps Forest for the Atziri run and can add a vault along the way.
+Leave spare slots empty. Farming favors nearby currency and Lineage gems. After all 36 Atlas points, tap Royal Access under **Skip the rest** if you want the fight. Rush prioritizes Royal Access, keeps Forest for the Atziri run and can add a vault along the way.
 
 Check the unique on the **Ancient Reliquary Vault** card yourself. If you want it, add the vault before confirming.
 
@@ -248,6 +248,7 @@ Use these medallions **before opening the temple**.
 
 The Architect and his rewards can sit off the route. The board only flags disconnected ordinary rooms and Paths.
 
+- **Kishara’s Vault waits for chest rarity.** The more your temple has, the better its chests get. With the Snake the solver leaves the vault closed until you have 100%, unless it stands where your temple has to grow. In Custom it waits for most of what your layout can reach. Tap the vault to see how much you have.
 - **Kishara’s Vault and other restricted rooms** usually expire once accessible, even if you skip them. Your turn lists them under **Worth running** or **Loot this run**.
 - **Treasure Vault** comes from a normal hand. Clear the room and loot the side chests. Leave the central vault closed for a chance to keep the rarity bonus. Opening it triggers loss. A normal run can still remove a closed vault. Both vault types have one tier.
 

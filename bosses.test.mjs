@@ -89,6 +89,21 @@ test('Atziri still comes next when the Architect falls first', () => {
   assert.equal(alone.run.step, 'update')
 })
 
+test('a farm that skips Atziri still takes her along once the Architect is down', () => {
+  const rows = ['D7:commander:3', 'D6:garrison:3', 'C8:commander:3', 'F7:alchemy:3', 'F6:thaumaturge:3', 'G8:corruption:3', 'D5:commander:3', 'C6:commander:3']
+  const farm = running([both, ...rows].join(' '), { snake: false })
+  assert.equal(skipFight(farm.board, farm, 'atziri'), true)
+  assert.equal(skipFight(farm.board, { ...farm, run: { ...farm.run, architectDefeated: true } }, 'atziri'), false)
+})
+
+test('a reload never brings a dead Atziri back', () => {
+  const next = beaten(running(both, { rush: true }))
+  assert.equal(restore(JSON.stringify(next)).run.step, 'architect')
+  const gone = { ...next, board: next.board.with(at('F5'), null) }
+  assert.equal(beginRun(gone.board, gone).step, 'atziri', 'the road to her still stands')
+  assert.equal(restore(JSON.stringify(gone)).run.step, 'update')
+})
+
 test('his console can be pasted before or after her fight', () => {
   const state = running(both, { rush: true })
   for (const at of [state, beaten(state)]) {
