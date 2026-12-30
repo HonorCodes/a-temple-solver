@@ -481,6 +481,42 @@ test('cards he typed himself never book a turn by mistake', () => {
   assert.equal(turnAfter(waiting, whole), 7, 'cards he was still typing')
 })
 
+test('cards and medallions he never typed still count for the turn', () => {
+  const whole = hand('garrison', 'armoury', 'smithy', 15, 'alchemy', 'commander')
+  const typing = (cards) => ({ ...reviewing(farm, cards, []), typed: true, solved: true })
+  const shown = (state, bag) => {
+    const { next, note, plan } = understand(state, planTurn(state), photo(state.board, whole, bag))
+    assert.deepEqual([next.turn, next.hand, next.typed, note], [7, whole, false, 'Updated from your screenshot.'])
+    const { moves, spend } = plan ?? planTurn(next)
+    return { moves, spend }
+  }
+  const told = (bag) => {
+    const { moves, spend } = planTurn(reviewing(farm, whole, bag))
+    return { moves, spend }
+  }
+  assert.equal(told([]).moves.length, 6)
+  for (const typed of [whole.slice(0, 2), whole.slice(0, 5), []])
+    assert.deepEqual(shown(typing(typed), []), told([]), typed.length + ' cards typed')
+  assert.equal(told(['upgrade']).spend.length, 1)
+  assert.deepEqual(shown(typing(whole), ['upgrade']), told(['upgrade']))
+  assert.deepEqual(shown({ ...typing(whole), typed: false }, ['upgrade']), told(['upgrade']), 'the first picture cut the medallions off')
+  const read = reviewing(farm, whole, ['reward', 'extra'])
+  const misread = understand(read, planTurn(read), photo(read.board, whole, ['reward', 'waystone'])).next
+  assert.deepEqual([misread.inventory, !!misread.begun], [['reward', 'waystone'], true], 'one other medallion doesn’t start the turn over')
+})
+
+test('a picture that matches the typed cards counts from then on', () => {
+  const cards = hand('garrison', 'armoury', 'smithy', 15, 'alchemy', 'commander')
+  const typed = { ...reviewing(farm, cards, []), typed: true, solved: true }
+  const plan = planTurn(typed)
+  const same = understand(typed, plan, photo(typed.board, cards, []))
+  assert.deepEqual([same.next.typed, same.next.hand, same.note], [false, cards, 'Your cards match the screenshot.'])
+  assert.equal(same.plan, plan)
+  assert.equal(understand(typed, plan, photo(typed.board, null, [])).next, typed, 'a picture without cards says nothing about them')
+  const later = photo(temple('E5-E8:path D8:golem A2:architect'), [...cards.slice(0, 4), ...hand('synth', 'surgeon')], [])
+  assert.equal(understand(same.next, plan, later).next.turn, 8, 'four cards came again and two rooms are gone')
+})
+
 test('his first picture after the example starts his own temple', () => {
   const example = { ...demo(), rush: true, phase: 'review', solved: true, turn: 2, farm: { ...demo().farm, history: [{ before: 1, sent: 2, kept: 2 }] } }
   const own = temple(farm)
@@ -494,11 +530,13 @@ test('his first picture after the example starts his own temple', () => {
 })
 
 test('a temple of another character is not a turn with many losses', () => {
-  const state = reviewing('E4-E8:path D8:golem F8:garrison D7:commander F6:armoury G6:smithy D5:vault A2:architect', hand('garrison'), ['lock'])
+  const layout = 'E4-E8:path D8:golem F8:garrison D7:commander F6:armoury G6:smithy D5:vault A2:architect'
+  const state = reviewing(layout, hand('garrison'), ['lock'], { waystones: { active: 4, limit: 6, remaining: 3 } })
   const other = temple('D9:path C9-C5:path B5:golem B6:garrison A6:commander D5:synth D6:surgeon H4:alchemy I4:thaumaturge I1:architect')
   const { next, note } = understand(state, planTurn(state), photo(other, fresh, null))
   assert.match(note, /^Read \d+ tiles and 6 cards\.$/)
   assert.deepEqual([next.turn, next.inventory, next.farm.history.length], [7, [], 0])
+  assert.deepEqual(next.waystones, { active: 0, limit: 6, remaining: 10 })
 })
 
 test('rooms he never placed are not lost, and cards he put elsewhere are not missing turns', () => {

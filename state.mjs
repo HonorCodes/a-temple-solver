@@ -267,6 +267,7 @@ export const emptyTemple = (state) => ({
   board: start(),
   hand: [],
   inventory: [],
+  waystones: waystoneSettings({ limit: state.waystones.limit }),
   phase: 'setup',
   run: null,
   encounter: null,

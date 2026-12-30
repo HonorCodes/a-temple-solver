@@ -126,7 +126,7 @@ function readTurn(state, plan, picture) {
 function matchesTyped({ hand: typed }, { cards, shown, placed, hand, gone }, bought) {
   const absent = without(hand.map(kind), shown).length
   const tooMany = cards.length + placed.length > fullHand + bought
-  return !tooMany && absent * 2 < typed.length && (gone < 2 || typed.length > 2)
+  return !tooMany && (!typed.length || absent * 2 < typed.length) && (gone < 2 || typed.length > 2)
 }
 
 function isSameTurn(state, plan, read) {
@@ -235,7 +235,7 @@ function bagLeft(state, picture, { placed }, upgrades) {
 }
 
 function sameTurn(state, plan, picture, read) {
-  const { cards, rerolled, seen, added } = read
+  const { cards, rerolled, seen, added, strange, found, used } = read
   const shown = cards ?? read.hand
   const open = shown.filter((c) => !c).length
   const missing = rerolled ? [] : without(read.hand.map(kind), shown.filter(Boolean).map(kind))
@@ -258,7 +258,8 @@ function sameTurn(state, plan, picture, read) {
     inventory: bag.items,
   })
   if (taken === state) return null
-  if (essence(taken) === essence(state)) return { next: state, note: 'Nothing new since your last screenshot.' }
+  if (essence(taken) === essence(state))
+    return { next: state, note: state.typed && cards ? 'Your cards match the screenshot.' : 'Nothing new since your last screenshot.' }
   const placed = added.length + covered.length
   const next = {
     ...taken,
@@ -267,7 +268,8 @@ function sameTurn(state, plan, picture, read) {
     skipReroll: state.skipReroll && !rerolled,
     turnStart: state.turnStart ?? (placed || rerolled ? forecast(state.board).count : null),
   }
-  const rest = rerolled ? null : restOfTurn(state, plan, next)
+  const incomplete = (state.typed && strange > 0) || (found > 0 && (state.typed || !used.length))
+  const rest = rerolled || incomplete ? null : restOfTurn(state, plan, next)
   next.begun = rest ? (state.begun ?? beginning(state)) : null
   return { next, note: turnNote(state, next, read, placed), plan: rest }
 }
@@ -469,8 +471,9 @@ export function understand(current, plan, picture) {
     return { next: state, note: 'You already used this screenshot. Take a new one.' }
   const story = tell(state, plan, picture)
   if (!story?.next) return story
-  const next = story.next === state ? state : remember(story.next, print, picture.hand)
-  return { ...story, next, note: story.note + unseen(next, picture) }
+  const confirmed = story.next === state && state.typed && picture.hand ? { plan } : null
+  const next = story.next === state && !confirmed ? state : remember(story.next, print, picture.hand)
+  return { ...story, ...confirmed, next, note: story.note + unseen(next, picture) }
 }
 
 function tell(state, plan, picture) {
