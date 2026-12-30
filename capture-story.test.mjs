@@ -234,7 +234,7 @@ test('the first picture sets up the temple and goes straight to the plan', () =>
 })
 
 test('a step that is done stays done when the cursor covers it', () => {
-  const state = reviewing(farm, hand('garrison', 'armoury', 'commander', 15), ['lock'])
+  const state = reviewing(farm, hand('garrison', 'armoury', 'commander', 15), ['lock'], { snake: false })
   const plan = planTurn(state)
   const [first] = plan.moves
   const board = playMoves(state, plan.cards, [first])
@@ -390,11 +390,11 @@ test('rewards from the last visit are no news at the next one', () => {
 test('the second vault stays where it was announced', () => {
   const board = temple('D5:path D6:path E5-E8:path D7:garrison E4:architect')
   const cards = ['access', 'reward', 'reward', 'tablets'].map((id) => ({ id }))
-  const encounter = { ...newEncounter('console', true), cards, tiles: ['F7', 'D4', 'G7'].map(at), review: true }
+  const encounter = { ...newEncounter('console', true), cards, tiles: ['C6', 'C7', 'F7'].map(at), review: true }
   const state = { ...initial(), atlasReady: true, phase: 'plan', board, encounter }
   const { moves } = planEncounter(state)
-  assert.deepEqual(moves.map((m) => m.i), [at('F7'), at('D4')])
-  const { next } = understand(state, planEncounter(state), offer(['access', 'reward', 'tablets'], [], board.with(at('F7'), tile('reward'))))
+  assert.deepEqual(moves.map((m) => m.i), [at('C6'), at('C7')])
+  const { next } = understand(state, planEncounter(state), offer(['access', 'reward', 'tablets'], [], board.with(at('C6'), tile('reward'))))
   assert.deepEqual(planEncounter(next).moves, moves.slice(1))
 })
 

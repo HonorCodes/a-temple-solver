@@ -1,14 +1,12 @@
-import { adj, connects, direction, linked, looseTiles, pathAnchor, reachable } from './connections.mjs'
+import { adj, connects, direction, linked, pathAnchor, reachable } from './connections.mjs'
 import { rooms, offered } from './rooms.mjs'
 import {
-  afterRun,
   atlasRules,
   eligible,
+  expectedLoss,
   finishPlacements,
-  forecast,
   isCrowded,
   lootValue,
-  lossRate,
   markSpentUpgrades,
   options,
   place,
@@ -20,7 +18,8 @@ import {
   vulnerableSpies,
 } from './engine.mjs'
 import { buildOrder, layoutBoard } from './blueprint.mjs'
-import { entrance, isMatch, layoutStatus, layoutSupply, roomsIn } from './target.mjs'
+import { futureSnake, planSnake } from './snake-plan.mjs'
+import { entrance, isMatch, layoutStatus, layoutSupply } from './target.mjs'
 
 const readyWorth = [11, 6, 3, 1.5]
 const roomWorth = 110
@@ -228,15 +227,9 @@ function targetMoves(state, cards, goal, cap) {
   return next
 }
 
-function expectedLoss({ b, active }, { cells }) {
-  const loose = looseTiles(b, active)
-  const own = loose.filter((i) => isMatch(cells[i], b[i])).length
-  const lost = active.size * lossRate
-  return own * Math.min(1, lost / loose.length) + Math.max(0, lost - loose.length)
-}
-
 function outlook(state, goal) {
-  return (state.outlook ??= state.score - roomWorth * expectedLoss(state, goal))
+  const isOwn = (i) => isMatch(goal.cells[i], state.b[i])
+  return (state.outlook ??= state.score - roomWorth * expectedLoss(state, isOwn))
 }
 
 function exposesSpy({ b, active, moves }, cap) {
@@ -401,24 +394,10 @@ function layoutPlan(board, hand, inventory, layout, farm, rules) {
   return reroll ? plan : finishPlacements(plan, inventory, farm, { ...rules, layout: layout.cells })
 }
 
-function futureBoard({ board, farm, used, architectDefeated }, cells, rules) {
-  let next = afterRun(board, { ...rules, used, architectDefeated }).board
-  const steps = []
-  for (const i of buildOrder(cells) ?? roomsIn(cells)) {
-    if (next[i] || forecast(next, farm).count >= farm.target) continue
-    const card = tile(cells[i])
-    next = place(next, i, card, rules.cap)
-    steps.push({ index: steps.length, i, card })
-  }
-  return { board: next, steps }
-}
-
 export function followLayout(state, layout) {
   const rules = atlasRules(state)
-  if (!state.hand)
-    return state.custom
-      ? { board: layoutBoard(layout.cells, rules.cap), steps: [] }
-      : futureBoard(state, layout.cells, rules)
+  if (layout.arms) return state.hand ? planSnake(state, layout) : futureSnake(state, rules)
+  if (!state.hand) return { board: layoutBoard(layout.cells, rules.cap), steps: [] }
   if (state.skipReroll) rules.skipReroll = true
   return layoutPlan(markSpentUpgrades(state.board), state.hand, state.inventory, layout, state.farm, rules)
 }

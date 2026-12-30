@@ -43,8 +43,10 @@ const own =
   'F5:golem:2 G5:smithy:2 I3:uniques I5:reward G7:armoury D8:synth F8:spymaster G8:legion:4'
 
 test('a temple in the making names three rooms close to its road instead of all nineteen', () => {
-  const list = run(own, { inventory: ['add:golem', 'add:synth', 'add:generator', 'add:golem'] })
+  const bag = { inventory: ['add:golem', 'add:synth', 'add:generator', 'add:golem'] }
+  const list = run(own, bag)
   assert.equal(named(list), 'F8 G8 F5')
+  assert.equal(named(run(own, bag, 'loose')), 'F8 G8 F5')
   assert.equal(cleared(list), 'F8 G8 F5')
   assert.equal(list.boss, undefined)
   assert.equal(reason(list, 'F8'), 'Can drop Quipolatl or Uromoti.')

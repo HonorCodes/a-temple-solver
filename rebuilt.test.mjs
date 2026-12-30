@@ -3,8 +3,6 @@ import assert from 'node:assert/strict'
 import { adj, coord, direction, matchExits, rebuild, unsureAnchors } from './connections.mjs'
 import { defaultFarm, eligible, layoutFor, options, paths, place, reachable, start, tile } from './engine.mjs'
 import { applyCapture, storedTile } from './capture-state.mjs'
-import { layoutCells, chooseLayout } from './layouts.mjs'
-import { encodeLayout } from './target.mjs'
 import {
   beginRun,
   completeRun,
@@ -113,7 +111,7 @@ test('a Path that lost its unused exits was rebuilt', () => {
 test('choosing the old exits again takes the mark back', () => {
   const board = photo(beforeArchitect)
   const wrong = matchExits(board, board[at('E3')], at('E3'), straight)
-  assert.deepEqual(wrong, { ...rebuilt(straight), road: true })
+  assert.deepEqual(wrong, rebuilt(straight))
   assert.equal(matchExits(board, wrong, at('E3'), 15), board[at('E3')])
   const mark = rebuilt(straight | SE)
   assert.equal(matchExits(board, mark, at('E5'), straight | SE), mark)
@@ -242,7 +240,7 @@ test('green tiles can clear a wrong mark until the temple is entered again', () 
   }
 })
 
-test('the road a run rebuilt does not count as lost rooms and never ends a new Snake', () => {
+test('a screenshot marks rebuilt road and rooms that turned into Paths, and the Snake goes on', () => {
   const names = ['A7', 'A8', 'A9', 'B9', 'C9', 'D9']
   const lay = (card) => photo({ ...Object.fromEntries(names.map((name) => [name, card])), F4: tile('architect') })
   const dark = Object.fromEntries(names.map((name) => [at(name), rebuilt(15)]))
@@ -252,13 +250,13 @@ test('the road a run rebuilt does not count as lost rooms and never ends a new S
   }
   const road = reload(lay(15))
   assert.deepEqual(marked(road.board), names)
-  assert.ok(layoutFor(road))
+  assert.ok(layoutFor(road).arms.some(({ tiles, built }) => tiles.length > built))
   const lost = applyCapture(updating(lay(tile('smithy'))), {
     board: Object.fromEntries(names.map((name) => [at(name), tile('path')])),
   })
   const rooms = reload(current(lost))
   assert.deepEqual(marked(rooms.board), names)
-  assert.equal(layoutFor(rooms), null, 'six lost rooms do')
+  assert.ok(layoutFor(rooms).arms.some(({ tiles, built }) => tiles.length > built))
 })
 
 test('a new shape for a rebuilt tile keeps what is known about it', () => {
@@ -266,7 +264,7 @@ test('a new shape for a rebuilt tile keeps what is known about it', () => {
   const shaped = (name) => editTile(board, at(name), tile('path', 1, straight), 4)[at(name)]
   assert.deepEqual(shaped('E8'), rebuild(tile('path', 1, straight)))
   assert.deepEqual(shaped('E7'), rebuilt(straight))
-  assert.deepEqual(rebuild({ ...tile('path'), proven: true }), { ...rebuilt(15), road: true })
+  assert.deepEqual(rebuild({ ...tile('path'), proven: true }), rebuilt(15))
 })
 
 test('only Paths that rely on older road tiles can be refused', () => {
@@ -311,16 +309,15 @@ test('a refused Path keeps the steps before it and gives back the other cards', 
   const hand = [tile('path', 1, NE | SE | NW), tile('path', 1, NE | SE), tile('smithy')]
   const state = { ...initial(), farm: defaultFarm, phase: 'review', turn: 9, board, hand }
   const plan = planTurn(state)
-  assert.deepEqual(placed(plan), ['path@D9', 'smithy@C9', 'path@F8'])
-  assert.deepEqual(unsureMoves(state, plan).map(coord), ['F8'])
+  assert.deepEqual(placed(plan), ['smithy@D9', 'path@F8', 'path@D8'])
+  assert.deepEqual(unsureMoves(state, plan).map(coord), ['F8', 'D8'])
   const next = { ...state, ...refuse(state, plan, at('F8')) }
-  assert.deepEqual(next.hand, [hand[0]])
-  assert.equal(next.board[at('C9')].id, 'smithy')
-  assert.equal(next.board[at('D9')].proven, true)
+  assert.deepEqual(next.hand, hand.slice(0, 2))
+  assert.equal(next.board[at('D9')].id, 'smithy')
   assert.equal(next.board[at('E8')].converted, true)
   assert.equal(next.board[at('F8')], null)
   assert.equal(next.turnStart, 0)
-  assert.ok(!placed(planTurn(next)).includes('path@F8'))
+  assert.ok(!placed(planTurn(next)).some((move) => ['path@F8', 'path@D8'].includes(move)))
   assert.equal(refuse(state, plan, at('D9')), null)
   assert.equal(refuse(state, plan, at('F7')), null)
 })
@@ -333,6 +330,7 @@ test('a refused Path only spends the medallion rooms placed before it', () => {
   const both = refuse(state, plan([1, 'F9'], [2, 'D9'], [0, 'E6']), at('E6'))
   assert.deepEqual(both.inventory, ['waystone'])
   assert.deepEqual(both.hand, state.hand)
+  assert.equal(both.board[at('D9')].proven, true)
   const none = refuse(state, plan([0, 'E6'], [1, 'F9'], [2, 'D9']), at('E6'))
   assert.deepEqual(none.inventory, state.inventory)
   assert.equal('turnStart' in none, false)
@@ -393,7 +391,7 @@ test('no strategy places a Path or Generator where the game refuses it', () => {
   let seed = 7
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n
   const rooms = ['garrison', 'commander', 'armoury', 'smithy', 'golem', 'generator', 'alchemy', 'synth']
-  const snake = encodeLayout(layoutCells(chooseLayout(layout({ C2: tile('architect') }), at('C2')).plan))
+  const snake = 'TS11B5h4FJRVXI1RAhL3JqwEEKtvWsuYsoLT7ZIZB9C5Q4o9QmCjZVg0tZNN'
   for (const mode of [{ rush: true }, { smithies: true }, {}, { snake: false }, { custom: true, layout: snake }])
     for (let game = 0; game < 6; game++) {
       const board = layout({ C2: tile('architect') })

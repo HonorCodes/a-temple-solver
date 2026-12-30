@@ -13,7 +13,6 @@ import {
   roomsIn,
   takeRoom,
 } from './blueprint.mjs'
-import { chooseLayout } from './layouts.mjs'
 import { adj, coord, eligible, options, place, reachable, start, tile } from './engine.mjs'
 
 const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
@@ -25,15 +24,14 @@ function draw(text) {
     return next
   }, blank())
 }
-function snake() {
-  const board = start()
-  board[32] = tile('architect')
-  const { route } = chooseLayout(board, 32).plan
-  const cells = blank()
-  for (const [i, id] of route) cells[i] = id
-  cells[32] = 'architect'
-  return cells
-}
+const snake = () => draw(`
+  D9:golem C9:smithy B9:golem A9:smithy A8:golem A7:smithy A6:golem A5:smithy A4:golem A3:smithy A2:golem
+  A1:smithy B1:armoury C1:garrison D1:spymaster E1:garrison F1:armoury G1:garrison H1:spymaster I1:garrison
+  I2:armoury I3:garrison I4:spymaster I5:garrison I6:armoury I7:garrison I8:commander I9:garrison H9:commander
+  G9:garrison G8:armoury H8:alchemy H7:thaumaturge H6:corruption H5:sacrifice H4:thaumaturge H3:alchemy
+  H2:armoury G2:garrison F2:commander E2:garrison D2:commander C2:garrison B2:armoury B3:alchemy
+  B4:thaumaturge C4:alchemy D4:thaumaturge E4:alchemy F4:architect
+`)
 function randomLayout(seed, size) {
   let s = seed
   const random = () => (s = (s * 48271) % 2147483647) / 2147483647

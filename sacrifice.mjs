@@ -15,6 +15,7 @@ import {
   tile,
 } from './engine.mjs'
 import { layoutWorth } from './planner.mjs'
+import { snakeJudge } from './snake-plan.mjs'
 import { restricted } from './rooms.mjs'
 import { bossRoute, roadWorth } from './rush.mjs'
 import { fits, layoutStatus } from './target.mjs'
@@ -89,6 +90,7 @@ function layoutJudge(state, plan, layout, rules, raises) {
 
 function judge(state, plan, layout, rules, raises) {
   if (state.rush) return roadWorth(plan.board, raises)
+  if (layout?.arms) return snakeJudge(plan.board, rules)
   if (layout) return layoutJudge(state, plan, layout, rules, raises)
   return farmWorth(plan.board, state.farm, rules)
 }

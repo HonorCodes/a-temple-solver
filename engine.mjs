@@ -14,17 +14,8 @@ import {
   pairedRoom,
   needsConnection,
 } from './connections.mjs'
-import { chooseLayout, layoutCells } from './layouts.mjs'
+import { cellsOf, findSnake } from './snake.mjs'
 import { isMatch, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
-import {
-  bridgeReserve,
-  profileFor,
-  snakeFit,
-  describeChain,
-  preservesChain,
-  extendChain,
-  obsoletePath,
-} from './snake.mjs'
 export { coord, adj, connects, canExtendFrom, direction, linked, reachable }
 
 export const start = () => Array.from({ length: 81 }, (_, i) => (i === 76 ? tile('path') : null))
@@ -118,7 +109,7 @@ export function afterRun(
   return { board: result, changes, avoid, spies, retention }
 }
 
-export const lossRate = 1 / 8
+const lossRate = 1 / 8
 export const labels = {
   packs: 'Monster packs',
   rare: 'Rare monsters',
@@ -209,9 +200,8 @@ export function forecast(board, farm = defaultFarm, active = reachable(board)) {
     count >= farm.target || restoring ? 'Farming' : count >= farm.target * 0.4 ? 'Developing' : 'Building'
   return { count, rebuild, runs, maps, stage }
 }
-function pathBudget(board, farm, count, snake) {
-  const placed = board.filter((c, i) => i !== 76 && c?.id === 'path').length
-  const paths = snake?.plan.forges && !snake.adaptive ? snake.strayPaths : placed
+function pathBudget(board, farm, count) {
+  const paths = board.filter((c, i) => i !== 76 && c?.id === 'path').length
   const spare = board.length - 1 - Number(board.some((c) => c?.id === 'architect')) - farm.target
   const recent = farm.history.slice(-3)
   const stalled = recent.length === 3 && recent.every((r) => r.kept <= r.before)
@@ -221,41 +211,19 @@ function pathBudget(board, farm, count, snake) {
   return { paths, spare, crowded }
 }
 
-export function snakeProfile(board, active, farm, rules, cards = []) {
-  if (!rules.snake) return null
-  const boss = board.findIndex((c) => c?.id === 'architect')
-  const chain = profileFor(board, active, farm, boss, chooseLayout(board, boss, cards))
-  if (chain.relocating && !chain.plan.forges) chain.relocating = !valuableFarm(board, farm, rules)
-  return chain
-}
-
-export function chainFor(board, state) {
-  const rules = atlasRules(state)
-  if (!rules.snake) return null
-  const cards = turnCards(state.phase === 'review' ? [] : (state.hand ?? []), state.inventory ?? [])
-  return snakeProfile(board, reachable(board), state.farm ?? defaultFarm, rules, cards)
-}
-
-const followsSnake = (chain) => !!chain && !chain.adaptive && !chain.plan.forges
-
 export function layoutFor(state) {
-  const { board, hand, inventory, farm } = state
+  const { board, farm } = state
   const custom = layoutOf(state)
   if (custom) return { cells: custom, moveBoss: layoutStatus(board, custom).moveBoss, keepHome: true }
-  const cards = turnCards(hand ?? [], inventory ?? [])
-  const chain = snakeProfile(board, reachable(board), farm ?? defaultFarm, atlasRules(state), cards)
-  if (!followsSnake(chain)) return null
-  return { cells: layoutCells(chain.plan), moveBoss: chain.relocating, keepHome: chain.relocating }
-}
-
-export function snakeGuide(board, state) {
-  return describeChain(chainFor(board, state), board)
+  const rules = atlasRules(state)
+  if (!rules.snake) return null
+  const snake = findSnake(board)
+  return { ...snake, cells: cellsOf(board, snake), moveBoss: snake.stray && !valuableFarm(board, farm, rules) }
 }
 
 export function farmingReserve(board, state) {
   if (state.smithies) return forgeSupply
-  if (state.custom) return layoutSupply(board, layoutOf(state) ?? [])
-  return bridgeReserve(chainFor(board, { ...state, rush: false }))
+  return state.custom ? layoutSupply(board, layoutOf(state) ?? []) : {}
 }
 
 const manyPaths = 10
@@ -264,7 +232,7 @@ export function recoveryPlan(board, farm = defaultFarm, rules = {}) {
   const active = reachable(board)
   const { count, rebuild } = forecast(board, farm, active)
   if (count >= farm.target || royalAtRisk(board, active)) return null
-  const { paths, spare } = pathBudget(board, farm, count, snakeProfile(board, active, farm, rules))
+  const { paths, spare } = pathBudget(board, farm, count)
   if (spare < 0) return { action: 'goal' }
   const rewards = exposedRewards(board, active).length
   const roomToGrow = [...options(board, active)].some(([i, near]) =>
@@ -276,7 +244,7 @@ export function recoveryPlan(board, farm = defaultFarm, rules = {}) {
   return rebuild > rewards ? { action: 'full' } : null
 }
 
-function hasPathOpening(board, active) {
+export function hasPathOpening(board, active) {
   for (const i of active) if (pathAnchor(board[i]) && adj[i].some((j) => !board[j])) return true
   return false
 }
@@ -463,13 +431,14 @@ function smithyValue(board, active, mods) {
   return value
 }
 
-function farmValue(board, active, rules) {
+export function farmValue(board, active, rules) {
   const mods = totals(board, active, rules)
   if (rules.smithies) return smithyValue(board, active, mods)
+  const [infuser, extraDrops] = rules.snake ? [57, 23] : [5, 13]
   let score = lootValue(mods)
   for (const i of active) {
     const c = board[i]
-    if (c.id === 'smithy' && c.t >= 3) score += c.t === 4 ? 18 : 5
+    if (c.id === 'smithy' && c.t >= 3) score += infuser + (c.t === 4 ? extraDrops : 0)
     if (c.id === 'alchemy' && c.t >= 3 && linked(board, i).length > 1) score -= 12
   }
   return score
@@ -666,7 +635,7 @@ export function adjustTiers(before, layout, cap = 3, edits = {}) {
     const old = before[i]
     if (c?.id !== 'path' || !old || i === 76 || c.converted !== undefined) return recordedRoom(c)
     if (old.id !== 'path') return { ...c, converted: true }
-    return old.converted ? { ...c, converted: true, ...(old.road ? { road: true } : {}) } : c
+    return old.converted ? { ...c, converted: true } : c
   })
   function adjust(i, oldPower, newPower) {
     const c = next[i]
@@ -809,8 +778,7 @@ function moves(state, cards, limit, farm) {
       const onward = adj[i].filter((j) => !b[j]).length
       const end = near.some((j) => connects(card, b[j], i, j) && linked(b, j).length + Number(j === 76) <= 1)
       const join = adj[i].some((j) =>
-        !active.has(j) && needsConnection(b[j]) && (!state.snake || state.snake.repair.get(j) === 0) &&
-        connects(card, b[j], i, j),
+        !active.has(j) && needsConnection(b[j]) && connects(card, b[j], i, j),
       )
       const loot = adj[i].reduce((sum, j) => sum + (active.has(j) ? 0 : rewardWorth(b[j])), 0)
       const unlocksConsole = !active.has(boss) && adj[i].includes(boss)
@@ -831,11 +799,7 @@ function moves(state, cards, limit, farm) {
         fit + loot + upgrades * 4 + Number(end) * 3 + Number(bridge) * 10 + onward - (degree - 1) * 2
       const tail = state.moves.at(-1)?.i
       const continues = tail !== undefined && near.includes(tail) && connects(card, b[tail], i, tail)
-      const chain = snakeFit(state.snake, b, active, card, i, end, near, join)
-      if (!Number.isFinite(chain)) continue
-      const bends =
-        chain +
-        (route && !state.snake ? (continues ? 22 : 0) + (end ? 12 : 0) - Math.max(0, degree - 1) * 48 : 0)
+      const bends = route ? (continues ? 22 : 0) + (end ? 12 : 0) - Math.max(0, degree - 1) * 48 : 0
       choices.push({ i, rank: rank + bends, degree, end, onward, join, bridge, bends, upgrades })
     }
     choices.sort((a, b) => b.rank - a.rank)
@@ -901,10 +865,6 @@ function moves(state, cards, limit, farm) {
         remaining: state.remaining.filter((n) => n !== index),
         moves: [...state.moves, { index, i }],
         extra,
-        snake: extendChain(state.snake, next, access),
-        reconnected: join && state.snake
-          ? [...access].filter((j) => state.snake.repair.get(j) === 0 && !utility.has(next[j].id)).length
-          : state.reconnected,
         policy,
         rules,
         stored,
@@ -934,19 +894,11 @@ function closesLoop(board, i) {
   }
   return false
 }
-function safeChain(state, preview = false) {
-  const { snake, b, active, rules } = state
-  if (!preservesChain(snake, b)) return false
-  if (!snake || preview) return true
-  return vulnerableSpies(b, active, rules.cap).every((i) => snake.exposed.includes(i))
-}
-
 function growthMove(state, cards, candidates) {
   for (const next of candidates) {
     const { index, i } = next.moves[0]
     const card = cards[index]
-    if (card.source || !safeChain(next)) continue
-    if (state.snake && next.score < state.score - 10) continue
+    if (card.source) continue
     if (next.modifiers < state.modifiers || next.remainingCost > state.remainingCost) continue
     if (closesLoop(next.b, i) || !canKeepGrowing(next)) continue
     if (
@@ -964,21 +916,16 @@ function growthMove(state, cards, candidates) {
       return { ...next, extension: 'space' }
   }
 }
-function searchStart(board, cards, farm, rules, goal = farm) {
+function searchStart(board, cards, farm, rules) {
   const active = reachable(board)
   const modifiers = lastingValue(board, active, rules)
   const policy = farm ? priorities(board, active, farm, rules) : null
-  const chain = goal ? snakeProfile(board, active, goal, rules, cards) : null
-  const snake = chain && { ...chain, adaptive: chain.adaptive || !chain.plan.forges }
-  if (snake) snake.exposed = vulnerableSpies(board, active, rules.cap)
-  if (snake && policy && !snake.adaptive) policy.seekConsole = snake.relocating
   const remainingCost = farm ? effort(board, active, farm, policy) : 0
   return {
     b: board,
     active,
     remaining: cards.flatMap((card, i) => (offered.includes(card.id) ? [i] : [])),
     moves: [],
-    snake,
     extra: 0,
     policy,
     rules,
@@ -1003,18 +950,13 @@ function diverseHands(choices, width) {
   return leaders.concat(rest.slice(0, width - leaders.length))
 }
 
-function comparePlans(a, b) {
-  return (b.snake?.restored ?? 0) - (a.snake?.restored ?? 0) ||
-    (b.reconnected ?? 0) - (a.reconnected ?? 0) || b.score - a.score
-}
-
-function search(board, cards, width, depth, farm, rules, goal = farm) {
+function search(board, cards, width, depth, farm, rules) {
   const route = !farm
-  let best = searchStart(board, cards, farm, rules, goal)
+  let best = searchStart(board, cards, farm, rules)
   const diversify = farm && (rules.smithies || best.policy.keepOpen)
   let beam = [best]
   for (let d = 0; d < depth; d++) {
-    const next = beam.flatMap((s) => moves(s, cards, route ? 3 : 7, farm)).sort(comparePlans)
+    const next = beam.flatMap((s) => moves(s, cards, route ? 3 : 7, farm)).sort((a, b) => b.score - a.score)
     if (!next.length) break
     const seen = new Set()
     beam = []
@@ -1026,13 +968,7 @@ function search(board, cards, width, depth, farm, rules, goal = farm) {
       if (beam.length === (diversify ? width * 5 : width)) break
     }
     if (diversify) beam = diverseHands(beam, width)
-    const safe = next.find(
-      (s) =>
-        comparePlans(s, best) < 0 &&
-        !royalAtRisk(s.b, s.active) &&
-        safeChain(s, route) &&
-        canKeepGrowing(s),
-    )
+    const safe = next.find((s) => s.score > best.score && !royalAtRisk(s.b, s.active) && canKeepGrowing(s))
     if (safe) best = safe
   }
   return best
@@ -1061,7 +997,7 @@ export function raiseRoom(board, i, cap) {
   return upgradeOrder(board[i]) < 2 ? adjustTiers(board, next, cap) : next
 }
 
-function upgradeTarget(board, active, rules, spies, chain) {
+function upgradeTarget(board, active, rules, spies) {
   const { cap } = rules
   const farmingValue = (layout) => farmValue(layout, active, rules)
   const base = farmingValue(board)
@@ -1071,8 +1007,6 @@ function upgradeTarget(board, active, rules, spies, chain) {
     if (c.upgraded || c.locked || spies.includes(i) || c.t >= Math.min(cap, rooms[c.id].max)) continue
     if (rules.smithies && c.id === 'smithy' && c.t < 2) continue
     if (rules.layout && !isMatch(rules.layout[i], c)) continue
-    if (chain && c.id === 'alchemy' && c.t === 2 && (chain.core.has(i) || linked(board, i).length > 1))
-      continue
     const next = raiseRoom(board, i, cap)
     if (
       rules.smithies &&
@@ -1094,20 +1028,20 @@ function upgradeTarget(board, active, rules, spies, chain) {
   return best?.i
 }
 
-export function roomToRaise(board, farm, rules) {
+export function roomToRaise(board, rules) {
   const marked = markSpentUpgrades(board)
   const active = reachable(marked)
   const spies = vulnerableSpies(marked, active, rules.cap)
-  return upgradeTarget(marked, active, rules, spies, snakeProfile(marked, active, farm, rules))
+  return upgradeTarget(marked, active, rules, spies)
 }
 
-function planUpgrades(board, active, inventory, rules, spies, chain) {
+function planUpgrades(board, active, inventory, rules, spies) {
   const { cap } = rules
   const copies = inventory.flatMap((item, n) => (item === 'upgrade' ? [n] : []))
   let layout = board
   let targets = []
   while (targets.length < copies.length) {
-    const pick = upgradeTarget(layout, active, rules, spies, chain)
+    const pick = upgradeTarget(layout, active, rules, spies)
     if (pick === undefined) break
     const order = [...targets, pick].sort((a, b) => upgradeOrder(board[a]) - upgradeOrder(board[b]))
     layout = board
@@ -1127,7 +1061,7 @@ export const roomCards = medallionRooms.map((id) => tile(id))
 export function roomGains(board, farm, rules) {
   const start = searchStart(board, roomCards, farm, rules)
   return moves(start, roomCards, board.length, farm)
-    .filter((next) => !royalAtRisk(next.b, next.active) && safeChain(next) && canKeepGrowing(next))
+    .filter((next) => !royalAtRisk(next.b, next.active) && canKeepGrowing(next))
     .map(({ moves: [{ index, i }], modifiers }) => ({ id: roomCards[index].id, i, gain: modifiers - start.modifiers }))
 }
 
@@ -1142,13 +1076,11 @@ function farmReroll(best, hand, inventory, farm, rules) {
   const draw = searchStart(b, possibleDraws, farm, rules)
   const useful = new Set()
   for (const next of moves(draw, possibleDraws, 7, farm)) {
-    if (royalAtRisk(next.b, next.active) || !safeChain(next) || !canKeepGrowing(next))
-      continue
+    if (royalAtRisk(next.b, next.active) || !canKeepGrowing(next)) continue
     const id = possibleDraws[next.moves[0].index].id
     if (repairs && disconnected(next.b, next.active).length < repairs && next.modifiers >= draw.modifiers)
       return true
     if (next.score <= draw.score) continue
-    if (draw.snake && next.score - draw.score >= 40) return true
     if (rewardValue(next.b, next.active) > rewardValue(b, active)) return true
     if (rules.smithies && forgeRooms.has(id) && next.modifiers - draw.modifiers >= 20) return true
     if (id === 'path' || next.modifiers <= draw.modifiers) continue
@@ -1170,11 +1102,11 @@ function farmReroll(best, hand, inventory, farm, rules) {
 const runsAhead = 3
 const leastGain = { drawn: 1, stored: 5 }
 
-function forgeStakes({ b, active }, rules) {
+export function stakesOf({ b, active }, rules, counts) {
   const value = farmValue(b, active, rules)
   const stakes = new Map()
   for (const i of active) {
-    if (!forgeRooms.has(b[i].id)) continue
+    if (!counts(i, b[i])) continue
     const without = b.slice()
     without[i] = null
     const next = adjustTiers(b, without, rules.cap)
@@ -1182,11 +1114,19 @@ function forgeStakes({ b, active }, rules) {
   }
   return stakes
 }
+const forgeStakes = (state, rules) => stakesOf(state, rules, (_, c) => forgeRooms.has(c.id))
 
-function forgeRisk({ b, active }, stakes) {
+export function riskOf({ b, active }, stakes) {
   const loose = looseTiles(b, active)
   const atStake = loose.reduce((sum, i) => sum + (stakes.get(i) ?? 0), 0)
   return atStake && atStake * Math.min(1, (active.size * lossRate) / loose.length)
+}
+
+export function expectedLoss({ b, active }, isOwn) {
+  const loose = looseTiles(b, active)
+  const own = loose.filter(isOwn).length
+  const lost = active.size * lossRate
+  return own * Math.min(1, lost / loose.length) + Math.max(0, lost - loose.length)
 }
 
 const openTiles = 2
@@ -1201,7 +1141,7 @@ function crowdsForges(before, after) {
 function shelterForges(state, cards, rules) {
   const stakes = forgeStakes(state, rules)
   const boss = state.b.findIndex((c) => c?.id === 'architect')
-  const outlook = (s) => farmValue(s.b, s.active, rules) - runsAhead * forgeRisk(s, stakes)
+  const outlook = (s) => farmValue(s.b, s.active, rules) - runsAhead * riskOf(s, stakes)
   const idle = (n) => !cards[n].source || !forgeSupply[cards[n].id]
   function shelter(best) {
     const now = outlook(best)
@@ -1239,10 +1179,7 @@ export function solve(board, hand, inventory, farm = defaultFarm, rules = atlasR
     const choices = moves(best, cards, board.length, farm)
       .filter((s) => !royalAtRisk(s.b, s.active))
       .sort((a, b) => b.score - a.score)
-    noPlacement =
-      !choices.length &&
-      (!best.snake ||
-        !moves({ ...best, snake: null }, cards, board.length, farm).some((s) => !royalAtRisk(s.b, s.active)))
+    noPlacement = !choices.length
     if (!best.policy.maintenance) {
       const extension = growthMove(best, cards, choices)
       if (extension?.extension === 'space' && farmReroll(best, hand, inventory, farm, rules)) reroll = true
@@ -1280,8 +1217,7 @@ export function finishPlacements(plan, inventory, farm, rules) {
   const active = reachable(placed)
   const policy = priorities(placed, active, farm, rules)
   const spies = vulnerableSpies(placed, active, rules.cap)
-  const chain = snakeProfile(placed, active, farm, rules)
-  const { layout: boardAfter, spend: upgrades } = planUpgrades(placed, active, inventory, rules, spies, chain)
+  const { layout: boardAfter, spend: upgrades } = planUpgrades(placed, active, inventory, rules, spies)
   const spend = [...plan.spend, ...upgrades]
   for (const [n, item] of inventory.entries()) {
     if (item !== 'lock') continue
@@ -1297,10 +1233,7 @@ export function finishPlacements(plan, inventory, farm, rules) {
       resolveLosses(removed, [i])
       const reduced = adjustTiers(boardAfter, removed, rules.cap)
       const delta = protection * (base - farmValue(reduced, reachable(reduced), rules))
-      const saving =
-        delta +
-        (spies.includes(i) ? 6 * c.t : 0) +
-        (chain?.core.has(i) && !chain.adaptive && linked(boardAfter, i).length === 1 ? 24 : 0)
+      const saving = delta + (spies.includes(i) ? 6 * c.t : 0)
       if (saving > gain) {
         pick = i
         gain = saving
@@ -1314,8 +1247,8 @@ export function finishPlacements(plan, inventory, farm, rules) {
 }
 export function future(board, farm = defaultFarm, options = atlasRules()) {
   let b = afterRun(board, options).board
-  const { fullAtlas, cap, retention, smithies, snake } = options
-  const rules = { fullAtlas, cap, retention, smithies, snake }
+  const { fullAtlas, cap, retention, smithies } = options
+  const rules = { fullAtlas, cap, retention, smithies }
   const steps = []
   const cards = [
     'garrison',
@@ -1329,13 +1262,13 @@ export function future(board, farm = defaultFarm, options = atlasRules()) {
     'sacrifice',
     'golem',
     'vault',
-    ...(smithies || rules.snake ? ['generator'] : []),
+    ...(smithies ? ['generator'] : []),
     'synth',
     'path',
   ].map((id) => tile(id))
   for (let n = 0; n < board.length; n++) {
     if (forecast(b, farm).count >= farm.target) break
-    const next = search(b, cards, 3, rules.snake ? 1 : 2, null, rules, farm)
+    const next = search(b, cards, 3, 2, null, rules)
     if (!next.moves.length) break
     const m = next.moves[0]
     b = place(b, m.i, cards[m.index], rules.cap)
@@ -1349,13 +1282,11 @@ export const lowersTier = (board, next) => next.some((c, i) => c && board[i] && 
 export function farmWorth(board, farm, rules) {
   const active = reachable(board)
   const policy = priorities(board, active, farm, rules)
-  const chain = snakeProfile(board, active, farm, rules)
-  const blocks = (i) => obsoletePath(chain, i) || !!chain?.pathBlocks.includes(i)
   const leadsOn = (i) => !board[i].converted && adj[i].some((j) => !board[j])
   const stakes = rules.smithies ? forgeStakes({ b: board, active }, rules) : new Map()
   const worth = (b) => {
     const state = { b, active: reachable(b) }
-    const risk = runsAhead * forgeRisk(state, stakes)
+    const risk = runsAhead * riskOf(state, stakes)
     return lastingValue(b, state.active, rules) - exposure(b, state.active, policy) - risk
   }
   const now = worth(board)
@@ -1364,13 +1295,7 @@ export function farmWorth(board, farm, rules) {
     lift,
     spare: (i) => board[i].id === 'path',
     open: (i, placed) =>
-      !chain?.plan.route.has(i) &&
-      !chain?.plan.landing.has(i) &&
       !(rules.smithies && crowdsForges({ b: board, active }, { b: placed, active: reachable(placed) })),
-    gain(next, i) {
-      const clears = blocks(i) || !!extendChain(chain, next, reachable(next))?.restored
-      if ((!clears && leadsOn(i)) || lowersTier(board, next)) return 0
-      return lift(next)
-    },
+    gain: (next, i) => (leadsOn(i) || lowersTier(board, next) ? 0 : lift(next)),
   }
 }

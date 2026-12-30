@@ -24,7 +24,6 @@ import {
   defaultFarm,
   validFarm,
   forecast,
-  chainFor,
   layoutFor,
   valuableFarm,
   roomCount,
@@ -107,7 +106,6 @@ function cleanTile(c) {
   return recordedRoom({
     ...tile(c.id, c.t, c.mask),
     ...(c.id === 'path' && typeof c.converted === 'boolean' ? { converted: c.converted } : {}),
-    ...(c.id === 'path' && c.converted && c.road === true ? { road: true } : {}),
     ...(c.id === 'path' && c.seen === true ? { seen: true } : {}),
     ...(c.id === 'path' && c.proven === true && !c.converted ? { proven: true } : {}),
     locked: c.locked === true,
@@ -355,7 +353,8 @@ function solveTurn(state) {
   const layout = layoutInUse(state)
   const plan = layout ? followLayout(state, layout) : calculatePlan(state)
   if (!state.hand) return plan
-  return giveUp(state, plan.route ? plan : sparesLast(state, plan, layout?.cells), layout)
+  const cells = plan.cells ?? layout?.cells
+  return giveUp(state, plan.route ? plan : sparesLast(state, plan, cells), layout && { ...layout, cells })
 }
 
 export function planTurn(state) {
@@ -369,9 +368,7 @@ export const meetsArchitect = (board) => nearArchitect(board) && !doorsNeed(boar
 
 function needsArchitect(board, state) {
   const layout = layoutInUse({ ...state, board, hand: [] })
-  if (layout) return layout.cells[architect(board)] === 'architect'
-  const chain = chainFor(board, state)
-  return !!chain && (chain.anchored || chain.boss === chain.plan.anchor)
+  return !!layout && !layout.moveBoss && layout.cells[architect(board)] === 'architect'
 }
 
 export function leaveBoss({ run, board, consoleUsed }, defeated) {
@@ -390,11 +387,6 @@ export function skipFight(board, state, step) {
   const key = board.find((c) => c?.id === 'access')
   if (step === 'architect' && (key || (state.smithies && state.atlasReady))) return true
   if (step === 'atziri' && (!state.atlasReady || key?.wanted)) return false
-  const chain = chainFor(board, state)
-  if (chain) {
-    if (step === 'architect' && !chain.adaptive) return !chain.relocating
-    if (chain.anchored || chain.boss === chain.plan.anchor) return true
-  }
   return valuableFarm(board, state.farm, atlasRules(state))
 }
 
