@@ -591,7 +591,8 @@ dialog {
 }
 .cell small,
 .cell b,
-.cell.protected .icon {
+.cell.protected .icon,
+.cell.along .icon {
   transform: var(--upright);
   font-size: clamp(8px, 1.88cqw, 12px);
   padding: 1px 2px;
@@ -653,7 +654,8 @@ dialog {
 .cell.isolated {
   border: 1px dashed #e89e83;
 }
-.cell.protected .icon {
+.cell.protected .icon,
+.cell.along .icon {
   position: absolute;
   top: 0;
   right: 0;

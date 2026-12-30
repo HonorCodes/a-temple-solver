@@ -40,16 +40,19 @@ function reaches(board, near, far, layered) {
   return !!board[j] || near - i === far - j
 }
 
+function startAt(costs, i) {
+  const distance = new Float64Array(costs.length).fill(Infinity)
+  for (let n = i; n < costs.length; n += 81) distance[n] = costs[n]
+  return distance
+}
+
 function distances(board, costs, start, forward = false) {
   const size = costs.length
-  const distance = new Float64Array(size).fill(Infinity)
+  const distance = Array.isArray(start) ? Float64Array.from(start) : startAt(costs, start)
   const parent = new Int16Array(size).fill(-1)
   const settled = new Float64Array(size).fill(-1)
   const queue = []
-  for (let n = start; n < size; n += 81) {
-    distance[n] = costs[n]
-    queue.push(n)
-  }
+  distance.forEach((d, n) => d < Infinity && queue.push(n))
   for (const n of queue) {
     if (settled[n] === distance[n]) continue
     settled[n] = distance[n]
@@ -66,59 +69,150 @@ function distances(board, costs, start, forward = false) {
   return { distance, parent }
 }
 
-function canFinishAt(board, i, target, needsDoor) {
+function joinTrees(trees, goals, costs) {
+  const distance = costs.map(() => Infinity)
+  const split = []
+  for (let part = 1; part < goals - part; part++) {
+    if ((part & goals) !== part) continue
+    const [one, other] = [trees[part].distance, trees[goals - part].distance]
+    for (let i = 0; i < costs.length; i++) {
+      const sum = one[i] + other[i] - costs[i]
+      if (sum < distance[i]) {
+        distance[i] = sum
+        split[i] = part
+      }
+    }
+  }
+  return { distance, split }
+}
+
+function wayFrom({ parent }, start) {
+  const way = [start]
+  for (let i = parent?.[start] ?? -1; i >= 0; i = parent[i]) way.push(i)
+  return way
+}
+
+function branches(trees, goals, start) {
+  const way = wayFrom(trees[goals], start)
+  const end = way.at(-1)
+  const part = trees[goals].split?.[end]
+  return part ? [way, ...branches(trees, part, end), ...branches(trees, goals - part, end)] : [way]
+}
+
+function shortestTree(board, costs, rooms) {
+  if (rooms.length === 1) {
+    const tree = distances(board, costs, rooms[0])
+    return { cost: tree.distance[entrance], tiles: wayFrom(tree, entrance) }
+  }
+  const trees = []
+  const all = 2 ** rooms.length - 1
+  for (let goals = 1; goals < all; goals++) {
+    const room = rooms.find((_, n) => goals === 2 ** n)
+    const { distance: start, split } = room === undefined ? joinTrees(trees, goals, costs) : { distance: room }
+    trees[goals] = { ...distances(board, costs, start), split }
+  }
+  trees[all] = joinTrees(trees, all, costs)
+  const fromEntry = distances(board, costs, entrance, true)
+  let cost = Infinity
+  let junction = entrance
+  for (let i = 0; i < costs.length; i++) {
+    const sum = fromEntry.distance[i] + trees[all].distance[i] - costs[i]
+    if (sum < cost) {
+      cost = sum
+      junction = i
+    }
+  }
+  const [, first, ...others] = branches(trees, all, junction)
+  return { cost, tiles: [first, wayFrom(fromEntry, junction), ...others].flat() }
+}
+
+const mostRoutes = 3000
+const routes = new Map()
+
+function routeKey(board, costs, rooms) {
+  let key = rooms.join()
+  for (const [i, c] of board.entries()) {
+    key += ';' + costs[i]
+    if (!c) continue
+    key += pathAnchor(c) ? 'p' : canExtendFrom(c) ? 'r' : ''
+    for (const j of adj[i]) if (j > i && connects(c, board[j], i, j)) key += '-' + j
+  }
+  return key
+}
+
+function knownTree(board, costs, rooms) {
+  const key = routeKey(board, costs, rooms)
+  if (!routes.has(key)) {
+    if (routes.size >= mostRoutes) routes.clear()
+    routes.set(key, shortestTree(board, costs, rooms))
+  }
+  return routes.get(key)
+}
+
+const nextTo = (board, rooms) =>
+  new Set(rooms.flatMap((i) => [...reachable(board, i)].flatMap((j) => adj[j].filter((k) => !board[k]))))
+
+const mostAlong = 2
+const longestDetour = { marked: 6, other: 1 }
+export const waitsForAtziri = (c) => c?.along === true || c?.id === 'Forest'
+
+function waitingRooms(board, active = reachable(board)) {
+  return board.flatMap((c, i) => (waitsForAtziri(c) && !active.has(i) ? [i] : []))
+}
+
+function closestRooms(board, rooms, along = []) {
+  const steps = new Map(rooms.map((i) => [i, bossRoute(board, { along: [...along, i] }).steps]))
+  return [...rooms].sort((a, b) => steps.get(a) - steps.get(b))
+}
+
+export function companions(board) {
+  const active = reachable(board)
+  const waiting = waitingRooms(board, active)
+  const access = board.findIndex((c) => c?.id === 'access')
+  const marked = access < 0 || active.has(access) ? [] : waiting.filter((i) => board[i].along)
+  const along = closestRooms(board, marked).slice(0, mostAlong)
+  const steps = (apart) => bossRoute(board, { along, apart }).steps
+  const apart = []
+  for (const i of waiting) {
+    const detour = along.includes(i) ? Infinity : steps([...apart, i]) - steps(apart)
+    if (detour <= longestDetour[board[i].along ? 'marked' : 'other']) apart.push(i)
+  }
+  return { along, apart }
+}
+
+function canFinishAt(board, i, goals) {
   const active = reachable(board)
   const near = adj[i].filter((j) => active.has(j))
   return possibleDraws.some((card) => {
     if (!eligible(board, i, card, near, active)) return false
     const connected = reachable(place(board, i, card))
-    return (
-      connected.has(target) &&
-      (!needsDoor || connected.has(door)) &&
-      [...active].every((j) => connected.has(j))
-    )
+    return [...goals, ...active].every((j) => connected.has(j))
   })
 }
 
-export function bossRoute(board) {
+export function bossRoute(board, { along = [], apart = [] } = companions(board)) {
   const access = board.findIndex((c) => c?.id === 'access')
   const boss = board.findIndex((c) => c?.id === 'architect')
   const target = access >= 0 ? access : boss
   const stage = access >= 0 ? 'atziri' : boss >= 0 ? 'architect' : 'missing'
   const blocked = { stage, target, tiles: [], gaps: [], steps: Infinity, ready: false, cost: Infinity }
   if (target < 0 || !board[entrance]) return blocked
+  const closed = nextTo(board, apart)
   const costs = [gapCost, roomGapCost].flatMap((gap) =>
     board.map((c, i) => {
+      if (closed.has(i)) return Infinity
       if (!c) return gap + 1 + (access < 0 && i === door ? 200 : 0)
       if (gap === roomGapCost) return Infinity
       if (i === boss && access >= 0) return 3500
       return c.id === 'path' ? 1 : 15
     }),
   )
-  const fields = [distances(board, costs, target)]
-  let junction = entrance
-  let cost = fields[0].distance[entrance]
-  if (access >= 0) {
-    const fromEntry = distances(board, costs, entrance, true)
-    const fromDoor = distances(board, costs, door)
-    cost = Infinity
-    for (let i = 0; i < costs.length; i++) {
-      const sum = fromEntry.distance[i] + fields[0].distance[i] + fromDoor.distance[i] - 2 * costs[i]
-      if (sum < cost) {
-        cost = sum
-        junction = i
-      }
-    }
-    fields.push(fromEntry, fromDoor)
-  }
+  const goals = access < 0 ? [boss] : [access, door, ...along]
+  const { cost, tiles: way } = knownTree(board, costs, goals)
   if (!Number.isFinite(cost)) return blocked
-  const route = new Set()
-  for (const { parent } of fields) {
-    for (let i = junction; i >= 0; i = parent[i]) route.add(i % 81)
-  }
-  const tiles = [...route]
+  const tiles = [...new Set(way.map((i) => i % 81))]
   const gaps = tiles.filter((i) => !board[i])
-  const detour = gaps.length === 1 && !canFinishAt(board, gaps[0], target, access >= 0)
+  const detour = gaps.length === 1 && !canFinishAt(board, gaps[0], goals)
   return { stage, target, tiles, gaps, steps: Math.floor(cost / gapCost), ready: !gaps.length, cost, detour }
 }
 
@@ -148,6 +242,11 @@ function lacksRooms(state, board, active) {
   return state.opened || !active.has(access) ? 0 : doorsNeed(board)
 }
 
+function tooEarly({ rooms }, board, active) {
+  const goals = [board.findIndex((c) => c?.id === 'access'), ...rooms.along]
+  return goals.some((i) => active.has(i)) && ![door, ...goals].every((i) => active.has(i))
+}
+
 function bonuses(state) {
   return (state.bonuses ??= lootValue(totals(state.board, state.active, state.rules)))
 }
@@ -161,6 +260,7 @@ function comparePlans(a, b) {
     Number(a.openedEarly) - Number(b.openedEarly) ||
     Number(b.active.has(door)) - Number(a.active.has(door)) ||
     a.stored - b.stored ||
+    (a.rooms.along.length ? a.route.gaps.length - b.route.gaps.length : 0) ||
     a.route.cost - b.route.cost ||
     b.rewards - a.rewards ||
     bonuses(b) - bonuses(a)
@@ -179,14 +279,17 @@ function* placements(state, cards, cap, frontier) {
     available.push(index)
   }
   for (const [i, near] of frontier) {
+    if (state.closed.has(i)) continue
     for (const index of available) {
       const card = cards[index]
       if (!eligible(board, i, card, near, active)) continue
       const b = place(board, i, card, cap)
       const connected = reachable(b)
       if (!connected.has(i) || [...active].some((j) => !connected.has(j))) continue
-      const exposed = royalAtRisk(b, connected) || lacksRooms(state, b, connected) > 0
+      const exposed = tooEarly(state, b, connected) || lacksRooms(state, b, connected) > 0
       yield {
+        rooms: state.rooms,
+        closed: state.closed,
         exposed,
         opened: state.opened,
         openedEarly: state.openedEarly || exposed,
@@ -208,7 +311,7 @@ function extend(state, cards, cap) {
   const next = []
   for (const candidate of placements(state, cards, cap, options(state.board, state.active))) {
     const { i, index } = candidate.moves.at(-1)
-    const path = bossRoute(candidate.board)
+    const path = bossRoute(candidate.board, state.rooms)
     if (!path.tiles.length || path.steps > state.route.steps) continue
     if (candidate.exposed && path.gaps.length > candidate.remaining.length) continue
     const nearby = cards[index].id === 'path' ? path.tiles : path.gaps
@@ -231,8 +334,7 @@ function moveKey(moves, cards) {
 function findFinish(start, cards, cap) {
   const { board, active, route, remaining } = start
   if (!route.tiles.length || route.ready) return
-  const targets = new Set([route.target])
-  if (route.stage === 'atziri') targets.add(door)
+  const targets = new Set(route.stage === 'atziri' ? [route.target, door, ...start.rooms.along] : [route.target])
   const costs = board.map((c, i) => (active.has(i) ? Infinity : c ? 0 : 1))
   const fields = [...targets]
     .filter((i) => !active.has(i))
@@ -249,7 +351,7 @@ function findFinish(start, cards, cap) {
   function visit(state, left) {
     const goals = fields.filter((g) => !state.active.has(g.i))
     if (!goals.length) {
-      const reached = { ...state, route: bossRoute(state.board) }
+      const reached = { ...state, route: bossRoute(state.board, state.rooms) }
       const finish = unlockDoors(reached, cards, cap)
       if (finish !== reached) budget -= 60
       if (lacksRooms(state, finish.board, finish.active)) return
@@ -273,7 +375,8 @@ function findFinish(start, cards, cap) {
       visit(next, left - 1)
     }
   }
-  for (let n = least; n <= remaining.length && budget > 0; n++) {
+  const first = start.rooms.along.length ? route.gaps.length : least
+  for (let n = first; n <= remaining.length && budget > 0; n++) {
     visit(start, n)
     if (best && !best.shut) break
   }
@@ -292,7 +395,7 @@ function doorDistances(board, access) {
 
 function prepareDoor(state, cards, cap) {
   const { board, route, active } = state
-  if (active.has(door) || !route.tiles.length || royalAtRisk(board, active)) return
+  if (active.has(door) || !route.tiles.length || tooEarly(state, board, active)) return
   const beforeConsole = route.stage === 'architect'
   if (beforeConsole && !route.ready) return
   if (!beforeConsole && (state.moves.length || route.target === door)) return
@@ -304,7 +407,7 @@ function prepareDoor(state, cards, cap) {
     const starts = [...state.active].filter((i) => pathAnchor(state.board[i]))
     let closest = Math.min(...starts.map((i) => distance[i]))
     for (const [i, near] of options(state.board, state.active)) {
-      if ((beforeConsole && i === door) || distance[i] >= closest) continue
+      if ((beforeConsole && i === door) || state.closed.has(i) || distance[i] >= closest) continue
       const index = state.remaining.find(
         (n) => cards[n].id === 'path' && eligible(state.board, i, cards[n], near),
       )
@@ -315,12 +418,12 @@ function prepareDoor(state, cards, cap) {
     if (!pick) break
     const next = place(state.board, pick.i, cards[pick.index], cap)
     const connected = reachable(next)
-    if (royalAtRisk(next, connected) || lacksRooms(state, next, connected)) break
+    if (tooEarly(state, next, connected) || lacksRooms(state, next, connected)) break
     state.moves.push(pick)
     state.remaining = state.remaining.filter((n) => n !== pick.index)
     state.board = next
     state.active = connected
-    state.route = bossRoute(next)
+    state.route = bossRoute(next, state.rooms)
   }
 }
 
@@ -332,10 +435,10 @@ function rushReroll(state, count, cap) {
   const redraw = { ...state, remaining: possibleDraws.map((_, i) => i) }
   for (const next of placements(redraw, possibleDraws, cap, options(board, active))) {
     if (need) {
-      if (doorsNeed(next.board) < Math.min(need, count) && !royalAtRisk(next.board, next.active)) return true
+      if (doorsNeed(next.board) < Math.min(need, count) && !tooEarly(state, next.board, next.active)) return true
       continue
     }
-    const path = bossRoute(next.board)
+    const path = bossRoute(next.board, state.rooms)
     if (
       !path.tiles.length ||
       path.steps + Number(path.detour) >= route.steps + Number(route.detour)
@@ -365,14 +468,14 @@ function nearbyLoot(state, cards, cap) {
     return chest || stops.has(i)
   })
   if (!frontier.length) return state
-  const later = (layout) => bossRoute(afterRun(layout, state.rules).board)
+  const later = (layout) => bossRoute(afterRun(layout, state.rules).board, state.rooms)
   const baseline = route.ready ? null : later(board)
   let best
   for (const next of placements(state, cards, cap, frontier)) {
     if (next.exposed || next.stored > state.stored) continue
     const { i, index } = next.moves.at(-1)
     if (!stops.has(i) && !buffsChests(index)) continue
-    next.route = bossRoute(next.board)
+    next.route = bossRoute(next.board, state.rooms)
     if (slowsRoute(next.route, route) || (baseline && slowsRoute(later(next.board), baseline))) continue
     if (!best || comparePlans(next, best) < 0) best = next
   }
@@ -386,7 +489,7 @@ function unlockDoors(state, cards, cap) {
   const choices = []
   for (const next of placements(state, cards, cap, options(board, active))) {
     next.need = doorsNeed(next.board)
-    if (next.need >= need || royalAtRisk(next.board, next.active)) continue
+    if (next.need >= need || tooEarly(state, next.board, next.active)) continue
     next.vault = Number(cards[next.moves.at(-1).index].id === 'vault')
     choices.push(next)
   }
@@ -397,7 +500,7 @@ function unlockDoors(state, cards, cap) {
   for (const next of choices) {
     if (best && (!checks || rank(next, best))) break
     checks--
-    next.route = bossRoute(next.board)
+    next.route = bossRoute(next.board, state.rooms)
     if (!slowsRoute(next.route, route) && (!best || comparePlans(next, best) < 0)) best = next
   }
   return best ? unlockDoors(best, cards, cap) : state
@@ -419,7 +522,7 @@ function linkRooms(state, cards, cap) {
   function finish(next) {
     const rooms = next.remaining.filter((n) => cards[n].id !== 'path').length
     if (doorsNeed(next.board) > rooms) return false
-    next.route = bossRoute(next.board)
+    next.route = bossRoute(next.board, state.rooms)
     if (slowsRoute(next.route, route)) return false
     budget -= 50
     const open = unlockDoors(next, cards, cap)
@@ -431,7 +534,7 @@ function linkRooms(state, cards, cap) {
     const frontier = [...options(current.board, current.active)].filter(([i]) => steps.get(i) <= left)
     for (const next of placements(current, cards, cap, frontier)) {
       if (--budget < 0) return
-      if (!royalAtRisk(next.board, next.active) && !finish(next) && left > 1) visit(next, left - 1)
+      if (!tooEarly(state, next.board, next.active) && !finish(next) && left > 1) visit(next, left - 1)
     }
   }
   for (let n = 1; n <= Math.min(4, remaining.length) && !best && budget > 0; n++) visit(state, n)
@@ -473,7 +576,7 @@ function addSideRooms(state, cards, cap, useStored) {
   }
   const byWorth = (a, b) => b.guards - a.guards || a.stored - b.stored || bonuses(b) - bonuses(a)
   for (const next of choices.sort(byWorth)) {
-    next.route = bossRoute(next.board)
+    next.route = bossRoute(next.board, state.rooms)
     if (slowsRoute(next.route, route) || doorsNeed(next.board) > need) continue
     const { index, i } = next.moves.at(-1)
     next.moves = [...moves, { index, i, side: true }]
@@ -483,16 +586,20 @@ function addSideRooms(state, cards, cap, useStored) {
   return state
 }
 
-export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
+const nobody = { along: [], apart: [] }
+
+export function rushPlan(board, hand, inventory, cap = 3, rules = {}, rooms = nobody, finish = false) {
   const cards = turnCards(hand, inventory)
   const active = reachable(board)
   const start = {
+    rooms,
+    closed: nextTo(board, rooms.apart),
     board,
     before: board,
     unsure: 0,
     opened: active.has(board.findIndex((c) => c?.id === 'access')),
     openedEarly: false,
-    route: bossRoute(board),
+    route: bossRoute(board, rooms),
     active,
     moves: [],
     stored: 0,
@@ -504,7 +611,7 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
   const canReroll = !rules.skipReroll && inventory.includes('reroll')
   const exposed = canReroll && royalAtRisk(board, active)
   const bridges = []
-  let beam = [best]
+  let beam = finish ? [] : [best]
   for (
     let depth = 0;
     depth < cards.length && beam.length && !best.route.ready && best.route.tiles.length;
@@ -527,6 +634,7 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
     beam = safe.concat(provisional)
   }
   if (!best.route.ready) best = findFinish(start, cards, cap) ?? best
+  if (finish && !best.route.ready) return null
   const redrawCount = (s) => s.remaining.filter((n) => n < hand.length).length
   if (!best.route.ready && bridges.length) {
     best =
@@ -568,6 +676,8 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
   }
 }
 
+export const stepsTo = (board, i) => Math.floor(roadCost(board, i) / gapCost)
+
 function roadCost(board, target) {
   const costs = [gapCost, roomGapCost].flatMap((gap) =>
     board.map((c) => (!c ? gap + 1 : gap === roomGapCost ? Infinity : c.id === 'path' ? 1 : 15)),
@@ -575,37 +685,39 @@ function roadCost(board, target) {
   return distances(board, costs, target).distance[entrance]
 }
 
-function roadLeft(board) {
-  const route = bossRoute(board)
+function roadLeft(board, rooms) {
+  const route = bossRoute(board, rooms)
   const locked = route.ready ? doorsNeed(board) : 0
   return (route.tiles.length ? route.cost : 0) + roadCost(board, door) + locked * gapCost
 }
 
-const reachesBoss = (board) => bossRoute(board).ready && !doorsNeed(board)
+const reachesBoss = (board, rooms) => bossRoute(board, rooms).ready && !doorsNeed(board)
 
 export function roadGains(board) {
   const active = reachable(board)
-  const left = roadLeft(board)
-  const reached = reachesBoss(board)
+  const rooms = companions(board)
+  const left = roadLeft(board, rooms)
+  const reached = reachesBoss(board, rooms)
   return [...options(board, active)].flatMap(([i, near]) =>
     roomCards.flatMap((card) => {
       if (!eligible(board, i, card, near, active)) return []
       const next = place(board, i, card)
       const connected = reachable(next)
-      if (!connected.has(i) || royalAtRisk(next, connected) || [...active].some((j) => !connected.has(j))) return []
-      const gain = !reached && reachesBoss(next) ? left : left - roadLeft(next)
+      if (!connected.has(i) || tooEarly({ rooms }, next, connected) || [...active].some((j) => !connected.has(j))) return []
+      const gain = !reached && reachesBoss(next, rooms) ? left : left - roadLeft(next, rooms)
       return gain > gapCost / 2 ? [{ id: card.id, i, gain }] : []
     }),
   )
 }
 
 export function roadWorth(board, raises) {
-  const { tiles } = bossRoute(board)
-  const fights = reachesBoss(board)
+  const rooms = companions(board)
+  const { tiles } = bossRoute(board, rooms)
+  const fights = reachesBoss(board, rooms)
   const openEnds = (b) => looseTiles(b, reachable(b)).filter((i) => tiles.includes(i)).length
   const missing = (b) => [0, roomsToDoor].map((planned) => doorsNeed(b, planned))
   function ahead(b) {
-    const { cost, ready } = bossRoute(b)
+    const { cost, ready } = bossRoute(b, rooms)
     const now = Math.min(cost, noRoute) + (ready ? doorsNeed(b) * gapCost : 0)
     return (fights ? 0 : now) + roadCost(withoutBosses(b), door)
   }
@@ -628,17 +740,18 @@ function guardRoad(plan, inventory) {
   const board = plan.board.slice()
   const spend = plan.spend.slice()
   const { stage } = plan.route
-  const fights = reachesBoss(board)
+  const rooms = companions(board)
+  const fights = reachesBoss(board, rooms)
   for (const [n, item] of inventory.entries()) {
     if (item !== 'lock') continue
     const road = fights ? board.map((c) => (c?.id === stage || c?.id === 'access' ? null : c)) : board
     let pick
-    let most = roadLeft(road) + gapCost / 2
+    let most = roadLeft(road, rooms) + gapCost / 2
     for (const i of looseTiles(road, reachable(road))) {
       if (road[i].upgraded || restricted.includes(road[i].id)) continue
       const without = road.slice()
       without[i] = null
-      const cost = roadLeft(without)
+      const cost = roadLeft(without, rooms)
       if (cost > most) [pick, most] = [i, cost]
     }
     if (pick === undefined) break
@@ -646,6 +759,16 @@ function guardRoad(plan, inventory) {
     spend.push({ n, i: pick })
   }
   return { ...plan, board, spend }
+}
+
+function rushTurn({ hand, inventory }, board, rules) {
+  const rooms = companions(board)
+  const plan = (company, finish) => rushPlan(board, hand, inventory, rules.cap, rules, company, finish)
+  const others = waitingRooms(board).filter((i) => !rooms.along.includes(i))
+  const [closest] = board.some((c) => c?.id === 'access') ? closestRooms(board, others, rooms.along) : []
+  if (closest === undefined) return plan(rooms)
+  const all = plan({ along: [...rooms.along, closest], apart: rooms.apart.filter((i) => i !== closest) }, true)
+  return all && !doorsNeed(all.board) ? all : plan(rooms)
 }
 
 export function calculatePlan(state) {
@@ -657,7 +780,7 @@ export function calculatePlan(state) {
   if (state.skipReroll) rules.skipReroll = true
   if (rush) rules.sideRooms = true
   if (!rush && !royalAtRisk(board)) return solve(board, hand, inventory, farm, rules)
-  const plan = rushPlan(board, hand, inventory, rules.cap, rules)
+  const plan = rush ? rushTurn(state, board, rules) : rushPlan(board, hand, inventory, rules.cap, rules)
   if (plan.reroll || royalAtRisk(plan.board)) return plan
   if (rush) return plan.route.tiles.length ? guardRoad(plan, inventory) : plan
   return finishPlacements(plan, inventory, farm, { ...rules, layout: layoutFor(state)?.cells })

@@ -1,4 +1,4 @@
-import { bossRoute } from './rush.mjs'
+import { bossRoute, companions, stepsTo, waitsForAtziri } from './rush.mjs'
 import { reservedSlot } from './snake.mjs'
 import { restricted, biomes } from './rooms.mjs'
 import { layoutOf, layoutStatus } from './target.mjs'
@@ -91,9 +91,11 @@ export function restoreEncounter(board, event) {
   return next
 }
 
+const wasted = (layout, route) => !route.ready && [...reachable(layout)].some((i) => waitsForAtziri(layout[i]))
+
 function rushRewards(board, projected, cards, open) {
   const royal = cards.find((c) => c.card.id === 'access')
-  if (!royal && !projected.some((c) => c?.id === 'access')) return { moves: [] }
+  if (!royal && !projected.some((c) => c?.id === 'access')) return { moves: withForest(board, projected, cards, [], open) }
   let plans = [{ board, projected, moves: [], route: bossRoute(projected), unsafe: royalAtRisk(projected) }]
   const ordered = royal ? [royal, ...cards.filter((c) => c !== royal)] : cards
   for (const entry of ordered) {
@@ -119,7 +121,7 @@ function rushRewards(board, projected, cards, open) {
         const after = plan.projected.slice()
         current[i] = after[i] = card
         const route = bossRoute(after)
-        if (!route.tiles.length || (!route.ready && blocksGrowth(after, open))) continue
+        if (!route.tiles.length || (!route.ready && blocksGrowth(after, open)) || wasted(after, route)) continue
         const unsafe = royalAtRisk(current) || royalAtRisk(after)
         choices.push({ board: current, projected: after, moves, route, unsafe })
       }
@@ -137,23 +139,44 @@ function rushRewards(board, projected, cards, open) {
     plans = safe.concat(provisional)
   }
   const best = plans.find((p) => !p.unsafe && p.route.tiles.length)
-  if (!best) return { moves: [], noSafeSlot: !!royal }
-  const moves = best.moves.slice()
+  if (!best) return { moves: withForest(board, projected, cards, [], open), noSafeSlot: !!royal }
+  const moves = withForest(board, projected, cards, best.moves, open)
+  const road = bossRoute(withRewards(projected, moves))
   for (const { index, card, choices } of cards) {
     if (!['reward', 'gems'].includes(card.id) || moves.some((m) => m.index === index)) continue
     for (const i of choices) {
-      if (moves.some((m) => m.i === i) || !adj[i].some((j) => best.route.tiles.includes(j))) continue
+      if (moves.some((m) => m.i === i) || !adj[i].some((j) => road.tiles.includes(j))) continue
       const candidate = [...moves, { index, card, i }]
       const after = withRewards(projected, candidate)
       if (!reachable(after).has(i) || blocksGrowth(after, open)) continue
       if (royalAtRisk(withRewards(board, candidate)) || royalAtRisk(after)) continue
       const route = bossRoute(after)
-      if (route.cost > best.route.cost || routeGaps(route) > routeGaps(best.route)) continue
+      if (route.cost > road.cost || routeGaps(route) > routeGaps(road) || wasted(after, route)) continue
       moves.push({ index, card, i })
       break
     }
   }
   return { moves }
+}
+
+const isForest = (c) => c?.id === 'Forest'
+
+function withForest(board, projected, cards, moves, open) {
+  const forest = cards.find(({ card, index }) => isForest(card) && !moves.some((m) => m.index === index))
+  if (!forest || projected.some(isForest)) return moves.slice()
+  const { index, card, choices } = forest
+  let best = { passed: true, steps: Infinity, moves: moves.slice() }
+  for (const i of choices) {
+    if (i === atziriDoor || moves.some((m) => m.i === i)) continue
+    const chosen = [...moves, { index, card, i }]
+    const [current, after] = [board, projected].map((layout) => withRewards(layout, chosen))
+    const route = bossRoute(after, { along: [i] })
+    if (wasted(after, route) || royalAtRisk(current) || royalAtRisk(after) || blocksGrowth(after, open)) continue
+    const passed = !reachable(after).has(i) && !companions(after).apart.includes(i)
+    const steps = route.tiles.length ? route.steps : stepsTo(after, i)
+    if (passed < best.passed || (passed === best.passed && steps < best.steps)) best = { passed, steps, moves: chosen }
+  }
+  return best.moves
 }
 
 function withRewards(layout, moves) {
@@ -207,7 +230,7 @@ function slotRank(i, replaced, active, open, next) {
   return adj[i].some((j) => open.has(j) && !next[j]) ? 1 : 2
 }
 
-function optionalSlot(board, projected, moves, open, entry) {
+function optionalSlot(board, projected, moves, open, entry, rush) {
   const next = withRewards(projected, moves)
   const active = reachable(next)
   const route = next.some((c) => c?.id === 'access') ? bossRoute(next) : null
@@ -220,6 +243,7 @@ function optionalSlot(board, projected, moves, open, entry) {
     const current = withRewards(board, moves)
     current[i] = entry.card
     if (royalAtRisk(current) || royalAtRisk(after) || blocksGrowth(after, open)) continue
+    if (rush && wasted(after, bossRoute(after))) continue
     const gaps = route ? routeGaps(bossRoute(after)) : 0
     if (route && (!Number.isFinite(gaps) || gaps > routeGaps(route))) continue
     const rank = slotRank(i, replaced, active, open, next)
@@ -248,12 +272,12 @@ function royalChoice(board, projected, moves, cards, open, key) {
   }
 }
 
-function optionalRewards(board, projected, base, cards, picks, open, optionalKey) {
+function optionalRewards(board, projected, base, cards, picks, open, optionalKey, rush) {
   let moves = base.moves
   function suggestions() {
     const remaining = cards.filter((c) => !moves.some((m) => m.index === c.index))
     const normal = remaining.find((c) => c.card.id !== 'access')
-    const slot = normal && optionalSlot(board, projected, moves, open, normal)
+    const slot = normal && optionalSlot(board, projected, moves, open, normal, rush)
     return remaining.flatMap((entry) => {
       const { card, index } = entry
       const choice =
@@ -343,5 +367,5 @@ export function encounterPlan(
         cards.filter((c) => priority.includes(c.card.id) && !(optionalKey && c.card.id === 'access')),
         open,
       )
-  return optionalRewards(standing, projected, base, cards, event.picks ?? [], open, optionalKey)
+  return optionalRewards(standing, projected, base, cards, event.picks ?? [], open, optionalKey, rush)
 }

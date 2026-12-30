@@ -155,6 +155,10 @@ Rush favors the quickest route to another vault opening. It builds the road with
 
 **Can you reach both bosses? Fight both in the same run.** The second one costs no extra rooms, and the order doesn’t matter.
 
+**Got a Forest card?** Once it’s connected, your whole temple counts as a Forest area, and Forest Mastery on your Atlas can find 60% more Lineage Supports there. The solver places it close to your road and connects it in the same run as Atziri when that costs no extra run. Nobody knows yet if the bonus reaches her vault. Biome cards need the Atlas passive Secrets of the Ancients.
+
+**Want another room on that run?** Tap it and switch on **Take it along to Atziri**. The road stays away from it until you can reach both, which can take a run longer. The fight waits for up to two rooms. Switch it on for Forest if you always want to wait for it.
+
 **Once Atziri is down, it’s time to switch.** Rush only builds a road. Full Temple and Smithies use that road and fill your temple with rooms. Pick one right on the screen, or stay in Rush to kill her again.
 
 On equally fast routes, Rush favors nearby currency, gems and useful modifiers. It can use a spare card for loot without spending a medallion or delaying the fight. No confirmed room bonus raises the drop rate of either Lineage gem.
@@ -230,7 +234,7 @@ Match the Architect’s Chamber during setup. When you connect it, the solver as
 2. Paste a screenshot with a card selected to fill in the offered cards and highlighted tiles. Or tap each offered card, once per copy, and mark the highlighted tiles **once for the whole hand**. You can edit the cards without losing your tile selection.
 3. Select **Solve rewards**. Check **Optional** before placing the numbered cards. Tap a reward to add it at the suggested tile. Tap it again to remove it. When the temple closes, mark the Architect’s tile, even if he stayed put.
 
-Leave spare slots empty. Farming favors nearby currency and Lineage gems. After all 36 Atlas points, choose Royal Access under **Optional** if you want the fight. Rush prioritizes Royal Access and can add a vault along the way.
+Leave spare slots empty. Farming favors nearby currency and Lineage gems. After all 36 Atlas points, choose Royal Access under **Optional** if you want the fight. Rush prioritizes Royal Access, keeps Forest for the Atziri run and can add a vault along the way.
 
 Check the unique on the **Ancient Reliquary Vault** card yourself. If you want it, add the vault before confirming.
 

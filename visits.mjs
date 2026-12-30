@@ -223,6 +223,7 @@ export function advise(state, plan, board = plan.board) {
   const { shares } = expect(run)
   return {
     boss: run?.boss,
+    behind: run?.loot.filter((i) => !run.tiles.includes(i)) ?? [],
     rooms:
       run?.tiles.map((i) => ({
         i,

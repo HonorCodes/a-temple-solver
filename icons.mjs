@@ -14,6 +14,7 @@ const drawings = {
   next: 'M4 12h16m-7-7 7 7-7 7',
   back: 'M20 12H4m7-7-7 7 7 7',
   lock: 'M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+  saved: 'M7 4h10v16l-5-4-5 4z',
   edit: 'm4 15-1 6 6-1L21 8l-5-5Zm9-9 5 5',
   erase: 'm3 13 10-10 8 8-10 10H9Zm5-5 8 8m-6 5h11',
   stats: 'M4 20V9m8 11V3m8 17v-7',
