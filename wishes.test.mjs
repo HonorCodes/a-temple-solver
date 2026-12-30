@@ -123,10 +123,11 @@ test('a layout asks for rooms that fit next and says where', () => {
 })
 
 test('Quipolatl is on the list only while a room can take it, and the reason names that room', () => {
-  const rooms = 'E7-E8:path D8:garrison:2 C8:commander A1:architect'
-  for (const mode of ['full', 'loose', 'custom']) {
+  const beside = 'E7-E8:path D8:garrison:2 C8:commander A1:architect'
+  const along = 'E7-E8:path D9:garrison:2 C9:commander A1:architect'
+  for (const [mode, rooms] of [['full', along], ['loose', beside], ['custom', beside]]) {
     const wish = look(mode, rooms, { inventory: ['reroll'] }).list.find((w) => w.item === 'upgrade')
-    assert.match(wish.reason, /^Raises the (Garrison at D8 to tier III|Commander at C8 to tier II)[.]$/, mode)
+    assert.match(wish.reason, /^Raises the (Garrison at D[89] to tier III|Commander at C[89] to tier II)[.]$/, mode)
   }
   for (const mode of Object.keys(modes))
     assert.ok(!names(look(mode, 'E8:path D8:smithy:4 A1:architect').list).includes('upgrade'), mode)

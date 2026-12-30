@@ -1,11 +1,10 @@
 import { bossRoute, companions, stepsTo, waitsForAtziri } from './rush.mjs'
-import { reservedSlot } from './snake.mjs'
+import { findSnake, wayAhead } from './snake.mjs'
 import { restricted, biomes } from './rooms.mjs'
 import { layoutOf, layoutStatus } from './target.mjs'
 import {
   afterRun,
   atlasRules,
-  defaultFarm,
   atziriDoor,
   royalAtRisk,
   reachable,
@@ -13,7 +12,6 @@ import {
   adj,
   growthTiles,
   blocksGrowth,
-  snakeProfile,
 } from './engine.mjs'
 
 export const architect = (board) => board.findIndex((c) => c?.id === 'architect')
@@ -320,9 +318,9 @@ const placedRooms = (placed = []) => placed.map(({ i, id }) => ({ i, card: tile(
 export const withPlaced = (board, { placed }) => withRewards(board, placedRooms(placed))
 
 export function planEncounter(state) {
-  const { board, encounter, atlasReady, rush, farm } = state
+  const { board, encounter, atlasReady, rush } = state
   const rules = { ...atlasRules(state), layout: layoutOf(state) }
-  const solve = (event) => encounterPlan(board, event, atlasReady, rush, rules, farm)
+  const solve = (event) => encounterPlan(board, event, atlasReady, rush, rules)
   const { placed = [] } = encounter
   const whole = solve({ ...encounter, placed: [] })
   const isPlaced = (m) => placed.some((p) => p.i === m.i && p.id === m.card.id)
@@ -330,14 +328,7 @@ export function planEncounter(state) {
   return moves.length + placed.length === whole.moves.length ? { ...whole, moves } : solve(encounter)
 }
 
-export function encounterPlan(
-  board,
-  event,
-  atlasReady,
-  rush = false,
-  rules = atlasRules({ atlasReady }),
-  farm = defaultFarm,
-) {
+export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
   const allowed = pool(board, event)
   const spent = spentCards(event)
   const standing = withPlaced(board, event)
@@ -345,7 +336,7 @@ export function encounterPlan(
   const projected = withPlaced(afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board, event)
   const active = reachable(projected)
   const open = growthTiles(projected, active)
-  const chain = snakeProfile(projected, active, farm, rules)
+  const reserved = rules.snake ? findSnake(projected).arms.flatMap(wayAhead) : []
   const kept = rules.layout && layoutStatus(projected, rules.layout)
   const priority = atlasReady ? ['reward', 'gems', 'access'] : ['access', 'reward', 'gems']
   const rank = (id) => (priority.includes(id) ? priority.indexOf(id) : priority.length)
@@ -356,7 +347,7 @@ export function encounterPlan(
       const score = (i) => {
         const near = adj[i].filter((j) => active.has(j))
         return (
-          (reservedSlot(chain, i) || kept?.landing.has(i) || rules.layout?.[i] ? -60 : 0) +
+          (reserved.includes(i) || kept?.landing.has(i) || rules.layout?.[i] ? -60 : 0) +
           (id === 'access' && i === atziriDoor ? 120 : 0) +
           (near.length ? 100 - near.length : 0) +
           (id === 'access' ? 12 - Math.floor(i / 9) - Math.abs((i % 9) - 4) : 0)

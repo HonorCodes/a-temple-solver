@@ -10,25 +10,81 @@
     />
     <title>Temple Solver · Path of Exile 2</title>
     <link rel="icon" href="./logo.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./style.css" />
-    <script type="module" src="./app.mjs"></script>
-    <link rel="modulepreload" href="./rush.mjs" />
-    <link rel="modulepreload" href="./encounters.mjs" />
-    <link rel="modulepreload" href="./rooms.mjs" />
-    <link rel="modulepreload" href="./hints.mjs" />
-    <link rel="modulepreload" href="./icons.mjs" />
-    <link rel="modulepreload" href="./target.mjs" />
-    <link rel="modulepreload" href="./state.mjs" />
-    <link rel="modulepreload" href="./wishes.mjs" />
-    <link rel="modulepreload" href="./visits.mjs" />
-    <link rel="modulepreload" href="./engine.mjs" />
-    <link rel="modulepreload" href="./snake.mjs" />
-    <link rel="modulepreload" href="./connections.mjs" />
-    <link rel="modulepreload" href="./layouts.mjs" />
-    <link rel="modulepreload" href="./planner.mjs" />
-    <link rel="modulepreload" href="./sacrifice.mjs" />
-    <link rel="modulepreload" href="./progress.mjs" />
-    <link rel="modulepreload" href="./blueprint.mjs" />
+    <link rel="stylesheet" href="./style.css?67c04b68" />
+    <script type="importmap">
+      {
+        "imports": {
+          "./app.mjs": "./app.mjs?67c04b68",
+          "./blueprint.mjs": "./blueprint.mjs?67c04b68",
+          "./builder.mjs": "./builder.mjs?67c04b68",
+          "./capture-board.mjs": "./capture-board.mjs?67c04b68",
+          "./capture-match.mjs": "./capture-match.mjs?67c04b68",
+          "./capture-read.mjs": "./capture-read.mjs?67c04b68",
+          "./capture-state.mjs": "./capture-state.mjs?67c04b68",
+          "./capture-story.mjs": "./capture-story.mjs?67c04b68",
+          "./capture-trays.mjs": "./capture-trays.mjs?67c04b68",
+          "./capture-worker.mjs": "./capture-worker.mjs?67c04b68",
+          "./capture.mjs": "./capture.mjs?67c04b68",
+          "./chain.mjs": "./chain.mjs?67c04b68",
+          "./connections.mjs": "./connections.mjs?67c04b68",
+          "./detour.mjs": "./detour.mjs?67c04b68",
+          "./encounters.mjs": "./encounters.mjs?67c04b68",
+          "./engine.mjs": "./engine.mjs?67c04b68",
+          "./hints.mjs": "./hints.mjs?67c04b68",
+          "./icons.mjs": "./icons.mjs?67c04b68",
+          "./planner.mjs": "./planner.mjs?67c04b68",
+          "./progress.mjs": "./progress.mjs?67c04b68",
+          "./rooms.mjs": "./rooms.mjs?67c04b68",
+          "./route.mjs": "./route.mjs?67c04b68",
+          "./routes.mjs": "./routes.mjs?67c04b68",
+          "./rush.mjs": "./rush.mjs?67c04b68",
+          "./sacrifice.mjs": "./sacrifice.mjs?67c04b68",
+          "./snake-plan.mjs": "./snake-plan.mjs?67c04b68",
+          "./snake.mjs": "./snake.mjs?67c04b68",
+          "./state.mjs": "./state.mjs?67c04b68",
+          "./target.mjs": "./target.mjs?67c04b68",
+          "./visits.mjs": "./visits.mjs?67c04b68",
+          "./wishes.mjs": "./wishes.mjs?67c04b68"
+        }
+      }
+    </script>
+    <script type="module">
+      import('./app.mjs').catch(async (error) => {
+        const app = document.querySelector('#app')
+        if (app.children.length) throw error
+        const seconds = (Date.now() - Date.parse(document.lastModified)) / 1000
+        const isNew = seconds < 20 * 60
+        app.innerHTML = isNew
+          ? '<p role="status">A new version is on its way. This page reloads on its own.</p>'
+          : '<p role="status">The solver couldn’t start. Open it in a new tab or update your browser.</p>'
+        if (!isNew) throw error
+        await new Promise((done) => setTimeout(done, 1000 * Math.max(10, seconds / 4)))
+        const { imports } = JSON.parse(document.querySelector('script[type="importmap"]').textContent)
+        const addresses = Object.entries(imports).flat()
+        await Promise.allSettled(addresses.map((address) => fetch(address, { cache: 'reload' })))
+        location.reload()
+      })
+    </script>
+    <link rel="modulepreload" href="./rush.mjs?67c04b68" />
+    <link rel="modulepreload" href="./encounters.mjs?67c04b68" />
+    <link rel="modulepreload" href="./rooms.mjs?67c04b68" />
+    <link rel="modulepreload" href="./hints.mjs?67c04b68" />
+    <link rel="modulepreload" href="./icons.mjs?67c04b68" />
+    <link rel="modulepreload" href="./target.mjs?67c04b68" />
+    <link rel="modulepreload" href="./state.mjs?67c04b68" />
+    <link rel="modulepreload" href="./wishes.mjs?67c04b68" />
+    <link rel="modulepreload" href="./visits.mjs?67c04b68" />
+    <link rel="modulepreload" href="./engine.mjs?67c04b68" />
+    <link rel="modulepreload" href="./snake.mjs?67c04b68" />
+    <link rel="modulepreload" href="./routes.mjs?67c04b68" />
+    <link rel="modulepreload" href="./chain.mjs?67c04b68" />
+    <link rel="modulepreload" href="./detour.mjs?67c04b68" />
+    <link rel="modulepreload" href="./snake-plan.mjs?67c04b68" />
+    <link rel="modulepreload" href="./connections.mjs?67c04b68" />
+    <link rel="modulepreload" href="./planner.mjs?67c04b68" />
+    <link rel="modulepreload" href="./sacrifice.mjs?67c04b68" />
+    <link rel="modulepreload" href="./progress.mjs?67c04b68" />
+    <link rel="modulepreload" href="./blueprint.mjs?67c04b68" />
   </head>
   <body>
     <header>
@@ -43,9 +99,9 @@
     </header>
     <aside id="updateBanner" class="row banner" aria-label="Solver update" hidden>
       <p>
-        Stacking more than three of the same room now gives weaker bonuses, so <strong>we revised our strategy based on the Snake framework</strong>.
-        In our simulations, the new version is only 16% less efficient than the old one was before the nerf, and Temple is still a strong farm.
-        <a href="https://pathofexile2.com/en/community/post/26966" target="_blank" rel="noopener noreferrer">Patch notes &amp; discussion</a>
+        <strong>We rebuilt the Snake.</strong> There’s no fixed layout anymore. The solver picks the room that adds the most and finds a way around gaps.
+        In our simulations it earns about a quarter more. Already building one? Just keep going.
+        <a href="https://github.com/HonorCodes/a-temple-solver#build-a-snake-in-full-temple" target="_blank" rel="noopener noreferrer">How it works</a>
       </p>
       <button type="button" class="tool" data-act="dismissUpdate" aria-label="Dismiss Full Temple update">×</button>
     </aside>

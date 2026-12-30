@@ -7,6 +7,7 @@ import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
 import { advise, finishTurn, lootRooms } from './visits.mjs'
 import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
+import { snakeGuide } from './snake-plan.mjs'
 import {
   initial,
   beginRun,
@@ -55,7 +56,6 @@ import {
   forecast,
   levelsOffAt,
   recoveryPlan,
-  snakeGuide,
   pace,
   validFarm,
   labels,
@@ -65,7 +65,7 @@ const $ = (s) => document.querySelector(s)
 const app = $('#app'),
   modal = $('#modal')
 const storageKey = 'temple-solver-v1'
-const updateKey = 'temple-solver-update-snake-v1'
+const updateKey = 'temple-solver-update-snake-v2'
 const undo = [],
   redo = []
 const mobile = () => matchMedia('(max-width:800px)').matches
@@ -90,6 +90,29 @@ let settled = 0
 let refocus = false
 let worker = null
 let previewTimer
+const version = new URL(import.meta.url).search
+const versionKey = 'temple-solver-scripts'
+const slowNetwork = 4000
+function storage(action) {
+  try {
+    return action(localStorage)
+  } catch {
+    return null
+  }
+}
+async function refreshWorkerScripts() {
+  if (storage((s) => s.getItem(versionKey)) === version) return true
+  const { imports } = JSON.parse($('script[type="importmap"]').textContent)
+  const load = async (name) => (await fetch(name, { cache: 'reload' })).text()
+  const files = await Promise.all([...Object.keys(imports).sort(), './style.css'].map(load))
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(files.join('')))
+  const found = Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('')
+  if (!found.startsWith(version.slice(1))) return false
+  storage((s) => s.setItem(versionKey, version))
+  return true
+}
+const refreshed = refreshWorkerScripts().catch(() => false)
+const tooSlow = new Promise((done) => setTimeout(done, slowNetwork, false))
 function cancelCalculation() {
   if (!running) return
   worker?.terminate()
@@ -144,14 +167,18 @@ function calculate(kind) {
       throw error
     }
   }
-  try {
-    worker ??= new Worker(new URL('./route.mjs', import.meta.url), { type: 'module' })
-    worker.onmessage = ({ data }) => finish(data)
-    worker.onerror = local
-    worker.postMessage(data)
-  } catch {
-    setTimeout(local, 0)
-  }
+  Promise.race([refreshed, tooSlow]).then((ready) => {
+    if (running !== job) return
+    if (!ready) return local()
+    try {
+      worker ??= new Worker(new URL('./route.mjs', import.meta.url), { type: 'module' })
+      worker.onmessage = ({ data }) => finish(data)
+      worker.onerror = local
+      worker.postMessage(data)
+    } catch {
+      local()
+    }
+  })
 }
 let storageError = false
 try {
@@ -513,7 +540,7 @@ function modeSwitch() {
       'vault',
       state.snake
         ? 'Build one long chain for monster drops, chests and Infusers. Leave the Architect alive once connected.'
-        : 'Pick rooms for loot and bonuses without following a fixed route. Turn Snake on in Settings to build a long chain.',
+        : 'Pick rooms for loot and bonuses wherever they fit. Turn Snake on in Settings to build one long chain.',
     ],
     [
       'smithies',
@@ -1521,7 +1548,7 @@ function preserve(board, spare = []) {
           : hint(
               'Don’t use the ' + name,
               name === 'Soul Core Infuser'
-                ? 'The guardian fight can cost you the Lab. If your route goes through a Lab, aim for tier II.'
+                ? 'The guardian fight can cost you the Lab. Clear the room, but leave the device alone.'
                 : 'Clear the room, but leave the device alone. Using it costs you the room. Random losses still apply.',
             )
       return `<div>${action}<strong>${coords.join(' · ')}</strong></div>`
@@ -2311,8 +2338,8 @@ function showSettings() {
     `<p>${atlas}</p>
     ${snake}
     <p id="snakeDetail">${state.snake
-      ? 'Full Temple builds one long chain. Turn Snake off for a flexible layout.'
-      : 'Full Temple picks rooms for loot without following a fixed route.'}</p>
+      ? 'Full Temple builds one long chain. Turn Snake off for a wider temple with only a few Paths.'
+      : 'Full Temple picks rooms for loot wherever they fit.'}</p>
     <div class="pair">${button('guide', 'Quick guide', 'secondary')}${button('close', 'Done', 'primary')}</div>`,
   )
 }
@@ -2346,12 +2373,12 @@ function showGuide() {
  <p><strong>Architect.</strong> Defeat him for new offers or when he blocks your way. Every kill costs you more rooms, so leave him alive once your chain grows.</p>
  </details>
  <details class="medGuide"><summary>Build a Snake in Full Temple</summary>
- <p>Snake is on by default. To build without a fixed route, turn it off in Settings.</p>
- <p><strong>New temple.</strong> Follow the numbers. The solver fills the route from several sides, uses spare Paths to reach the next tiles and places spare rooms beside it to absorb losses. The hint shows how many of the 49 rooms are in place.</p>
+ <p>The Snake is one long chain of rooms from the entrance to the Architect. It’s on by default and you can turn it off in Settings.</p>
+ <p><strong>New temple.</strong> Follow the numbers. There’s no fixed layout. Every room boosts the one before it, so the solver picks the room from your hand that adds the most. Spare rooms and Paths go beside the Snake and take the losses.</p>
  <p><strong>More rare monsters.</strong> When the plan pairs a Spymaster with a Garrison, place both this turn. The Garrison becomes Legion Barracks. An exposed Spymaster can disappear when you close the temple.</p>
- <p><strong>Existing chain.</strong> Follow the coordinates on your board. If you already have a Generator chain, keep the Path at E8 and build Smithies and Golem Works around the edge.</p>
- <p><strong>Temporary Paths.</strong> Only mark losses you see in game. The solver fills gaps as they open. Keep Alchemy Labs on the chain below tier III when possible.</p>
- <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Add spare branches to absorb losses. Repair gaps first.</p>
+ <p><strong>Existing chain.</strong> Keep it. The solver finds the longest chain on your board and goes on from there.</p>
+ <p><strong>Lost a room in the middle?</strong> The game usually leaves a Path there. With the right cards, the solver builds a second way around it. The old Path is loose then and goes with one of the next runs. A red <strong>Sacrifice Room</strong> card clears it right away.</p>
+ <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Leave the Soul Core Infuser alone in an Alchemy Lab that belongs to your Snake.</p>
  </details>
  <details class="medGuide"><summary>Follow your own layout</summary>
  <p>Select <strong>Build a Layout</strong> at the top. Pick a room and tap a green tile. Only legal tiles light up. Copy the code to keep it or share it.</p>
@@ -2365,7 +2392,7 @@ function showGuide() {
  <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. A red <strong>Sacrifice Room</strong> card can. You get one when you place a Sacrificial Chamber, and your turn shows which tile to give up.</p>
  <p>You don’t need to clear them. Every strategy builds around Paths, and a crowded temple does as well as a fresh one. Don’t fight bosses just to make space, because that costs you more rooms than it frees.</p>
  <p>The solver may still add Paths. Look for <strong>Place these to take the losses</strong>. Those Paths and rooms are loose ends, so the temple drops them first and the rooms you want stay longer.</p>
- <p>If you’d rather have only a few Paths in Full Temple, turn Snake off in Settings. You earn about the same at first and a little less later. While your temple is still crowded, keep Snake on.</p>
+ <p>If you’d rather have only a few Paths in Full Temple, turn Snake off in Settings. You earn about a quarter less that way.</p>
  <p><strong>Start over</strong> only resets this planner.</p>
  </details>
  <h3>Atziri Rush</h3>

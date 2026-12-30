@@ -20,18 +20,18 @@
   · <a href="#farm-the-temple">Farming</a>
 </p>
 
-[![A solved turn with four numbered placements, a B4 upgrade, B6 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
+[![A solved turn with three numbered rooms that take the Snake around an old Path, and the resulting temple bonuses](docs/images/preview.jpg)](https://honorcodes.github.io/a-temple-solver/)
 
 ## Pick a strategy
 
 | Strategy | What the solver aims for |
 | --- | --- |
-| **Full Temple** · Default | Build a long chain to the Architect. Leave him alive and clear the rooms each run for currency, gold and gear. |
+| **Full Temple** · Default | Build one long chain to the Architect. Leave him alive and clear the rooms each run for currency, gold and gear. |
 | **Smithies** | Collect Vaal Infusers from tier III and IV Smithies. Sell them on the Currency Exchange without crafting. |
 | **Atziri Rush** | Reach Atziri’s Vault quickly. Collect nearby loot when it fits the boss route. |
 | **Custom** | Follow a layout you [built yourself](#build-your-own-layout) or got from another player. |
 
-**Full Temple starts with Snake on.** Collect all 36 Temple Atlas points before committing to a long chain. For a flexible layout, turn Snake off in **Menu → Settings**. The solver remembers your choice on this device.
+**Full Temple starts with Snake on.** Collect all 36 Temple Atlas points before committing to a long chain. For a wider temple with only a few Paths, turn Snake off in **Menu → Settings**. The solver remembers your choice on this device.
 
 Already have a temple? Start with your current board, even if the Paths [block your route](#recover-a-crowded-temple). You can change strategies without starting over.
 
@@ -39,15 +39,17 @@ Hover, focus or tap a strategy for a short explanation. Switch strategies to com
 
 ## Try a turn
 
-In the example above, you draw six cards and play four. The Spymaster at **C6** converts the Garrison you place at **B6** into Legion Barracks.
+In this example, you play all six cards. The Spymaster at **G9** converts the Garrison you place at **F9** into Legion Barracks. They’re the first two rooms of your Snake, and the other cards go beside it.
+
+[![A solved turn with six numbered placements, a G9 upgrade, F9 protection and the resulting temple bonuses](docs/images/turn.jpg)](https://honorcodes.github.io/a-temple-solver/)
 
 1. Open [Temple Solver](https://honorcodes.github.io/a-temple-solver/). Choose **Full Temple** with Snake on, then **Try example** and **Load example**.
 2. Select **Lock layout**, then **Solve turn**.
-3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **B4** marks the Alchemy Lab to upgrade after placing the cards.
-4. Open **Turn details** to see the two unused Paths and the room changes.
+3. Switch between **Current** and **This turn** to compare bonuses. The blue tile at **G9** marks the Spymaster to upgrade after placing the cards.
+4. Open **Turn details** to see how your rooms change.
 5. Select **After run** and tap **Central vault · G4**. Opening it costs you the Treasure Vault and its rarity bonus. Tap again to leave it closed.
 
-Monster item rarity rises from **25% to 52%**. Monster packs fall from **28% to 24%** as the Garrison converts. Select **Modifiers** for the full list.
+Monster item rarity rises from **25% to 36%** and rare monsters from **0% to 37%**. Select **Modifiers** for the full list.
 
 > [!IMPORTANT]
 > The example replaces your saved temple. To restore it, undo the changes before you close or reload the tab.
@@ -111,9 +113,9 @@ The room target controls the time estimate and helps the solver weigh new rooms 
 | Farming    | Protect valuable rooms and pass on weak placements when the goal is met. |
 
 <p align="center">
-  <img src="docs/images/current.jpg" width="47%" alt="Current layout on a phone with a Snake in progress across 35 tiles">
+  <img src="docs/images/current.jpg" width="47%" alt="Current layout on a phone after eight runs. The Snake has six rooms, 29 tiles are in use.">
   &nbsp;
-  <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone with the finished Snake across 72 tiles">
+  <img src="docs/images/future.jpg" width="47%" alt="Future route on a phone. 26 numbered steps lead the Snake along the walls to the Architect.">
 </p>
 
 **Current** shows your saved board. **This turn** shows the numbered placements. **After run** estimates what stays. **Future route** builds on that estimate with a possible set of later cards.
@@ -196,19 +198,20 @@ Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Gene
 
 ### Build a Snake in Full Temple
 
-Hover over the underlined step or tap it to see the next part of your route.
+The Snake is one long chain of rooms. It starts beside the entrance, follows the edge of the board and ends at the Architect. **There’s no fixed layout.** Every room boosts the one before it, so the solver picks the room from your hand that adds the most.
 
-1. Place your cards in the numbered order. The solver fills the route from several sides, so your first rooms can land anywhere on it or right beside it. The hint shows how many of the 49 rooms are in place.
-2. Spare Paths open the way to the next tiles. Leave them where they are. When they clear, the solver uses the space for the chain.
-3. Spare rooms go beside the chain and take some of the losses. When the solver pairs a Spymaster with a Garrison, play both this turn.
-4. If the Architect blocks your way early on, the solver asks you to move him. Later it leaves him alone, because every kill costs you more rooms.
-5. Use Uromoti when the solver asks for it. Keep Alchemy Labs on the chain below tier III when possible.
+1. Place your cards in the numbered order. The Snake can grow on two sides at once. The hint shows how many rooms it has.
+2. The solver keeps the tiles in front of your Snake free. Spare rooms and Paths go beside it and take the losses.
+3. When the solver pairs a Spymaster with a Garrison, play both this turn.
+4. **Lost a room in the middle?** The game usually leaves a Path there. With the right cards, the solver builds a second way around it, like in the picture at the top. The old Path is loose then and goes with one of the next runs. A [Sacrifice Room card](#use-the-sacrifice-room-card) clears it right away.
+5. If your Snake can’t reach the Architect early on, the solver asks you to move him. Later it leaves him alone, because every kill costs you more rooms.
+6. Use Uromoti when the solver asks for it. Leave the Soul Core Infuser alone in an Alchemy Lab that belongs to your Snake.
 
-**Why this route?** The 49-room chain leaves space for repairs and spare branches. With the right cards, three Spymasters convert six Garrisons into Legion Barracks for more rare monsters. Garrisons and Commanders on the inner stretch add packs and improve rare monster drops.
+**Why not pack the lanes side by side?** We tried that too, and it earns about the same. Every run takes about a tenth of your tiles and brings about six new cards, so a temple levels off at around 50 tiles however the lanes run.
 
-**Already building a different chain?** Keep your progress. The solver can continue an existing Commander, Smithy or Generator route, follow a mirrored opening and repair gaps. It does the same when lost rooms have turned too much of the route into Paths. Follow the coordinates on your board.
+**Already building a different chain?** Keep it. The solver finds the longest chain on your board and goes on from there. That works for the older 49-room route too.
 
-Once the chain connects, **leave the Architect alive and skip Atziri**. Take Armoury and Smithy rewards. Add spare branches in the center to absorb losses. Opened Treasure Vaults and sacrificed Spymasters can disappear in addition to normal losses.
+Once your Snake reaches the Architect, **leave him alive and skip Atziri**. Take Armoury and Smithy rewards. Opened Treasure Vaults and sacrificed Spymasters can disappear in addition to normal losses.
 
 Keep temporary Paths while you need them to place rooms. If you already have a lot of them, see [Recover a crowded temple](#recover-a-crowded-temple).
 
@@ -255,7 +258,7 @@ You get this red card as soon as you place a **Sacrificial Chamber**. If the Cha
 The solver treats it as a tool, not a goal. The red line on your turn names the tile to sacrifice:
 
 - **Something in the way**, like a room or Path on a tile your layout needs.
-- **A Path that leads nowhere**, if the upgrade is worth more than the loss it would take for your rooms.
+- **A Path your Snake goes around**, or one that leads nowhere, if clearing it is worth more than the loss it would take for your rooms.
 - **A leftover card.** It goes down just to be sacrificed, on a tile nothing else needs.
 
 If every tile still helps you, you’ll see **Keep all your tiles** and leave the card unused. Rush never gives up a tile of its road.
@@ -320,7 +323,7 @@ Confirm the changes to start your next hand. The layout stays locked between run
 
 | What you see | What to do |
 | --- | --- |
-| **Build your Snake** | Keep going. Paths in the way don’t stop the chain, and the solver uses their tiles once they clear. |
+| **Build your Snake** | Keep going. Paths in the way don’t stop your Snake. It grows somewhere else until they clear. |
 | **16 Paths in the way? Keep building.** | Place your cards as usual. Every run takes some of the loose Paths, and about half of the old ones are gone after ten runs. |
 | **Reconnect the chain** | Connect the rooms cut off from the entrance. Check the suggested card and its exits. |
 | **Run for space** | No card fits right now. Do a normal run and check what clears. |
@@ -328,7 +331,7 @@ Confirm the changes to start your next hand. The layout stays locked between run
 
 **How Paths disappear.** The game picks about a tenth of your tiles when you enter and removes them when you close the temple. You can lose a Path or a room. Loose tiles go first, the ones nothing else depends on. That’s why side rooms protect your chain. If there aren’t enough of them, a room inside the chain turns into a Path.
 
-**Why the solver still adds Paths.** Most of them are loose ends that take the losses for your rooms. You find them under **Place these to take the losses**. Leaving them out costs a grown Full Temple about a fifth of its loot in our simulations. If you’d rather have a temple with only a few Paths, turn **Snake** off in **Menu → Settings**. It builds a wider temple with about 4 Paths instead of 17 and earns the same for the first 25 runs, later a little less. Keep Snake on while your temple is still crowded, because only the Snake builds well around old Paths.
+**Why the solver still adds Paths.** Most of them are loose ends that take the losses for your rooms. You find them under **Place these to take the losses**. Leaving them out costs Full Temple about 40% of its loot in our simulations. If you’d rather have a temple with only a few Paths, turn **Snake** off in **Menu → Settings**. You get a wider temple with about 5 Paths instead of 12, but it earns about a quarter less.
 
 A [**Sacrifice Room** card](#use-the-sacrifice-room-card) can clear a Path on purpose, as long as nothing else hangs on it.
 
@@ -336,12 +339,12 @@ A [**Sacrifice Room** card](#use-the-sacrifice-room-card) can clear a Path on pu
 
 <p align="center">
   <img src="docs/images/cross.jpg" width="48%" alt="Turn 1. Sixteen Paths form a cross and the solver places the first Snake rooms beside it.">
-  <img src="docs/images/resume.jpg" width="48%" alt="Turn 9. Three new rooms bring the Snake to twelve and some of the old Paths are gone.">
+  <img src="docs/images/resume.jpg" width="48%" alt="Turn 21. The Snake runs along both walls and most of the old Paths are gone.">
 </p>
 
-**Left, turn 1.** Sixteen Paths form a cross. The solver leaves them alone and places the first two rooms of the Snake right beside them, at **H6** and **D1**.
+**Left, turn 1.** Sixteen Paths form a cross. The solver leaves them alone and starts the Snake on both sides of the entrance, at **F9** and **D9**.
 
-**Right, turn 9.** Eight runs later, some of the Paths have cleared on their own. This hand adds **H7**, **C9** and **G8** and brings the Snake to 12 of 49.
+**Right, turn 21.** Twenty runs later, the Snake runs along both walls and most of the old Paths are gone. This hand adds **G8** and **G7** and brings it to 15 rooms.
 
 These screenshots show a typical test game with random cards and losses. Yours can go faster or slower.
 
@@ -407,6 +410,8 @@ Open [localhost:8000](http://localhost:8000/). Run the tests with a recent versi
 ```sh
 node --test
 ```
+
+If you change a script or `style.css`, `index.html` needs a new version. Otherwise pages that are still open could mix old and new files. The test tells you which one. Replace the old version everywhere in `index.html`.
 
 ## License
 

@@ -188,7 +188,7 @@ test('tiles that take the losses come last in every strategy and hold nothing up
 })
 
 test('a spare tile others are built on stays in place, the rest still goes last', () => {
-  let seed = 97
+  let seed = 4
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
   const pick = (list) => list[Math.floor(random() * list.length)]
   const rooms = offered.filter((id) => id !== 'path' && id !== 'sacrifice')

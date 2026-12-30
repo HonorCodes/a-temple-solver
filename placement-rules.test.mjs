@@ -449,17 +449,6 @@ function openCorner() {
   return { ...initial(), phase: 'review', atlasReady: true, board }
 }
 
-test('Full Temple uses the last edge room at once and can still turn the corner at A9 later', () => {
-  const state = { ...openCorner(), hand: [tile('golem')] }
-  const first = planTurn(state)
-  assert.deepEqual(first.moves, [{ index: 0, i: 75 }])
-  const run = { ...state, ...recordPlan(state, first) }
-  const next = restore(JSON.stringify({ ...run, ...completeRun(run, runLayout(run).board) }))
-  assert.equal(next.turn, 2)
-  const second = planTurn({ ...next, hand: [tile('smithy')] })
-  assert.deepEqual(second.moves, [{ index: 0, i: 72 }])
-})
-
 test('switching strategies on a saved temple changes the objective and preserves the hand', () => {
   const hand = [tile('golem'), tile('smithy'), tile('generator')]
   let state = restore(JSON.stringify({ ...openCorner(), hand, inventory: ['upgrade'] }))
@@ -469,8 +458,8 @@ test('switching strategies on a saved temple changes the objective and preserves
     return planTurn(state)
   }
   const full = switchTo('farm')
-  assert.equal(full.board[72]?.id, 'smithy')
-  assert.equal(full.board[75]?.id, 'golem')
+  const [golem, smithy] = [0, 1].map((n) => full.moves.find(({ index }) => index === n).i)
+  assert.ok(linked(full.board, golem).includes(smithy), 'both go in side by side')
   const forges = switchTo('smithies')
   const workingForges = (plan) => plan.board.filter((c) => c?.id === 'smithy' && c.t >= 3).length
   assert.ok(workingForges(forges) > workingForges(full))

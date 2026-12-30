@@ -12,6 +12,8 @@ import {
 } from './engine.mjs'
 import { layoutGains } from './planner.mjs'
 import { roadGains } from './rush.mjs'
+import { snakeRooms } from './snake.mjs'
+import { snakeGains } from './snake-plan.mjs'
 import { medallionRooms, rooms } from './rooms.mjs'
 import { layoutOf, layoutSupply } from './target.mjs'
 import {
@@ -35,6 +37,7 @@ const longestWait = 2
 const secondRoom = 0.6
 const laterRoom = 0.4
 const mostLinks = 4
+const snakeSupply = Object.fromEntries([...snakeRooms].map((id) => [id, 2]))
 const tiers = ['', 'I', 'II', 'III', 'IV']
 const values = {
   rush: { extra: 100, reroll: 75, add: 45, waystone: 35, lock: 20, upgrade: 0 },
@@ -94,12 +97,13 @@ function openRooms(state, board, goal) {
   if (goal === 'rush') return { gains: roadGains(board), later: flexible }
   const farmer = { ...state, rush: false, board, hand: [] }
   const rules = atlasRules(farmer)
-  const layout = royalAtRisk(board) ? null : layoutFor(farmer)
-  const supply = layout ? layoutSupply(board, layout.cells) : farmingReserve(board, farmer)
-  const { farm = defaultFarm } = state
-  const gains = layout ? layoutGains(board, layout, rules) : roomGains(board, farm, rules)
-  const raise = roomToRaise(board, farm, { ...rules, layout: layoutOf(farmer) })
-  return { gains, later: (id) => Number(supply[id] > 0), supply, exact: !!layout, raise }
+  const planned = layoutFor(farmer)
+  const layout = royalAtRisk(board) ? null : planned
+  const raise = roomToRaise(board, { ...rules, layout: planned?.cells })
+  const view = (gains, supply) => ({ gains, later: (id) => Number(supply[id] > 0), supply, exact: !!layout, raise })
+  if (layout?.arms) return view(snakeGains(board, layout, rules), snakeSupply)
+  if (layout) return view(layoutGains(board, layout, rules), layoutSupply(board, layout.cells))
+  return view(roomGains(board, state.farm ?? defaultFarm, rules), farmingReserve(board, farmer))
 }
 
 let latest

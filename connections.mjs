@@ -10,8 +10,8 @@ const anyNeighbor = new Set(['path', 'architect', ...restricted])
 export const canExtendFrom = (room) => room.id === 'path' || rooms[room.id].links.length > 0
 export const pathAnchor = (c) => c.id === 'path' && !c.converted
 export const needsAnchor = (id) => id === 'path' || id === 'generator'
-export const rebuild = ({ proven, ...path }) => (path.converted ? path : { ...path, converted: true, road: true })
-export const clearRebuilt = ({ road, ...path }) => ({ ...path, converted: false })
+export const rebuild = ({ proven, ...path }) => ({ ...path, converted: true })
+export const clearRebuilt = (path) => ({ ...path, converted: false })
 export function connects(a, b, i, j) {
   if (!a || !b) return false
   if (a.id === 'generator' && b.id === 'path') return !!(b.mask & direction(j, i))
