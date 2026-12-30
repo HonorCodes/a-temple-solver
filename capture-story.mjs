@@ -1,5 +1,5 @@
 import { applyCapture, applyRewards, openedTurn } from './capture-state.mjs'
-import { atlasRules, coord, forecast, naturalTier, tile } from './engine.mjs'
+import { atlasRules, coord, defaultFarm, forecast, naturalTier, tile } from './engine.mjs'
 import { architect, planEncounter } from './encounters.mjs'
 import { beginning, carryOut, restOfTurn } from './progress.mjs'
 import { restricted } from './rooms.mjs'
@@ -463,7 +463,7 @@ const remember = (next, print, hand) => ({
 })
 
 export function understand(current, plan, picture) {
-  const example = { ...emptyTemple(current), turn: 1, farm: { ...current.farm, history: [] } }
+  const example = { ...emptyTemple(current), turn: 1, farm: defaultFarm }
   const state = current.example ? example : current
   const { seen = [] } = state
   const print = picture.print ?? printOf(picture)

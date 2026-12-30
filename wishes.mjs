@@ -110,7 +110,7 @@ let latest
 function outlook(state, start, architectDefeated, settled) {
   const goal = goalOf(state)
   const { layout, snake, atlasReady, progress, inventory, farm } = state
-  const asked = [goal, architectDefeated, settled, layout, snake, atlasReady, progress, farm?.target, inventory]
+  const asked = [goal, architectDefeated, settled, layout, snake, atlasReady, progress, farm, inventory]
   const key = JSON.stringify([asked, start])
   if (latest?.key === key) return latest
   const board = settled ? start : afterRun(start, { ...atlasRules(state), architectDefeated }).board

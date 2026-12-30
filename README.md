@@ -71,7 +71,7 @@ If you skip the entire hand, hold **Ctrl** and click **Run Temple** or accept th
 
 ### Run only the rooms that matter
 
-You don’t have to clear every room. You get your next hand when you close the temple, no matter how much you ran. So while your temple is still growing, the solver lists the rooms to run under **Worth running**, in walking order. They’re close to your road and can drop a medallion you need. Usually that’s three rooms. Tap one to see why it’s there, and skip the rest if you want to be quick.
+While your temple is small, you don’t have to clear every room. You get your next hand when you close the temple, no matter how much you ran. So the solver lists the rooms to run under **Worth running**, in walking order. They’re close to your road and can drop a medallion you need. Usually that’s three rooms. Tap one to see why it’s there, and skip the rest if you want to be quick.
 
 - **Reward rooms and tier III or IV Smithies** are always on the list, so you don’t miss their loot. That can make it longer.
 - **Rooms without a name** are on the way. Their doors stay shut until you clear them.
@@ -79,7 +79,7 @@ You don’t have to clear every room. You get your next hand when you close the 
 - **Nothing worth running** means go in, leave and close the temple. You may see it early on, or when your bag is full of medallions you want to keep. In Rush you see it until you can reach a boss or a reward room.
 - **During the run** the board shows the same numbers, so you can find the rooms on the map in game.
 
-Once you reach your room target, every room is worth clearing again and the list goes away.
+**From 20 rooms on, clear everything.** The loot makes up for the longer runs, and the extra medallions help your temple grow. A new temple gets there after about ten runs. **Clear every room** then replaces the list, and it stays that way after a bad run. If you follow a layout with fewer rooms, it’s worth clearing once it stands. In Smithies the list stays, because the Infusers are what you’re after.
 
 ### Paste a screenshot
 
@@ -102,15 +102,14 @@ Any size works, from 720p to 4K ultrawide, also with several monitors in one pic
 
 Select a Path card in game before you take the shot, ideally one with many exits. The green tiles show which Paths still take new ones, and the solver marks the others for you. Without a selected card it can only tell when a Path lost exits.
 
-### One plan for each stage
+### See where your temple stands
 
-The room target controls the time estimate and helps the solver weigh new rooms against repairs. Reaching 50 rooms does not mean you have a finished Snake. What matters is how the rooms connect.
+The row below your bonuses shows how many connected rooms you have and how many you gain per run.
 
-| Stage      | What the solver favors                                                   |
-| ---------- | ------------------------------------------------------------------------ |
-| Building   | Extend the chain, improve bonuses and reconnect isolated rooms.          |
-| Developing | Add expendable side branches. Spare room medallions go there too.        |
-| Farming    | Protect valuable rooms and pass on weak placements when the goal is met. |
+| Row          | What it means                                                               |
+| ------------ | --------------------------------------------------------------------------- |
+| **Building** | Fewer than 20 rooms. Be quick and only run what’s worth running.            |
+| **Farming**  | 20 rooms or more. Clear everything. Your temple keeps growing while you do. |
 
 <p align="center">
   <img src="docs/images/current.jpg" width="47%" alt="Current layout on a phone after eight runs. The Snake has six rooms, 29 tiles are in use.">
@@ -227,7 +226,7 @@ Place **Smithies** near Paths. Add **Golem Works** beside them and a **Generator
 
 Quipolatl raises a tier II Smithy to tier III. With Transcendent Progress it also raises a tier III Smithy to tier IV. Cards and Uromoti the forges can’t use go around them to take the losses. Leave a Path exit for the next Generator. Check the power supply after each run. Losing one Generator can lower several rooms.
 
-After all 36 Atlas points, skip the Architect to reduce losses. Leave room for repairs. The counter tracks active Smithies and how many have reached tier IV. **Room estimate** still measures progress toward your total room target.
+After all 36 Atlas points, skip the Architect to reduce losses. Leave room for repairs. The row below your bonuses counts your active Smithies, how many have reached tier IV and all connected rooms.
 
 ### Place the Architect’s rewards
 
@@ -362,13 +361,15 @@ Tap the refused tile next to **Won’t fit in game?**, and the solver marks the 
 
 </details>
 
-### Estimate time and maps
+### How big a temple gets
 
-Tap the row below your bonuses. Set your goal, crystals per map and clear times. The defaults are 50 connected bonus rooms, three crystals per map, two minutes per map and six minutes per temple.
+A temple doesn’t grow forever. Every run takes about a tenth of your tiles, and a hand only brings six cards. So the bigger it gets, the more of them you need just to replace what you lost.
 
-After three recorded runs, the solver estimates your remaining runs, maps and time. It uses up to six recent runs to measure how many rooms you add and what fraction you lose. Paths, the Architect and utility rooms do not count toward the goal.
+In our simulations, a new temple with the Snake brings about 80% of its later loot after 20 to 25 runs. At three crystals per map that’s 40 to 50 maps. It levels off at about 40 rooms, without the Snake at about 30. Paths, the Architect and utility rooms don’t count. If yours stays smaller, keep more side rooms and skip the bosses.
 
-**Levels off near 23 rooms** means that at that size you lose as many rooms as you add, so you won’t reach the goal at this pace. Keep more side rooms, skip the bosses or set a smaller goal. **Growth stalled** means your last runs didn’t leave you with more rooms. **Rebuild needed** means there are too few spaces left.
+Already have a temple? The solver goes on from the rooms you have. You get to the same loot in about the same time or sooner, and your Snake won’t look like anyone else’s.
+
+### How many maps ten runs take
 
 | Crystals per map | Maps for ten runs from an empty bank |
 | ---------------: | -----------------------------------: |

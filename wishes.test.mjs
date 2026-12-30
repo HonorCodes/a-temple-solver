@@ -157,6 +157,16 @@ test('after a run the list follows the temple as it is now', () => {
     assert.ok(options(left, active).has(at(cell)) || left[at(cell)], cell + ' is out of reach')
 })
 
+test('rooms lost in the last runs change what the list asks for', () => {
+  const layout = 'D9:path D8:legion:3 D7:armoury D6:smithy:3 D5:golem D4:smithy D3:armoury C2:architect'
+  const after = (kept) => {
+    const history = Array(3).fill({ before: 20, sent: 22, kept })
+    return look('loose', layout, { farm: { history } }).list[0].reason
+  }
+  assert.match(after(22), /D2/)
+  assert.match(after(10), /E3/)
+})
+
 test('nothing is on the list that the bag already holds, except Zantipi below the limit', () => {
   for (const mode of Object.keys(modes)) {
     const first = look(mode, farm)
@@ -228,10 +238,10 @@ test('the weakest medallions go first, and only as many as the run is likely to 
 
 test('a bag full of good ones leaves nothing to look for', () => {
   const inventory = ['garrison', 'commander', 'armoury', 'alchemy', 'thaumaturge', 'corruption'].map((id) => 'add:' + id)
-  const board = temple('E7-E8:path D8:golem F8:commander')
-  const state = { ...initial(), ...modes.full, phase: 'review', board, farm: { ...initial().farm, target: 2 } }
+  const board = temple('E1-E8:path D1-D8:golem F1-F8:commander C1-C4:smithy')
+  const state = { ...initial(), ...modes.full, phase: 'review', board }
   const list = (bag) => advise({ ...state, inventory: bag }, { board, spend: [] })
-  assert.equal(list(inventory).rooms, null, 'a grown farm runs everything')
+  assert.equal(list(inventory).rooms, null, 'a big temple runs everything')
   assert.deepEqual([list(inventory).discards, list(inventory).wishes], [[], []])
   assert.ok(list(inventory.slice(1)).wishes.length)
 })

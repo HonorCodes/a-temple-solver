@@ -80,8 +80,7 @@ const inSnake = (board) => findSnake(board).arms.flatMap(builtTiles)
 const ahead = ({ tiles, built }) => tiles.slice(built)
 const rebuilt = { ...tile('path'), converted: true }
 const worn = build(short, snake(12)).with(at('I5'), rebuilt)
-const preview = (board, target = 80) =>
-  planTurn({ ...state, board, hand: null, inventory: [], farm: { ...defaultFarm, target } })
+const preview = (board) => planTurn({ ...state, board, hand: null, inventory: [] })
 
 function stepsToArchitect(board) {
   const steps = new Map([[76, 0]])
@@ -103,7 +102,7 @@ const forges = temple(`E8:path F8:generator G8:thaumaturge G9:alchemy H9:armoury
   D4:architect`)
 
 test('with Snake off an early Full Temple keeps its bonuses and an opening for the next hand', () => {
-  for (const mode of [{}, { atlasReady: true, farm: { ...defaultFarm, target: 30 } }]) {
+  for (const mode of [{}, { atlasReady: true }]) {
     const setup = { ...initial(), snake: false, ...mode }
     const cards = hand('path', 'vault', 'corruption', 'corruption')
     const first = planTurn({ ...setup, hand: cards })
@@ -124,13 +123,6 @@ test('with Snake off an early Full Temple keeps its bonuses and an opening for t
     assert.equal(second.noPlacement, false)
     assert.ok(second.moves.length)
   }
-})
-
-test('Full Temple can use its last Path opening to meet the target', () => {
-  const cards = hand('path', 'vault', 'corruption', 'corruption')
-  const plan = solve(start(), cards, [], { ...defaultFarm, target: 3 })
-  assert.deepEqual(plan.skipped, [0])
-  for (const i of [67, 75, 77]) assert.ok(['vault', 'corruption'].includes(plan.board[i]?.id))
 })
 
 test('every Path shape can keep a route open around a vault and two Corruption Chambers', () => {
@@ -473,10 +465,9 @@ test('the Architect at the end of the Snake lives, and only moves early when no 
     assert.equal(label(mature, mode), undefined)
 })
 
-test('the preview grows the Snake on empty tiles up to the room target', () => {
+test('the preview grows the Snake on empty tiles', () => {
   const board = start().with(at('F4'), tile('architect'))
   for (const i of roadTiles) board[i] = tile('path')
-  assert.equal(preview(board, 5).steps.length, 5)
   const { steps, board: grown } = preview(board)
   assert.ok(steps.length >= 30, steps.length + ' rooms')
   assert.equal(new Set(steps.map((m) => m.i)).size, steps.length)
@@ -754,7 +745,7 @@ test('old saves open with Snake on and only the Atlas bonuses they earned', () =
   delete saved.bannerDismissed
   saved.board[31] = tile('architect')
   saved.hand = hand('path', 'path', 'path')
-  saved.farm = { ...saved.farm, target: 20 }
+  saved.farm = { target: 20, crystals: 3, mapMinutes: 2, runMinutes: 6, history: [] }
   const loaded = restore(JSON.stringify(saved))
   assert.ok(loaded.snake)
   assert.equal(loaded.bannerDismissed, false)

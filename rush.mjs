@@ -776,7 +776,7 @@ export function calculatePlan(state) {
   const board = markSpentUpgrades(state.board)
   const rules = atlasRules(state)
   if (!hand)
-    return future(board, farm, { ...rules, used: state.used, architectDefeated: state.architectDefeated })
+    return future(board, { ...rules, used: state.used, architectDefeated: state.architectDefeated })
   if (state.skipReroll) rules.skipReroll = true
   if (rush) rules.sideRooms = true
   if (!rush && !royalAtRisk(board)) return solve(board, hand, inventory, farm, rules)

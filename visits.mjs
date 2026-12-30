@@ -2,10 +2,12 @@ import { atlasRules, exposedRewards, forecast, linked, reachable, vulnerableSpie
 import { biomes, rooms } from './rooms.mjs'
 import { bossRoute, doorRooms, doorsNeed, lockedDoors } from './rush.mjs'
 import { beginRun, medallions, recordPlan, skipFight } from './state.mjs'
+import { layoutOf } from './target.mjs'
 import { discards, slotWorth, weigh, wishes } from './wishes.mjs'
 
 const entrance = 76
 const mostRooms = 3
+const worthClearing = 20
 const roomCost = 4
 const tileCost = 1
 const leastDrop = 15
@@ -143,9 +145,17 @@ function dropSources(state, board) {
   return new Map([...active].map((i) => [i, kinds(i)]))
 }
 
+export function clearsEverything(state, board) {
+  if (state.rush || state.smithies) return false
+  const planned = layoutOf(state)?.filter((id) => id && !['path', 'architect'].includes(id)).length
+  const enough = Math.min(worthClearing, planned || worthClearing)
+  const { count } = forecast(board)
+  return count >= enough || (count >= enough * 0.75 && state.farm.history.some(({ sent }) => sent >= enough))
+}
+
 function pickRooms(state, board, sources, value) {
   if (state.run?.atziri || state.run?.architectDefeated) return null
-  if (!state.rush && forecast(board, state.farm).stage === 'Farming') return null
+  if (clearsEverything(state, board)) return null
   const goal = bossToFight(state, board)
   const locked = goal && doorsNeed(board) > 0
   if (locked && goal === 'atziri') return null

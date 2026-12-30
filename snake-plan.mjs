@@ -7,7 +7,6 @@ import {
   expectedLoss,
   farmValue,
   finishPlacements,
-  forecast,
   hasPathOpening,
   isCrowded,
   layoutFor,
@@ -231,7 +230,7 @@ function openWay(board, draw) {
   return board
 }
 
-export function futureSnake({ board, farm, used, architectDefeated }, rules) {
+export function futureSnake({ board, used, architectDefeated }, rules) {
   const steps = []
   const now = afterRun(board, { ...rules, used, architectDefeated }).board
   const draw = (b, arms, price = () => 0) =>
@@ -239,7 +238,6 @@ export function futureSnake({ board, farm, used, architectDefeated }, rules) {
   const goesOn = ({ arm, next }) =>
     arm.built + 1 === arm.tiles.length || draw(next.b, [{ ...arm, built: arm.built + 1 }]).length > 0
   function build(b, arms = findSnake(b).arms, done = steps.length) {
-    if (forecast(b, farm).count >= farm.target) return b
     const picks = draw(b, arms, roomPrices(b, arms, rules))
     const pick = highest(picks.filter(goesOn), 'gain') ?? highest(picks, 'gain')
     if (!pick) return steps.length > done ? build(b) : b
