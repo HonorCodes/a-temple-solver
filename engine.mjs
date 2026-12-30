@@ -456,6 +456,16 @@ export function rewardValue(board, active = reachable(board)) {
   return score
 }
 
+const earlyVault = 48
+export const chestRarity = (board, rules, active = reachable(board)) =>
+  displayedTotals(board, active, rules).chestRarity ?? 0
+
+export function rewardGain(board, active, rules, limit) {
+  const vaults = [...active].filter((i) => board[i].id === 'reward' && !board[i].wanted).length
+  const early = vaults > 0 && chestRarity(board, rules, active) < limit
+  return rewardValue(board, active) - (early ? earlyVault * vaults : 0)
+}
+
 export function valuableFarm(board, farm = defaultFarm, rules = {}) {
   const vulnerable = reachable(board)
   for (const i of vulnerable) if (board[i].locked) vulnerable.delete(i)

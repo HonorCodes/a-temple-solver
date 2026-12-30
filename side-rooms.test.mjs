@@ -140,6 +140,16 @@ test('side rooms never make the way to a boss longer, close a door or open Royal
   assert.ok(added > 30, added + ' side rooms')
 })
 
+test('a side room never stands where the road has to go', () => {
+  for (const boss of ['D1', 'D4', 'F4', 'B3'])
+    for (const id of ['corruption', 'garrison', 'vault']) {
+      const state = rushing(boss + ':architect', hand(id))
+      const plan = calculatePlan(state)
+      const [spare] = sides(plan)
+      assert.ok(spare && !bossRoute(state.board).tiles.includes(spare.i), `${id} at ${coord(spare?.i ?? 76)}, ${boss}`)
+    }
+})
+
 test('dead ends away from the road get no guard', () => {
   const wide = 'E4-E8:path A8:path B8:path C8:path D8:path A6:path B6:path C6:path D6:path F6:path G6:path H6:path I6:path F8:path G8:path H8:path I8:path B2:architect'
   const plan = calculatePlan(rushing(wide, hand('vault', 'surgeon', 'corruption', 'alchemy', 'synth', 'garrison')))

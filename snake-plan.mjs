@@ -16,6 +16,7 @@ import {
   options,
   place,
   possibleDraws,
+  rewardGain,
   riskOf,
   roomCards,
   royalAtRisk,
@@ -24,6 +25,7 @@ import {
   turnCards,
 } from './engine.mjs'
 import { offered } from './rooms.mjs'
+import { vaultLimit } from './blueprint.mjs'
 import { gainAfter, roomPrices } from './chain.mjs'
 import { addDetour } from './detour.mjs'
 import { builtTiles, cellsOf, findSnake, roadTiles, snakeRooms, wayAhead } from './snake.mjs'
@@ -133,6 +135,7 @@ function outlook(board, arms, rules) {
   const reserved = new Set(arms.flatMap(wayAhead))
   const aside = (i, c) => !snake.has(i) && snakeRooms.has(c.id)
   const stakes = stakesOf(opening(board), rules, aside)
+  const limit = vaultLimit(rules)
   function openSpots({ b, active }) {
     const spots = new Set()
     for (const i of active)
@@ -141,7 +144,8 @@ function outlook(board, arms, rules) {
     return spots.size
   }
   const worth = (turn) =>
-    lootShare * farmValue(turn.b, turn.active, rules) -
+    lootShare * farmValue(turn.b, turn.active, rules) +
+    rewardGain(turn.b, turn.active, rules, limit) -
     sideRisk * riskOf(turn, stakes) -
     lostTile * expectedLoss(turn, (i) => snake.has(i)) +
     openSpot * Math.min(enoughSpots, openSpots(turn))

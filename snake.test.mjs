@@ -12,6 +12,7 @@ import {
   coord,
   defaultFarm,
   disconnected,
+  displayedTotals,
   eligible,
   farmValue,
   linked,
@@ -600,10 +601,61 @@ test('reward rooms leave the next tiles of the Snake free, in Full Temple only',
   const board = build('E8:path E7:architect', snake(12).with(at('F4'), null))
   const [next] = findSnake(board).arms.map(wayAhead)
   const elsewhere = at('H5')
-  const offer = { ...newEncounter('console', true), tiles: [next[0], elsewhere], cards: hand('reward') }
+  const offer = { ...newEncounter('console', true), tiles: [next[0], elsewhere], cards: hand('gems') }
   const pick = (mode) => encounterPlan(board, offer, true, false, atlasRules({ ...state, ...mode })).moves[0].i
   assert.equal(pick({}), elsewhere)
   assert.equal(pick({ snake: false }), next[0])
+})
+
+const chestRarity = (board) => displayedTotals(board, undefined, rules).chestRarity ?? 0
+const poor = build('E8:path E7:path E6:path F4:architect', snake(6).with(at('F4'), null))
+const rich = snake(20).map((c) => (c?.id === 'smithy' ? { ...c, t: 3 } : c))
+
+test('the console saves Kishara’s Vault off the temple until its chests pay', () => {
+  const met = (board) => build('E8:path E7:architect', board.with(at('F4'), null))
+  const [early, late] = [met(snake(6)), met(rich)]
+  const [next] = findSnake(early).arms.map(wayAhead)
+  const place = (board, id, ...cells) => {
+    const offer = { ...newEncounter('console', true), tiles: cells.map(at), cards: hand(id) }
+    const { moves, optional } = encounterPlan(board, offer, true, false, rules)
+    return [moves.map((m) => coord(m.i) + (m.saved === true ? ' for later' : m.saved ? ` until ${m.saved}%` : '')), optional.map((m) => coord(m.i))]
+  }
+  assert.ok(chestRarity(early) < 100 && chestRarity(late) >= 100)
+  assert.deepEqual(place(early, 'reward', 'D8', 'C5'), [['C5 until 100%'], []])
+  assert.deepEqual(place(early, 'reward', 'C5', 'A1', 'C6'), [['A1 until 100%'], []], 'far out of the way')
+  assert.deepEqual(place(early, 'gems', 'D8', 'C5'), [['D8'], []])
+  assert.deepEqual(place(early, 'gems', 'A1'), [['A1 for later'], []], 'a gem is worth a tile for later')
+  assert.deepEqual(place(early, 'augments', 'A1'), [[], ['A1']])
+  assert.deepEqual(place(early, 'reward', 'D8'), [[], ['D8']])
+  assert.deepEqual(place(early, 'reward', coord(next[1])), [[], [coord(next[1])]])
+  assert.deepEqual(place(late, 'reward', 'D8', 'C5'), [['D8'], []])
+})
+
+test('side rooms leave a waiting vault closed until its chests pay, then open it', () => {
+  const random = (seed) => () => (seed = (seed * 48271) % 2147483647) / 2147483647
+  const kinds = offered.filter((id) => !['path', 'smithy', 'sacrifice'].includes(id))
+  function openings(board, cell, more) {
+    const vault = at(cell)
+    assert.ok(!board[vault] && !adj[vault].some((i) => reachable(board).has(i)))
+    return Array.from({ length: 25 }, (_, n) => {
+      const next = random(n * 7907 + 31)
+      const pick = (list) => list[Math.floor(next() * list.length)]
+      const cards = Array.from({ length: 6 }, () => (next() < 1 / 3 ? tile('path', 1, pick(paths)) : tile(pick(kinds))))
+      const waiting = board.with(vault, { ...tile('reward'), ...more })
+      return reachable(play(waiting, cards).board).has(vault)
+    }).filter(Boolean).length
+  }
+  assert.equal(openings(poor, 'C6'), 0)
+  for (const more of [{ wanted: true }, { id: 'gems' }]) assert.ok(openings(poor, 'C6', more) >= 5, Object.keys(more)[0])
+  const open = place(place(place(rich, at('E8'), tile('path'), 4), at('E7'), tile('path'), 4), at('E6'), tile('path'), 4)
+  assert.ok(openings(open, 'C6') >= 5)
+})
+
+test('cut-off rooms come before the note about too many Paths', () => {
+  const road = 'E1:path E2:path E3:path E4:path E5:path E6:path E7:path E8:path A5:path B5:path C5:path D5:path F5:path'
+  assert.equal(recoveryPlan(temple(road), defaultFarm, rules).action, 'crowded')
+  assert.equal(recoveryPlan(temple(road + ' H2:garrison'), defaultFarm, rules), null)
+  assert.equal(recoveryPlan(temple(road + ' H2:path'), defaultFarm, rules).action, 'crowded')
 })
 
 test('stored rooms go into the Snake at once and beside it only when the bag fills up', () => {

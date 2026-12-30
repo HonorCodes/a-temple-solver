@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { adj, coord, eligible, options, paths, place, reachable, start, tile } from './engine.mjs'
+import { adj, atlasRules, coord, displayedTotals, eligible, options, paths, place, reachable, start, tile } from './engine.mjs'
 import { blank, encodeLayout, layoutBoard, layoutError, openTiles, parts, putRoom, roomsIn } from './blueprint.mjs'
 import { layoutGuide, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
 import { newEncounter, planEncounter } from './encounters.mjs'
@@ -340,12 +340,48 @@ test('a saved layout with a Lab the game refuses still gets its other rooms', as
 test('Architect rewards leave layout tiles free when another tile works as well', () => {
   const board = boardOf('E8:path E7:path E6:architect D7:garrison F7:garrison')
   const tiles = [at('D8'), at('F8')]
-  const offer = { ...newEncounter('console', true), cards: [{ id: 'reward' }], tiles, review: true }
+  const offer = { ...newEncounter('console', true), cards: [{ id: 'gems' }], tiles, review: true }
   const spot = (cells) =>
     planEncounter({ ...following(cells, { atlasReady: true, board }), encounter: offer }).moves.map((m) => coord(m.i))
   assert.deepEqual(spot(draw('E8:path E7:path D8:smithy')), ['F8'])
   assert.deepEqual(spot(draw('E8:path E7:path F8:smithy')), ['D8'])
   assert.deepEqual(spot(draw('E8:path E7:path D8:smithy F8:smithy')).length, 1)
+})
+
+test('in Custom a vault waits for most of the chest rarity the layout can reach', async () => {
+  const road = 'E8:path E7:path D7:garrison'
+  const forges = ' F7:smithy G7:golem G8:smithy'
+  const grown = road + ' F7:smithy:3 G7:golem:3 G8:smithy:3'
+  const [plain, rich] = [draw(road), draw(road + forges)]
+  const mine = (cells, patch) => following(cells, { atlasReady: true, phase: 'review', ...patch })
+  const spots = (cells, built, ...tiles) => {
+    const encounter = { ...newEncounter('console', true), cards: [{ id: 'reward' }], tiles: tiles.map(at), review: true }
+    const { moves } = planEncounter(mine(cells, { board: boardOf(built + ' E6:architect'), encounter }))
+    return moves.map((m) => [coord(m.i), m.saved])
+  }
+  const finished = displayedTotals(layoutBoard(rich, 4), undefined, atlasRules({ atlasReady: true })).chestRarity
+  assert.ok(finished > 20 && finished < 125, String(finished))
+  assert.deepEqual(spots(rich, road, 'D8', 'H5'), [['H5', Math.floor(finished * 0.8)]])
+  assert.deepEqual(spots(rich, road, 'D8'), [])
+  assert.deepEqual(spots(rich, road, 'G8', 'H5').map(([cell]) => cell), ['H5'], 'G8 is for a Smithy')
+  assert.deepEqual(spots(rich, grown, 'D8', 'H5'), [['D8', undefined]])
+  assert.deepEqual(spots(plain, road, 'D8', 'H5'), [['D8', undefined]], 'nothing to wait for')
+  const opens = async (cells, built, patch) => {
+    const board = boardOf(built + ' B2:architect').with(at('D5'), { ...tile('reward'), ...patch })
+    const cards = ['commander', 'armoury'].map((id) => tile(id))
+    return reachable((await planTurn(mine(cells, { board, hand: cards }))).board).has(at('D5'))
+  }
+  assert.equal(await opens(rich, road), false)
+  assert.equal(await opens(rich, road, { wanted: true }), true)
+  assert.equal(await opens(rich, grown), true)
+  assert.equal(await opens(plain, road), true)
+})
+
+test('one useless card is not worth a reroll just because a Path would fit, four are', async () => {
+  const cells = draw('E8:path E7:path E6:path E5:path D5:garrison')
+  const plan = (n) => planTurn(following(cells, { phase: 'review', hand: Array(n).fill(tile('vault')), inventory: ['reroll'], board: boardOf('D2:architect') }))
+  assert.equal((await plan(1)).reroll, false)
+  assert.equal((await plan(4)).reroll, true)
 })
 
 test('Uromoti copies the layout still needs are not offered up as spares', () => {

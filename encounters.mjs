@@ -1,6 +1,7 @@
 import { bossRoute, companions, stepsTo, waitsForAtziri } from './rush.mjs'
 import { findSnake, wayAhead } from './snake.mjs'
 import { restricted, biomes } from './rooms.mjs'
+import { vaultLimit } from './blueprint.mjs'
 import { layoutOf, layoutStatus } from './target.mjs'
 import {
   afterRun,
@@ -12,6 +13,7 @@ import {
   adj,
   growthTiles,
   blocksGrowth,
+  chestRarity,
 } from './engine.mjs'
 
 export const architect = (board) => board.findIndex((c) => c?.id === 'architect')
@@ -207,18 +209,16 @@ function farmRewards(board, projected, cards, open) {
   for (const reserved of [...(key?.choices ?? []), undefined]) {
     const moves = []
     if (reserved !== undefined) moves.push({ i: reserved, index: key.index, card: key.card })
-    for (const { index, card, choices } of cards) {
+    for (const { index, card, choices, waits, apart } of cards) {
       if (card.id === 'access') continue
       const next = withRewards(projected, moves)
       const active = reachable(next)
-      for (const i of choices) {
-        if (next[i] || !adj[i].some((j) => active.has(j) || (!next[j] && open.has(j)))) continue
-        const move = { index, card, i }
-        if (safe([...moves, move])) {
-          moves.push(move)
-          break
-        }
-      }
+      const touches = (i) => adj[i].some((j) => active.has(j))
+      const isNear = (i) => touches(i) || adj[i].some((j) => !next[j] && open.has(j))
+      const near = waits ? [] : choices.filter(isNear).map((i) => ({ index, card, i }))
+      const later = apart.filter((i) => !touches(i)).map((i) => ({ index, card, i, saved: waits || true }))
+      const move = [...near, ...later].find((m) => !next[m.i] && safe([...moves, m]))
+      if (move) moves.push(move)
     }
     if (!safe(moves)) continue
     const score = cards.reduce((n, entry) => n * 2 + Number(moves.some((m) => m.index === entry.index)), 0)
@@ -328,6 +328,12 @@ export function planEncounter(state) {
   return moves.length + placed.length === whole.moves.length ? { ...whole, moves } : solve(encounter)
 }
 
+function stepsFrom(board, active) {
+  const steps = new Map([...active].map((i) => [i, 0]))
+  for (const [i, n] of steps) for (const j of adj[i]) if (!board[j] && !steps.has(j)) steps.set(j, n + 1)
+  return (i) => steps.get(i) ?? 99
+}
+
 export function encounterPlan(board, event, atlasReady, rush = false, rules = atlasRules({ atlasReady })) {
   const allowed = pool(board, event)
   const spent = spentCards(event)
@@ -338,6 +344,12 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
   const open = growthTiles(projected, active)
   const reserved = rules.snake ? findSnake(projected).arms.flatMap(wayAhead) : []
   const kept = rules.layout && layoutStatus(projected, rules.layout)
+  const isPlanned = (i) => reserved.includes(i) || !!kept?.landing.has(i) || !!rules.layout?.[i]
+  const steps = stepsFrom(projected, active)
+  const farthest = slots.filter((i) => !isPlanned(i)).sort((a, b) => steps(b) - steps(a))
+  const apart = rules.snake || rules.layout ? farthest : []
+  const limit = vaultLimit(rules)
+  const early = chestRarity(projected, rules, active) < limit
   const priority = atlasReady ? ['reward', 'gems', 'access'] : ['access', 'reward', 'gems']
   const rank = (id) => (priority.includes(id) ? priority.indexOf(id) : priority.length)
   const cards = event.cards
@@ -347,14 +359,14 @@ export function encounterPlan(board, event, atlasReady, rush = false, rules = at
       const score = (i) => {
         const near = adj[i].filter((j) => active.has(j))
         return (
-          (reserved.includes(i) || kept?.landing.has(i) || rules.layout?.[i] ? -60 : 0) +
+          (isPlanned(i) ? -60 : 0) +
           (id === 'access' && i === atziriDoor ? 120 : 0) +
           (near.length ? 100 - near.length : 0) +
           (id === 'access' ? 12 - Math.floor(i / 9) - Math.abs((i % 9) - 4) : 0)
         )
       }
       const choices = slots.slice().sort((a, b) => score(b) - score(a))
-      return [{ index, card: tile(id), choices }]
+      return [{ index, card: tile(id), choices, waits: early && id === 'reward' && limit, apart }]
     })
     .sort((a, b) => rank(a.card.id) - rank(b.card.id))
   const optionalKey = atlasReady && !rush

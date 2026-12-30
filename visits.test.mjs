@@ -95,6 +95,15 @@ test('of two ways to a room the list takes the one with fewer rooms to clear', (
   assert.equal(cleared(run('E8:path E7:path D7:garrison C7:reward D8:path C8:path')), 'C7')
 })
 
+test('with one slot left, rooms that only drop what is not worth it stay off the list', () => {
+  const layout = 'F2:architect F7:generator D8:armoury E8:path F8:path G8:synth:3 C9:commander D9:garrison:3 F9:commander G9:surgeon:3'
+  const board = temple(layout).with(at('F8'), tile('path', 1, 9))
+  const listed = (inventory) =>
+    advise({ ...initial(), ...modes.full, phase: 'review', board, inventory }, { board, spend: [] }).rooms.map(({ i }) => coord(i))
+  assert.ok(listed([]).includes('G9'))
+  assert.deepEqual(listed(['waystone', 'reward', 'reroll', 'add:commander', 'reward']), ['F9', 'D9', 'C9'])
+})
+
 test('drops nobody needs are no reason to clear a room, and no reason names them', () => {
   const layout = blank()
   layout[at('E8')] = 'path'
