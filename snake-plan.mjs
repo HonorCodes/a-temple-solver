@@ -8,6 +8,7 @@ import {
   farmValue,
   finishPlacements,
   forecast,
+  hasPathOpening,
   isCrowded,
   layoutFor,
   lowersTier,
@@ -51,6 +52,7 @@ function put(turn, cards, n, i, cap) {
   const b = place(turn.b, i, cards[n], cap)
   const active = reachable(b)
   if (active.size <= turn.active.size || royalAtRisk(b, active)) return null
+  if (!hasPathOpening(b, active) && hasPathOpening(turn.b, turn.active)) return null
   return { b, active, left: turn.left.filter((m) => m !== n), moves: [...turn.moves, { index: n, i }] }
 }
 

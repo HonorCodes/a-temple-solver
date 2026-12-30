@@ -244,7 +244,7 @@ export function recoveryPlan(board, farm = defaultFarm, rules = {}) {
   return rebuild > rewards ? { action: 'full' } : null
 }
 
-function hasPathOpening(board, active) {
+export function hasPathOpening(board, active) {
   for (const i of active) if (pathAnchor(board[i]) && adj[i].some((j) => !board[j])) return true
   return false
 }

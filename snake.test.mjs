@@ -375,6 +375,18 @@ test('Paths lead back to rooms that are cut off, but only when the hand can reac
   assert.ok(!reachable(far).has(at('I9')))
 })
 
+test('the last opening for a Path waits for one', () => {
+  const closed = temple('D9:garrison F9:alchemy G9:thaumaturge F8:commander A1:architect')
+  const cards = hand('garrison', 'armoury', 'commander')
+  const atEntrance = (board, more = []) =>
+    adj[76].flatMap((i) => play(board, [...cards, ...more]).board[i]?.id ?? []).toSorted()
+  assert.deepEqual(atEntrance(closed), ['alchemy', 'garrison'])
+  assert.deepEqual(atEntrance(closed, [tile('path', 1, 5)]), ['alchemy', 'garrison', 'path'])
+  assert.deepEqual(atEntrance(closed.with(at('D9'), null)), ['alchemy', 'garrison'], 'the other tile takes a room')
+  assert.deepEqual(atEntrance(closed.with(at('D9'), tile('path'))), ['alchemy', 'garrison', 'path'], 'D8 is open')
+  assert.deepEqual(atEntrance(closed.with(at('D9'), rebuilt)), ['alchemy', 'path'], 'rebuilt, so nothing fits beside it')
+})
+
 test('a detour leads around a room that turned into a Path, and the Sacrifice Room clears the old tile', () => {
   for (const flipped of [false, true]) {
     const turned = (board) => (flipped ? flip(board) : board)
@@ -695,6 +707,7 @@ function lottery(seed) {
 test('over thirty runs the Snake grows, takes no illegal step and keeps its rooms connected', () => {
   const rooms = offered.filter((id) => id !== 'path')
   const from = (cell) => start().with(at(cell), tile('architect'))
+  let length = 0
   for (const [seed, first] of [
     [11, from('C3')],
     [4242, from('F4')],
@@ -708,13 +721,13 @@ test('over thirty runs the Snake grows, takes no illegal step and keeps its room
       const altar = cards.findIndex((c) => c.id === 'sacrifice')
       board = play(board, cards.filter((c, n) => c.id !== 'sacrifice' || n === altar)).board.slice()
       assert.deepEqual(disconnected(board), [], 'run ' + run)
+      if (run >= 20) length += inSnake(board).length / 30
       for (let lost = Math.round(reachable(board).size / 8); lost > 0; lost--) {
         const loose = looseTiles(board, reachable(board))
         if (loose.length) board[pick(loose)] = null
       }
       board = afterRun(board, rules).board
     }
-    const length = inSnake(board).length
-    assert.ok(length >= 8, seed + ' has ' + length)
   }
+  assert.ok(length >= 10, length + ' rooms on average')
 })
