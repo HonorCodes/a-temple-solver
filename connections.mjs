@@ -6,6 +6,7 @@ export const adj = Array.from({ length: 81 }, (_, i) =>
 )
 export const direction = (i, j) => ({ '-9': 1, 1: 2, 9: 4, '-1': 8 })[j - i]
 export const pairedRoom = { thaumaturge: 'corruption', corruption: 'thaumaturge' }
+const entrance = 76
 const anyNeighbor = new Set(['path', 'architect', ...restricted])
 export const canExtendFrom = (room) => room.id === 'path' || rooms[room.id].links.length > 0
 export const pathAnchor = (c) => c.id === 'path' && !c.converted
@@ -51,6 +52,23 @@ export function matchExits(b, card, i, mask) {
 }
 export function needsConnection(c) {
   return !!c && c.id !== 'architect' && !restricted.includes(c.id)
+}
+
+function stepsFrom(b, from) {
+  const steps = new Map([[from, 0]])
+  for (const [i, n] of steps) for (const j of linked(b, i)) if (!steps.has(j)) steps.set(j, n + 1)
+  return steps
+}
+
+export function sacrificable(b) {
+  if (!b[entrance]) return []
+  const steps = stepsFrom(b, entrance)
+  const needed = new Set([entrance])
+  for (const [i, n] of steps) {
+    const ways = linked(b, i).filter((j) => steps.get(j) < n)
+    if (ways.length === 1) needed.add(ways[0])
+  }
+  return [...steps.keys()].filter((i) => b[i].id !== 'architect' && !needed.has(i) && !b[i].locked)
 }
 
 export function looseTiles(b, active) {

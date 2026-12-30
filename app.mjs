@@ -1255,11 +1255,14 @@ function sacrificeRow() {
       'use sacrifice',
     )
   }
-  if (!state.sacrifice || plan.reroll) return ''
-  const detail = state.unoffered.length
-    ? 'No other tile is worth giving up. Leave the card unused.'
-    : 'Every tile the card could take still helps you. Leave the card unused.'
-  return `<div class="use sacrifice">${glyph('sacrificial')}<span>${hint('Keep all your tiles', detail)}<small>Sacrifice Room card</small></span></div>`
+  if (!state.sacrifice && !holdsCard(state, plan.board)) return ''
+  const [advice, detail] = plan.reroll
+    ? ['Keep this card for now', 'Reroll first. Your next plan tells you what to do with it.']
+    : [
+        'Leave this card unused',
+        state.unoffered.length ? 'No other tile is worth giving up.' : 'Every tile it could take still helps you.',
+      ]
+  return `<div class="use sacrifice">${glyph('sacrificial')}<span>${hint(advice, detail)}<small>Sacrifice Room card</small></span></div>`
 }
 function showCut() {
   const { i, card } = plan.sacrifice
@@ -1381,7 +1384,6 @@ function turnDetails(saved) {
         space: 'This Path opens space for another room.',
       }[plan.extension]
   const unused = plan.skipped.map((i) => name(state.hand[i]))
-  if (!plan.sacrifice && holdsCard(state, plan.board)) unused.push('Sacrifice Room')
   const rows = [
     [plan.reroll ? 'Cards to reroll' : 'Unused cards', unused],
     ['Saved medallions', saved],

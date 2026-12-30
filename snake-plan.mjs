@@ -129,11 +129,14 @@ const shortcuts = (b, arms) =>
     builtTiles(arm).filter((i, k, tiles) => k > 0 && reachable(b.with(tiles[k - 1], null)).has(i)),
   ).length
 
-function outlook(board, arms, rules) {
+function sideStakes(board, arms, rules) {
+  const snake = new Set(arms.flatMap(builtTiles))
+  return stakesOf(opening(board), rules, (i, c) => !snake.has(i) && snakeRooms.has(c.id))
+}
+
+function outlook(arms, stakes, rules) {
   const snake = new Set(arms.flatMap(builtTiles))
   const reserved = new Set(arms.flatMap(wayAhead))
-  const aside = (i, c) => !snake.has(i) && snakeRooms.has(c.id)
-  const stakes = stakesOf(opening(board), rules, aside)
   const limit = vaultLimit(rules)
   function openSpots({ b, active }) {
     const spots = new Set()
@@ -185,7 +188,7 @@ export function planSnake(state, layout) {
   const { turn, arms } = addDetour(longer.turn, longer.arms, { cards, price, put: canPut })
   const grew = turn.moves.length > 0
   const useStored = isCrowded(inventory, cards, turn.moves)
-  const view = { ...outlook(start.b, arms, rules), cards, arms, cap, useStored }
+  const view = { ...outlook(arms, sideStakes(start.b, arms, rules), rules), cards, arms, cap, useStored }
   const { b, moves, left } = addSideRooms(turn, view)
   const cells = cellsOf(b, { arms, boss })
   const placed = b.slice()
@@ -264,13 +267,15 @@ function canGrow(b, arm) {
 }
 
 export function snakeJudge(board, rules) {
+  const { arms } = findSnake(board)
+  const stakes = sideStakes(board, arms, rules)
   function total(b) {
     const found = findSnake(b)
     const rooms = found.arms.flatMap(builtTiles).filter((i) => b[i].id !== 'path').length
     const growing = found.arms.filter((arm) => canGrow(b, arm)).length
-    return outlook(b, found.arms, rules).worth(opening(b)) + snakeTile * (rooms + growing)
+    return outlook(found.arms, stakes, rules).worth(opening(b)) + snakeTile * (rooms + growing)
   }
-  const reserved = findSnake(board).arms.flatMap(wayAhead)
+  const reserved = arms.flatMap(wayAhead)
   const now = total(board)
   const lift = (next) => total(next) - now
   return {

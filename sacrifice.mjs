@@ -1,4 +1,4 @@
-import { looseTiles, needsAnchor } from './connections.mjs'
+import { needsAnchor, sacrificable } from './connections.mjs'
 import {
   adj,
   adjustTiers,
@@ -73,7 +73,7 @@ function layoutJudge(state, plan, layout, rules, raises) {
   const now = worth(board)
   const lift = (next) => worth(next) - now
   const unused = plan.reroll ? [] : unusedRooms(state, plan, rules.cap)
-  const loose = (rest, i) => rest === board || looseTiles(rest, reachable(rest)).includes(i)
+  const loose = (rest, i) => rest === board || sacrificable(rest).includes(i)
   const fill = (i) => unused.find(({ index, board: rest }) => cards[index].id === cells[i] && loose(rest, i))
   return {
     lift,
@@ -106,7 +106,7 @@ function keepUpgrade(state, plan, altar, cap) {
 
 function inTheWay(board, altar, unoffered, { spare, gain }, cap) {
   let best = null
-  for (const i of looseTiles(board, reachable(board))) {
+  for (const i of sacrificable(board)) {
     if (untouchable.has(board[i].id) || unoffered.includes(i) || !spare(i)) continue
     const next = cleared(board, i, altar, cap)
     if (royalAtRisk(next)) continue
@@ -126,14 +126,18 @@ function throwaway(plan, altar, { lift, open, roomsOnly }, cap) {
   const free = (i) => adj[i].filter((j) => !board[j]).length
   const spots = [...options(board, active)].sort(([i], [j]) => free(i) - free(j))
   const leftover = plan.skipped.filter((index) => !roomsOnly || room(index))
+  let loop = null
   for (const index of leftover.sort((a, b) => room(b) - room(a)))
     for (const [i, near] of spots) {
       if (!eligible(board, i, cards[index], near, active)) continue
       const placed = place(board, i, cards[index], cap)
       const unchanged = placed[i].id === cards[index].id && placed.every((c, j) => j === i || c === board[j])
-      if (unchanged && linked(placed, i).length === 1 && open(i, placed)) return { i, index, board: next, worth }
+      if (!unchanged || !sacrificable(placed).includes(i) || !open(i, placed)) continue
+      const found = { i, index, board: next, worth }
+      if (linked(placed, i).length === 1) return found
+      loop ??= found
     }
-  return null
+  return loop
 }
 
 function listedLast(state, { cards, moves }, own) {

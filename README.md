@@ -202,7 +202,7 @@ The Snake is one long chain of rooms. It starts beside the entrance, follows the
 1. Place your cards in the numbered order. The Snake can grow on two sides at once. The hint shows how many rooms it has.
 2. The solver keeps the tiles in front of your Snake free. Spare rooms and Paths go beside it and take the losses.
 3. When the solver pairs a Spymaster with a Garrison, play both this turn.
-4. **Lost a room in the middle?** The game usually leaves a Path there. With the right cards, the solver builds a second way around it, like in the picture at the top. The old Path is loose then and goes with one of the next runs. A [Sacrifice Room card](#use-the-sacrifice-room-card) clears it right away.
+4. **Lost a room in the middle?** The game usually leaves a Path there. With the right cards, the solver builds a second way around it, like in the picture at the top. The old Path is loose then and goes with one of the next runs. You can only [sacrifice it](#use-the-sacrifice-room-card) if the game lights it up.
 5. If your Snake can’t reach the Architect early on, the solver asks you to move him. Later it leaves him alone, because every kill costs you more rooms.
 6. Use Uromoti when the solver asks for it. Leave the Soul Core Infuser alone in an Alchemy Lab that belongs to your Snake.
 
@@ -253,15 +253,15 @@ The Architect and his rewards can sit off the route. The board only flags discon
 
 #### Use the Sacrifice Room card
 
-You get this red card as soon as you place a **Sacrificial Chamber**. If the Chamber isn’t at tier III yet, the card can also come back with a new hand. It removes one tile that nothing else hangs on and raises the Chamber by a tier.
+You get this red card as soon as you place a **Sacrificial Chamber**. If the Chamber isn’t at tier III yet, the card can also come back with a new hand. It removes one green tile and raises the Chamber by a tier. Even with a detour, a Path can stay dark if removing it makes the way to another tile longer.
 
 The solver treats it as a tool, not a goal. The red line on your turn names the tile to sacrifice:
 
 - **Something in the way**, like a room or Path on a tile your layout needs.
-- **A Path your Snake goes around**, or one that leads nowhere, if clearing it is worth more than the loss it would take for your rooms.
+- **A Path the game lights up**, if clearing it is worth more than the loss it would take for your rooms.
 - **A leftover card.** It goes down just to be sacrificed, on a tile nothing else needs.
 
-If every tile still helps you, you’ll see **Keep all your tiles** and leave the card unused. Rush never gives up a tile of its road.
+If every tile still helps you, your turn says **Leave this card unused**. Rush never gives up a tile of its road.
 
 Solve your turn as usual, the card comes last. If you didn’t use a screenshot, tap **Sacrifice Room** in the card list to add it. It takes the place of the Sacrificial Chamber once you have one. If the game doesn’t light up the tile, tap the red line and select **Not offered in game** for another one.
 
@@ -333,7 +333,7 @@ Confirm the changes to start your next hand. The layout stays locked between run
 
 **Why the solver still adds Paths.** Most of them are loose ends that take the losses for your rooms. You find them under **Place these to take the losses**. Leaving them out costs Full Temple about 40% of its loot in our simulations. If you’d rather have a temple with only a few Paths, turn **Snake** off in **Menu → Settings**. You get a wider temple with about 5 Paths instead of 12, but it earns about a quarter less.
 
-A [**Sacrifice Room** card](#use-the-sacrifice-room-card) can clear a Path on purpose, as long as nothing else hangs on it.
+A [**Sacrifice Room** card](#use-the-sacrifice-room-card) can clear a Path on purpose, if the game lights it up.
 
 #### A recovery example
 
