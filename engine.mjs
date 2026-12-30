@@ -546,6 +546,10 @@ function canConvert(b, i, near) {
   })
 }
 
+const crowds = (b, i, id, partner) =>
+  !!partner &&
+  (adj[i].filter((j) => b[j]?.id === partner).length > 1 ||
+    adj[i].some((j) => b[j]?.id === partner && has(b, j, id)))
 export function eligible(b, i, card, near, active) {
   const { id, mask } = card
   if (b[i] || !offered.includes(id)) return false
@@ -559,14 +563,7 @@ export function eligible(b, i, card, near, active) {
   if (id === 'garrison' && has(b, i, 'spymaster') && (has(b, i, 'synth') || has(b, i, 'commander')))
     return false
   if (id === 'synth' && !canConvert(b, i, near)) return false
-  const blocked = pairedRoom[id]
-  if (blocked) {
-    if (
-      adj[i].filter((j) => b[j]?.id === blocked).length > 1 ||
-      adj[i].some((j) => b[j]?.id === blocked && has(b, j, id))
-    )
-      return false
-  }
+  if (crowds(b, i, id, pairedRoom[id])) return false
   const supported = near.some((j) => {
     const source = b[j]
     return canExtendFrom(source) && connects(card, source, i, j) && !gainsNothing(b, j, id)
@@ -579,6 +576,10 @@ export function eligible(b, i, card, near, active) {
   for (const j of active ?? reachable(b)) if (!connected.has(j)) return false
   return true
 }
+
+const besideForges = { alchemy: 'armoury', armoury: 'alchemy' }
+const isWanted = (b, i, card, near, active, rules) =>
+  eligible(b, i, card, near, active) && !(rules.smithies && crowds(b, i, card.id, besideForges[card.id]))
 function power(b) {
   const counts = {}
   b.forEach((c, i) => {
@@ -803,7 +804,7 @@ function moves(state, cards, limit, farm) {
     seen.add(key)
     const choices = []
     for (const [i, near] of frontier) {
-      if (!eligible(b, i, card, near, active)) continue
+      if (!isWanted(b, i, card, near, active, rules)) continue
       const degree = near.filter((j) => connects(card, b[j], i, j)).length
       const onward = adj[i].filter((j) => !b[j]).length
       const end = near.some((j) => connects(card, b[j], i, j) && linked(b, j).length + Number(j === 76) <= 1)
@@ -1212,7 +1213,7 @@ function shelterForges(state, cards, rules) {
       if (!idle(n) || seen.has(key)) continue
       seen.add(key)
       for (const [i, near] of options(best.b, best.active)) {
-        if (!eligible(best.b, i, cards[n], near, best.active)) continue
+        if (!isWanted(best.b, i, cards[n], near, best.active, rules)) continue
         const b = place(best.b, i, cards[n], rules.cap)
         const active = reachable(b)
         if (active.has(boss) !== best.active.has(boss) || royalAtRisk(b, active)) continue
