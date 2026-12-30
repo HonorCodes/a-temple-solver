@@ -22,6 +22,7 @@ import {
   tile,
   paths,
   defaultFarm,
+  recentRuns,
   validFarm,
   forecast,
   layoutFor,
@@ -293,16 +294,8 @@ export function editTile(board, i, card, cap = 3) {
 }
 
 function settings(saved) {
-  const farm = {
-    ...defaultFarm,
-    target: saved?.target,
-    crystals: saved?.crystals,
-    mapMinutes: saved?.mapMinutes ?? 2,
-    runMinutes: saved?.runMinutes ?? 6,
-  }
-  if (!validFarm(farm)) return defaultFarm
-  const recorded = { ...farm, history: saved.history }
-  return validFarm(recorded) ? recorded : farm
+  const farm = { history: saved?.history }
+  return validFarm(farm) ? farm : defaultFarm
 }
 export function trackTurn(state, board, reroll) {
   const before = state.turnStart ?? forecast(state.board).count
@@ -315,8 +308,8 @@ export function trackTurn(state, board, reroll) {
 export function finishRun({ pending, farm, board }) {
   if (!pending) return {}
   if (pending.rush) return { pending: null }
-  const sample = { ...pending, kept: forecast(board).count }
-  return { pending: null, farm: { ...farm, history: [...farm.history, sample].slice(-6) } }
+  const history = [...farm.history, { ...pending, kept: forecast(board).count }]
+  return { pending: null, farm: { history: history.slice(-recentRuns) } }
 }
 
 export function beginRun(board, { consoleUsed = false, rush = false } = {}) {

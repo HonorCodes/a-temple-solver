@@ -11,7 +11,6 @@ import {
   device,
   defaultFarm,
   forecast,
-  levelsOffAt,
   recoveryPlan,
   direction,
   pathName,
@@ -478,14 +477,16 @@ test('after a run the Architect can move, rooms can disappear and new Paths can 
   assert.equal(lost[8].id, 'architect')
 })
 
-test('legacy saves keep their board and target without the old switch or pace', () => {
-  const old = { ...demo(), strategy: 'optimal', farm: { target: 40, crystals: 5, pace: 1 }, phase: 'review' }
+test('legacy saves keep their board and runs without the old switch, pace and room target', () => {
+  const history = Array(6).fill({ before: 4, sent: 7, kept: 6 })
+  const farm = { target: 40, crystals: 5, mapMinutes: 2, runMinutes: 6, pace: 1, history }
+  const old = { ...demo(), strategy: 'optimal', farm, phase: 'review' }
   const loaded = restore(JSON.stringify(old))
   assert.equal(loaded.phase, 'review')
   assert.equal(loaded.board[67].id, 'path')
   assert.equal(loaded.hand.length, 6)
   assert.equal('strategy' in loaded, false)
-  assert.deepEqual(loaded.farm, { ...defaultFarm, target: 40, crystals: 5 })
+  assert.deepEqual(loaded.farm, { history })
 })
 
 test('a hand can bridge a missing Path after a run', () => {
@@ -519,52 +520,14 @@ test('a bridge may connect separate groups but cannot loop through an isolated g
   assert.equal(reachable(result.board).size, 5)
 })
 
-test('only connected bonus rooms advance the target and whole runs cost six crystals', () => {
+test('only connected bonus rooms count, and Paths take their place', () => {
   const board = start()
   board[67] = tile('garrison')
   board[58] = tile('architect')
   board[0] = tile('vault')
-  const farm = {
-    ...defaultFarm,
-    target: 6,
-    crystals: 5,
-    history: [
-      { before: 0, sent: 2, kept: 2 },
-      { before: 2, sent: 4, kept: 4 },
-      { before: 4, sent: 6, kept: 6 },
-    ],
-  }
-  assert.deepEqual(forecast(board, farm), { count: 1, runs: 3, maps: 4, rebuild: 0, stage: 'Building' })
-  assert.equal(forecast(board, { ...farm, target: 1 }).runs, 0)
-  assert.equal(forecast(board, { ...farm, target: 80 }).rebuild, 1)
-})
-
-test('a projected gain that meets the target exactly takes one run', () => {
-  const history = Array(3).fill({ before: 0, sent: 3, kept: 2 })
-  const farm = { ...defaultFarm, target: 2, history }
-  assert.equal(forecast(start(), farm).runs, 1)
-})
-
-test('the estimate names the size where gains and losses even out', () => {
-  const farm = (runs) => ({ ...defaultFarm, history: runs.map(([before, sent, kept]) => ({ before, sent, kept })) })
-  const steady = Array(4).fill([18, 22, 19])
-  let rooms = 0
-  for (let run = 0; run < 80; run++) rooms = (rooms + 4) * (19 / 22)
-  assert.equal(levelsOffAt(farm(steady)), Math.round(rooms))
-  assert.equal(levelsOffAt(farm(steady.slice(0, 2))), 0, 'two runs are not enough to tell')
-  assert.equal(levelsOffAt(farm([[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 1]])), 1, 'a tiny temple still has a size')
-  assert.equal(levelsOffAt(farm([[10, 10, 9], [9, 9, 8], [8, 8, 7]])), 0, 'nothing was added')
-  assert.equal(levelsOffAt(farm([[0, 3, 3], [3, 6, 6], [6, 9, 9]])), 0, 'without losses it never levels off')
-})
-
-test('growth slows with losses and an unreachable goal has no countdown', () => {
-  const b = start()
-  const history = Array(3).fill({ before: 7, sent: 10, kept: 9 })
-  const farm = { ...defaultFarm, target: 12, history }
-  assert.equal(forecast(b, { ...farm, history: history.slice(0, 2) }).runs, null)
-  assert.equal(forecast(b, farm).runs, 6)
-  assert.equal(forecast(b, { ...farm, target: 27 }).runs, null)
-  assert.equal(forecast(b, { ...farm, history: Array(3).fill({ before: 7, sent: 10, kept: 7 }) }).maps, null)
+  assert.deepEqual(forecast(board), { count: 1, rebuild: 0 })
+  for (let i = 0; i < 31; i++) board[i] = tile('path')
+  assert.equal(forecast(board).rebuild, 2)
 })
 
 test('rerolls count once, and only confirmed outcomes enter the most recent six runs', () => {
@@ -589,10 +552,18 @@ test('rerolls count once, and only confirmed outcomes enter the most recent six 
   assert.ok(loaded.farm.history.every((h) => h.sent === 1))
 })
 
-test('future routes stop at the room target and never spend stored cards', () => {
-  const { board } = demo()
-  assert.equal(future(board, { ...defaultFarm, target: 8 }).steps.length, 0)
-  assert.equal(forecast(future(board, { ...defaultFarm, target: 10 }).board).count, 10)
+const { board: fullTemple, steps: stepsToFull } = future(demo().board)
+
+test('future routes stop at fifty rooms', () => {
+  assert.equal(forecast(fullTemple).count, 50)
+  assert.equal(future(fullTemple).steps.length, 0)
+})
+
+test('from twenty rooms on a loose Path is left to take the losses', () => {
+  const grown = (n) => stepsToFull.slice(0, n).reduce((b, { i, card }) => place(b, i, card), afterRun(demo().board).board)
+  const linksOfPath = (board) => linked(solve(board, [tile('golem')], []).board, 75).length
+  assert.deepEqual([11, 12].map((n) => forecast(grown(n)).count), [19, 20])
+  assert.deepEqual([11, 12].map((n) => linksOfPath(grown(n))), [2, 1])
 })
 
 test('a hand can spend some room medallions and save others', () => {
@@ -606,18 +577,18 @@ test('a hand can spend some room medallions and save others', () => {
   }
 })
 
-test('settings survive reload and older or invalid settings preserve the temple', () => {
+test('recorded runs survive a reload, and invalid ones never cost the temple', () => {
   const state = demo()
   const read = (farm) => restore(JSON.stringify({ ...state, farm }))
-  const custom = { ...defaultFarm, target: 37, mapMinutes: 0.5, crystals: 4.2 }
-  assert.deepEqual(read(custom).farm, custom)
+  const played = { history: Array(6).fill({ before: 36, sent: 40, kept: 36 }) }
+  assert.deepEqual(read(played).farm, played)
   for (const farm of [
     undefined,
     null,
-    { ...custom, target: 81 },
-    { ...custom, mapMinutes: 0 },
-    { ...custom, crystals: '4' },
-    { ...custom, mapMinutes: 0.51 },
+    {},
+    { history: [...played.history, played.history[0]] },
+    { history: [{ before: 8, sent: 81, kept: 10 }] },
+    { history: [{ before: 8, sent: 10, kept: '10' }] },
   ]) {
     const saved = read(farm)
     assert.deepEqual(saved.farm, defaultFarm)
@@ -632,28 +603,25 @@ test('settings survive reload and older or invalid settings preserve the temple'
   }
 })
 
-test('the same hand opens a path early and leaves the farming layout alone at the goal', () => {
+test('the same hand grows a small temple and leaves one with fifty rooms alone', () => {
   const { board } = demo()
-  const hand = [tile('path')]
-  const farm = { ...defaultFarm, target: 8 }
-  assert.equal(solve(board, hand, []).extension, 'space')
-  assert.deepEqual(solve(board, hand, [], farm).moves, [])
-  assert.equal(forecast(board, { ...farm, target: 18 }).stage, 'Developing')
+  for (const id of ['path', 'thaumaturge']) {
+    assert.equal(solve(board, [tile(id)], []).moves.length, 1, id)
+    assert.deepEqual(solve(fullTemple, [tile(id)], []).moves, [], id)
+  }
+  assert.equal(solve(board, [tile('path')], []).extension, 'space')
 })
 
-test('slow maps can justify an extra room instead of waiting for the next hand', () => {
+test('a temple that barely grows takes an extra room instead of waiting for the next hand', () => {
   const { board } = demo()
-  const run = (mapMinutes) => solve(board, [tile('golem'), tile('golem')], [], { ...defaultFarm, mapMinutes })
-  assert.equal(run(1).moves.length, 1)
-  assert.equal(run(10).moves.length, 2)
+  const placed = (run) =>
+    solve(board, [tile('golem'), tile('golem')], [], { ...defaultFarm, history: Array(3).fill(run) }).moves.length
+  assert.equal(placed({ before: 5, sent: 11, kept: 10 }), 1)
+  assert.equal(placed({ before: 9, sent: 10, kept: 8 }), 2)
 })
 
-test('corrupt run history does not override valid board and farming settings', () => {
-  const s = demo()
-  s.farm = { ...defaultFarm, target: 33, history: [{ before: 8, sent: 10, kept: '10' }] }
-  s.pending = { before: 1, sent: -1 }
-  const loaded = restore(JSON.stringify(s))
-  assert.deepEqual(loaded.farm, { ...defaultFarm, target: 33 })
+test('a corrupt open run does not override a valid board', () => {
+  const loaded = restore(JSON.stringify({ ...demo(), pending: { before: 1, sent: -1 } }))
   assert.equal(loaded.pending, null)
   assert.equal(loaded.board[67].id, 'path')
 })
@@ -1316,7 +1284,7 @@ test('only accessible restricted rooms expire and a through connection becomes a
   assert.equal(next.board[0].id, 'access')
   assert.equal(next.board[75], null)
   assert.equal(board[75].id, 'gems')
-  assert.equal(future(board, { ...defaultFarm, target: 1 }).board[67].id, 'path')
+  assert.equal(future(board).board[67].id, 'path')
 })
 
 test('a restricted room on a loop vanishes unless the other way around is lost', () => {
@@ -1412,11 +1380,11 @@ test('a reroll keeps placed rooms, consumes one copy, and starts no run until co
   assert.deepEqual(completeRun(next, next.board).farm.history, [{ before: 1, sent: 3, kept: 3 }])
 })
 
-test('Puhuarte can improve a farm at its room target but waits on a full board or stored cards', () => {
+test('Puhuarte can improve a farm but waits on a full board or stored cards', () => {
   const state = { ...demo(), hand: Array(4).fill(tile('path')), inventory: ['reroll'] }
-  const farm = { ...defaultFarm, target: 8 }
-  assert.equal(calculatePlan({ ...state, farm }).reroll, true)
   assert.equal(calculatePlan(state).reroll, true)
+  const pair = [tile('garrison'), tile('golem')]
+  assert.equal(calculatePlan({ ...state, snake: false, board: fullTemple, hand: pair }).reroll, true)
   state.board = Array.from({ length: 81 }, () => tile('path'))
   assert.equal(calculatePlan(state).reroll, false)
   state.hand = []
@@ -1818,12 +1786,11 @@ test('a console opened in Plan expires the hand once and excludes a new vault fr
   }
 })
 
-test('Zantipi tops up a farm on the turn it reaches the target and keeps spare copies', () => {
+test('Zantipi tops up a farm and keeps spare copies', () => {
   const state = {
     ...initial(),
     inventory: ['waystone', 'upgrade', 'waystone', 'waystone'],
     hand: [tile('alchemy')],
-    farm: { ...defaultFarm, target: 1 },
     waystones: { active: 6, limit: 8, remaining: 3 },
   }
   const plan = calculatePlan(state)
@@ -1845,10 +1812,10 @@ test('every Zantipi is used the same turn, in a tiny temple and before a boss fi
   const next = () => recordPlan(state, calculatePlan(state))
   for (const setup of [
     () => {},
-    () => (state.board[67] = tile('commander')),
+    () => (state.board = fullTemple),
+    () => (state.board = start().with(67, tile('commander'))),
     () => (state.board[75] = tile('architect')),
     () => (state.rush = true),
-    () => (state.farm = { ...defaultFarm, target: 1 }),
   ]) {
     setup()
     assert.ok(!next().inventory.includes('waystone'))
@@ -1957,15 +1924,14 @@ function longRoad() {
   return board
 }
 
-test('a farm full of Paths keeps building, one that cannot reach its goal hears about it', () => {
+test('a farm full of Paths keeps building', () => {
   const board = longRoad()
   assert.equal(recoveryPlan(start()), null)
   assert.equal(recoveryPlan(demo().board), null)
-  for (const target of [20, 50]) assert.deepEqual(recoveryPlan(board, { ...defaultFarm, target }), { action: 'crowded', paths: 17 })
-  assert.equal(recoveryPlan(board, { ...defaultFarm, target: 80 }).action, 'goal')
-  board[4] = tile('commander', 3)
-  assert.equal(recoveryPlan(board, { ...defaultFarm, target: 1 }), null)
-  board[4] = null
+  assert.deepEqual(recoveryPlan(board), { action: 'crowded', paths: 17 })
+  const packed = fullTemple.map((c) => c ?? tile('path'))
+  assert.equal(recoveryPlan(packed), null)
+  assert.equal(recoveryPlan(packed.map((c) => (c.id === 'smithy' ? tile('path') : c))).action, 'blocked')
   board[12] = tile('access')
   assert.equal(royalAtRisk(board), true)
   assert.equal(recoveryPlan(board), null)

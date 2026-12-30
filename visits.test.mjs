@@ -5,7 +5,7 @@ import { offered, restricted, rooms } from './rooms.mjs'
 import { doorsNeed } from './rush.mjs'
 import { beginRun, initial, planTurn, runLayout, skipFight } from './state.mjs'
 import { blank, encodeLayout } from './target.mjs'
-import { advise, finishTurn, lootRooms } from './visits.mjs'
+import { advise, clearsEverything, finishTurn, lootRooms } from './visits.mjs'
 
 const tooHard = { waystones: { active: 0, limit: 0, remaining: 10 } }
 function roomsToRun(...turn) {
@@ -108,6 +108,7 @@ test('drops nobody needs are no reason to clear a room, and no reason names them
   const layout = blank()
   layout[at('E8')] = 'path'
   layout[at('D8')] = 'golem'
+  layout[at('F8')] = 'sacrifice'
   const done = { custom: true, layout: encodeLayout(layout) }
   assert.equal(reason(run('E8:path D8:golem', done), 'D8'), 'Can drop Quipolatl.')
   const spare = ['upgrade', 'upgrade', 'reroll', 'reroll']
@@ -212,6 +213,7 @@ test('a boss behind a door that cannot open this run is no reason to clear rooms
 test('the way to the Architect counts, even with a Royal Access waiting elsewhere', () => {
   const layout = blank()
   for (const [cell, id] of [['E8', 'path'], ['D8', 'garrison'], ['B2', 'architect']]) layout[at(cell)] = id
+  for (const cell of ['E5', 'E4', 'E3', 'D3', 'C3']) layout[at(cell)] = 'garrison'
   const custom = { custom: true, layout: encodeLayout(layout) }
   for (const spare of ['', ' A1:access']) {
     const list = run('E8:path E7:path E6:garrison E5:architect D8:garrison F8:commander' + spare, custom)
@@ -250,12 +252,40 @@ test('a boss the player should skip opens no list of door rooms', () => {
   assert.equal(list.rooms.length, 3)
 })
 
-test('a grown farm keeps its loot row and gets no short run', () => {
-  const layout = 'E7-E8:path D8:golem F8:commander D7:smithy:3'
-  assert.equal(run(layout, { farm: { ...initial().farm, target: 3 } }), null)
-  assert.ok(run(layout, { farm: { ...initial().farm, target: 4 } }))
-  const door = run('E7-E8:path D7:architect D8:golem F8:garrison F7:garrison', { farm: { ...initial().farm, target: 3 } }, 'rush')
-  assert.equal(door.boss, 'architect')
+const beside = ['D', 'F'].flatMap((column) => [2, 3, 4, 5, 6, 7, 8].map((row) => column + row))
+const further = ['C', 'G'].flatMap((column) => [6, 7, 8].map((row) => column + row))
+const withRooms = (n) =>
+  ['E2-E8:path', ...beside.map((cell) => cell + ':golem'), ...further.map((cell) => cell + ':smithy')].slice(0, n + 1).join(' ')
+const ran = (sent) => ({ farm: { history: [{ before: sent - 4, sent, kept: sent - 5 }] } })
+const clears = (n, patch, mode = 'full') =>
+  clearsEverything({ ...initial(), ...modes[mode], ...patch }, temple(withRooms(n)))
+
+test('from twenty rooms on the whole temple is worth clearing, except in Smithies and Rush', () => {
+  for (const mode of ['full', 'loose']) {
+    assert.deepEqual([clears(19, {}, mode), clears(20, {}, mode)], [false, true], mode)
+    assert.equal(run(withRooms(19), {}, mode).rooms.length, 3, mode)
+    assert.equal(run(withRooms(20), {}, mode), null, mode)
+  }
+  for (const mode of ['smithies', 'rush']) {
+    assert.equal(clears(20, {}, mode), false, mode)
+    assert.ok(run(withRooms(20), {}, mode), mode)
+  }
+})
+
+test('a bad run is no reason to go back to short ones, a small temple is', () => {
+  assert.deepEqual([clears(15, ran(20)), clears(14, ran(20))], [true, false])
+  assert.equal(clears(15, ran(19)), false, 'it never had twenty rooms')
+})
+
+test('a layout with fewer rooms is worth clearing once it stands', () => {
+  const layout = blank()
+  for (const cell of ['E8', 'E7']) layout[at(cell)] = 'path'
+  for (const cell of ['D8', 'F8', 'D7', 'F7']) layout[at(cell)] = 'golem'
+  layout[at('B2')] = 'architect'
+  const own = { custom: true, layout: encodeLayout(layout) }
+  assert.deepEqual([clears(3, own), clears(4, own)], [false, true])
+  assert.deepEqual([clears(3, { ...own, ...ran(4) }), clears(2, { ...own, ...ran(4) })], [true, false])
+  assert.equal(clears(4, { ...own, custom: false }), false, 'only while he builds it')
 })
 
 test('the list is gone once a boss is down', () => {
@@ -279,7 +309,7 @@ test('loot behind the Architect stays apart', () => {
 
 test('the run screen names the same rooms as the turn before it', () => {
   for (const [layout, patch] of [
-    [own, { hand: [tile('garrison'), tile('path', 1, 10)], inventory: ['add:golem'] }],
+    [own.replace('A1:armoury:2 B1:garrison:4 C1:commander:3', ''), { hand: [tile('garrison'), tile('path', 1, 10)], inventory: ['add:golem'] }],
     ['E6-E8:path D8:golem F8:commander B2:architect', { hand: [tile('smithy'), tile('path', 1, 5)] }],
   ]) {
     const state = { ...initial(), ...modes.full, phase: 'review', skipReroll: true, board: temple(layout), ...patch }
@@ -320,13 +350,18 @@ function grow(seed, size) {
 test('every list can be walked, stays short and never leads into trouble', () => {
   let bosses = 0
   let lists = 0
+  let whole = 0
   for (let seed = 0; seed < 240; seed++) {
     const board = grow(seed, 6 + (seed % 26))
     for (const mode of Object.keys(modes)) {
       const state = { ...initial(), ...modes[mode], phase: 'review', board }
       const list = roomsToRun(state, { board, spend: [] })
       const label = mode + ' ' + seed
-      assert.ok(list, label)
+      if (!list) {
+        assert.ok(['full', 'loose'].includes(mode) && countsForDoors(board) >= 20, label)
+        whole++
+        continue
+      }
       const clear = list.rooms.map(({ i }) => i)
       assert.equal(new Set(clear).size, clear.length, label)
       const walked = board.map((c, i) =>
@@ -366,5 +401,5 @@ test('every list can be walked, stays short and never leads into trouble', () =>
       }
     }
   }
-  assert.ok(bosses > 20 && lists > 300, `${bosses} ${lists}`)
+  assert.ok(bosses > 20 && lists > 300 && whole > 20, `${bosses} ${lists} ${whole}`)
 })

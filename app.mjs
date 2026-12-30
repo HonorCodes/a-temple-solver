@@ -5,7 +5,7 @@ import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
-import { advise, finishTurn, lootRooms } from './visits.mjs'
+import { advise, clearsEverything, finishTurn, lootRooms } from './visits.mjs'
 import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { vaultLimit } from './blueprint.mjs'
 import { snakeGuide } from './snake-plan.mjs'
@@ -56,10 +56,9 @@ import {
   chestRarity,
   displayedTotals,
   forecast,
-  levelsOffAt,
+  defaultFarm,
   recoveryPlan,
   pace,
-  validFarm,
   labels,
 } from './engine.mjs'
 
@@ -518,16 +517,6 @@ const ids = [
   ...restricted,
 ]
 const priorities = ['rarity', 'packs', 'rare', 'chestRarity', 'rareChests', 'rareEffect', 'rareMods', 'magic']
-function estimateText({ runs, maps, rebuild }, farm = state.farm) {
-  if (rebuild) return 'Rebuild needed'
-  if (runs === 0) return 'Room target met'
-  if (runs === null) {
-    const level = levelsOffAt(farm)
-    if (level) return 'Levels off near ' + level + (level === 1 ? ' room' : ' rooms')
-    return farm.history.length < 3 ? 'Map estimate · ' + farm.history.length + '/3 runs' : 'Growth stalled'
-  }
-  return `≈ ${maps} ${maps === 1 ? 'map' : 'maps'} · ${runs} ${runs === 1 ? 'run' : 'runs'}`
-}
 function strategy() {
   return state.rush ? 'rush' : state.smithies ? 'smithies' : state.custom ? 'custom' : 'farm'
 }
@@ -604,7 +593,6 @@ function recoveryHint() {
   if (action === 'blocked')
     return '<div class="rushNote"><strong>Run for space</strong><span>No room fits. Check what clears when you close the temple.</span></div>'
   if (layoutOf(state)) return ''
-  if (action === 'goal') return button('forecast', 'Lower the room target ' + icon('edit'), 'small')
   if (action === 'full')
     return '<div class="rushNote"><strong>Keep your farm</strong><span>Skip the bosses. Check what clears after a normal run.</span></div>'
   return ''
@@ -731,11 +719,15 @@ function renderSummary(board, active) {
   const keys = [...new Set([...order, ...Object.keys(mods)])]
   const visible = keys.filter((k) => mods[k]).slice(0, 6)
   const stats = visible.length || state.rush ? visible : keys.slice(0, 6)
-  const estimate = forecast(board, state.farm, active)
+  const { count } = forecast(board, active)
+  const farming = clearsEverything(state, board)
+  const size = count + (count === 1 ? ' room' : ' rooms')
   const forges = smithies ? [...active].map((i) => board[i]).filter((c) => c.id === 'smithy') : []
   const progress = smithies
     ? `${forges.length} ${forges.length === 1 ? 'Smithy' : 'Smithies'} · ${forges.filter((c) => c.t === 4).length} tier IV`
-    : `${estimate.stage} · ${estimate.count}/${state.farm.target}`
+    : farming
+      ? hint('Farming · ' + size, 'Clear all of it. That brings loot and the medallions your temple grows with.')
+      : hint('Building · ' + size, 'Keep your runs short for now. From 20 rooms on it pays to clear all of them.')
   const cells = stats
     .map((k) => `<div><dt>${labels[k]}</dt><dd>${mods[k] ? percent(mods[k]) : '0%'}</dd></div>`)
     .join('')
@@ -776,78 +768,15 @@ function renderSummary(board, active) {
           : route
             ? `<div class="rushSummary">${glyph(route.stage === 'atziri' ? 'atziri' : 'architect')}<strong>${status}</strong></div>`
             : layout
-            ? `<div class="forecast layoutProgress"><span>Layout</span><progress max="${layout.total}" value="${layout.done}" aria-label="Layout progress"></progress><strong>${layout.done}/${layout.total}</strong></div>`
-            : button(
-                'forecast',
-                `<span>${progress}</span><strong>${smithies ? 'Room estimate' : estimateText(estimate)}</strong>${icon('edit')}`,
-                'forecast',
-                'title="Edit farming goal and map estimate"',
-              )),
+            ? `<div class="layoutProgress"><span>Layout</span><progress max="${layout.total}" value="${layout.done}" aria-label="Layout progress"></progress><strong>${layout.done}/${layout.total}</strong></div>`
+            : `<div class="growth"><span>${progress}</span><strong>${smithies ? size : growthText(state.farm)}</strong></div>`),
   )
 }
 
-function showForecast() {
-  const { target, crystals, mapMinutes, runMinutes, history } = state.farm
-  const { n, gain, lost } = pace(state.farm)
-  const field = (key, title, num, max, step = 0.1) =>
-    `<label>${title}<input name="${key}" type="number" inputmode="${step === 1 ? 'numeric' : 'decimal'}" min="${step}" max="${max}" step="${step}" required value="${num}"></label>`
-  dialog(
-    'Farming pace',
-    `
-    <form id="farm">
-      ${field('target', 'Target rooms', target, 80, 1)}
-      ${field('crystals', 'Crystals per map', crystals, 60)}
-      ${field('mapMinutes', 'Minutes per map', mapMinutes, 120)}
-      ${field('runMinutes', 'Minutes per temple', runMinutes, 120)}
-      <output aria-live="polite"></output>
-      <p id="pace"></p>
-      ${n ? `<div class="row"><strong>Last ${n} ${n === 1 ? 'run' : 'runs'}</strong><span>+${gain.toFixed(1)} gained · −${lost.toFixed(1)} lost per run</span></div>` : ''}
-      <p>This estimates time to your room target. Smithy tiers depend on the cards and medallions you find.</p>
-      <button class="primary" type="submit">Save settings</button>
-    </form>${n ? button('clearPace', 'Reset run history', 'small finish') : ''}`,
-  )
-  const form = $('#farm')
-  const read = () => ({
-    ...Object.fromEntries(Array.from(form.querySelectorAll('input'), (el) => [el.name, el.valueAsNumber])),
-    history,
-  })
-  function previewCost() {
-    const farm = read()
-    const out = form.querySelector('output')
-    const hint = $('#pace')
-    hint.textContent = ''
-    if (!validFarm(farm)) {
-      out.textContent = 'Check the values above.'
-      return
-    }
-    const f = forecast(preview(), farm)
-    const tenMaps = Math.ceil(600 / (farm.crystals * 10))
-    out.textContent = estimateText(f, farm)
-    if (f.runs)
-      out.textContent += ' · ' + Math.ceil(f.maps * farm.mapMinutes + f.runs * farm.runMinutes) + ' min'
-    const advice = f.rebuild
-      ? 'Normal runs can free tiles. Boss kills risk more rooms.'
-      : f.runs === 0
-        ? 'Replace lost rooms to keep your bonuses.'
-        : n < 3
-          ? 'After each run, update the board or select Nothing changed.'
-          : f.runs === null
-            ? levelsOffAt(farm)
-              ? 'At that size you lose as many rooms as you add. Side rooms help, boss kills hurt. You can also lower the target.'
-              : 'Your last runs didn’t leave you with more rooms. Normal runs free up tiles for new ones.'
-            : 'These totals cover the remaining runs and maps.'
-    hint.textContent =
-      advice + ' Ten runs cost 60 crystals, about ' + tenMaps + ' ' + (tenMaps === 1 ? 'map.' : 'maps.')
-  }
-  previewCost()
-  form.oninput = previewCost
-  form.onsubmit = (event) => {
-    event.preventDefault()
-    const farm = read()
-    if (!validFarm(farm)) return
-    modal.close()
-    change({ farm })
-  }
+function growthText(farm) {
+  const { n, gain, lost } = pace(farm)
+  const change = Math.round((gain - lost) * 10) / 10
+  return n < 3 ? '' : (change < 0 ? '−' : '+') + Math.abs(change).toFixed(1) + ' per run'
 }
 function setup() {
   const afterRun = state.turn > 1
@@ -1115,8 +1044,8 @@ function architectAdvice(board) {
   const detail = skip
     ? 'The fight costs about three times as many rooms as a normal run. Vaults cost nothing extra.'
     : layoutOf(state)
-      ? 'He has to move for your layout. Expect extra room losses when the temple closes.'
-      : 'Defeat him for new reward cards. Expect extra room losses when the temple closes.'
+      ? 'His door opens once half of the rooms are done. He has to move for your layout. Expect extra room losses when the temple closes.'
+      : 'His door opens once half of the rooms are done. Defeat him for new reward cards. Expect extra room losses when the temple closes.'
   const label = skip ? 'Skip the Architect' : 'Fight the Architect'
   const after = skip ? '' : '<span>Then select a card on his console and paste a screenshot.</span>'
   return `<div class="rushNote"><strong>${hint(label, detail)} · ${coord(architect(board))}</strong>${after}</div>`
@@ -1437,12 +1366,6 @@ function discardRows(action) {
 
 function turnDetails(saved) {
   const changes = delta(state.board, plan.board)
-  const before = forecast(state.board, state.farm)
-  const after = forecast(plan.board, state.farm)
-  const progress =
-    !state.rush && !state.custom && before.maps !== null && after.maps !== null && before.maps !== after.maps
-      ? `<div class="row"><span>Maps to room target if rooms survive</span><b>${before.maps} → ${after.maps}</b></div>`
-      : ''
   const conversions = plan.board.flatMap((c, i) => {
     if (!c || i === plan.sacrifice?.i) return []
     const original = state.board[i] ?? plan.cards[plan.moves.find((m) => m.i === i).index]
@@ -1469,10 +1392,10 @@ function turnDetails(saved) {
         `<h4>${title}</h4><ul>${items.map((item) => '<li>' + item + '</li>').join('')}</ul>`,
     )
     .join('')
-  if (!reason && !rows && !changes && !progress && !conversions.length) return ''
+  if (!reason && !rows && !changes && !conversions.length) return ''
   return `<details class="turn-details"><summary>Turn details</summary>
     ${reason ? '<p>' + reason + '</p>' : ''}
-    ${changes || progress ? '<h4>Estimated change</h4>' + changes + progress : ''}
+    ${changes ? '<h4>Estimated change</h4>' + changes : ''}
     ${conversions.length ? '<h4>Room changes</h4>' + conversions.join('') : ''}
     ${rows}</details>`
 }
@@ -1526,10 +1449,14 @@ const behindAccess = (board, { behind }) =>
 
 function visitRooms(board, short) {
   const { loot, beyond } = lootRooms(state, board)
+  const everything = !short && clearsEverything(state, board) && !state.run?.atziri && !state.run?.architectDefeated
   const detail = loot.some((i) => board[i].id === 'smithy')
     ? 'Take Vaal Infusers from forges to sell. Kill tier IV Smithy bosses for extras. Loot vaults before a temple boss.'
     : 'Loot these before the boss. Connected reward rooms usually disappear when you leave, even unopened.'
   return (
+    (everything
+      ? '<p class="skip"><strong>Clear every room</strong><br>Your temple is big enough now. It pays in loot and in medallions that keep it growing.</p>'
+      : '') +
     (short ? shortRun(board, short) + behindAccess(board, short) : lootRow(board, loot, 'Loot this run', detail)) +
     lootRow(
       board,
@@ -2423,7 +2350,7 @@ function showGuide() {
  <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
  <h3>3. Build for loot</h3>
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Place the cards in order, then select <strong>Done in game</strong>. Unused cards expire.</p>
- <p>You don’t have to clear every room. While your temple grows, run the rooms under <strong>Worth running</strong> and leave. Your next cards come either way.</p>
+ <p>While your temple is small, only run the rooms under <strong>Worth running</strong> and leave. Your next cards come either way. From 20 rooms on, <strong>clear every room</strong>.</p>
  <h3>4. Keep the valuable rooms</h3>
  <p>After the Architect fight, paste a screenshot of his console with a card selected, or enter the rewards and lit tiles yourself. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
  <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>
@@ -2432,7 +2359,7 @@ function showGuide() {
  <p>Check <strong>After run</strong> for likely losses. Using a listed device can cost you the room. A vulnerable Spymaster can die to upgrade another.</p>
  <p>Leave expendable side branches. Boss kills increase losses. A room can become a Path even in the middle of a chain.</p>
  <p>Tap lost rooms or tap a red × to restore one. Tiers and bonuses update automatically. Use <strong>Path</strong> for new exits or <strong>Edit</strong> to correct a tier.</p>
- <p>Tap the estimate to enter your map speed and crystal yield. After three recorded runs, the solver estimates whether your target is sustainable.</p>
+ <p>The row below your bonuses shows how your temple grows.</p>
  ${button('close', 'Got it', 'primary')}`,
   )
 }
@@ -2554,9 +2481,6 @@ function act(action) {
     case 'ready':
       modal.close()
       return change({ atlasReady: !state.atlasReady })
-    case 'clearPace':
-      modal.close()
-      return change({ farm: { ...state.farm, history: [] } })
     case 'guide':
       return showGuide()
     case 'demo':
@@ -2581,11 +2505,9 @@ function act(action) {
         smithies: state.smithies,
         custom: state.custom && !(x === 'demo' && !state.layout),
         layout: state.layout,
-        farm: { ...state.farm, history: [] },
+        farm: defaultFarm,
       })
       return reveal('.map')
-    case 'forecast':
-      return showForecast()
     case 'stats':
       return showStats()
     case 'gaps':

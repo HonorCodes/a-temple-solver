@@ -130,24 +130,20 @@ export const labels = {
   golemEffect: 'Golem Works bonus',
   thaumEffect: 'Thaumaturge bonus',
 }
-export const defaultFarm = { target: 50, crystals: 3, mapMinutes: 2, runMinutes: 6, history: [] }
-const decimal = (n, max) => Number.isFinite(n) && Number.isInteger(n * 10) && n >= 0.1 && n <= max
+export const defaultFarm = { history: [] }
+const fullSize = 50
+const smallTemple = 20
+export const recentRuns = 6
 export const roomCount = (n) => Number.isInteger(n) && n >= 0 && n <= 80
 export function validFarm(farm) {
   return (
-    roomCount(farm?.target) &&
-    farm.target > 0 &&
-    decimal(farm.crystals, 60) &&
-    decimal(farm.mapMinutes, 120) &&
-    decimal(farm.runMinutes, 120) &&
-    Array.isArray(farm.history) &&
-    farm.history.length <= 6 &&
+    Array.isArray(farm?.history) &&
+    farm.history.length <= recentRuns &&
     farm.history.every((s) => roomCount(s?.before) && roomCount(s.sent) && roomCount(s.kept))
   )
 }
 const utility = new Set(['path', 'architect', ...restricted, 'sacrificial'])
-export function pace(farm) {
-  const { history } = farm
+export function pace({ history }) {
   const n = history.length
   const sum = (f) => history.reduce((total, s) => total + f(s), 0)
   const gain = sum((s) => s.sent - s.before) / Math.max(n, 1)
@@ -158,22 +154,9 @@ export function pace(farm) {
       1,
       sum((s) => s.sent),
     )
-  return {
-    n,
-    gain,
-    lossRate,
-    lost: lost / Math.max(1, n),
-    minutes: farm.runMinutes + (6 * farm.mapMinutes) / farm.crystals,
-  }
+  return { n, gain, lossRate, lost: lost / Math.max(1, n) }
 }
-function roomLimit({ gain, lossRate }) {
-  return gain > 0 && lossRate > 0 ? (gain * (1 - lossRate)) / lossRate : 0
-}
-export function levelsOffAt(farm) {
-  const limit = farm.history.length < 3 ? 0 : roomLimit(pace(farm))
-  return limit && Math.max(1, Math.round(limit))
-}
-export function forecast(board, farm = defaultFarm, active = reachable(board)) {
+export function forecast(board, active = reachable(board)) {
   let count = 0
   let capacity = board.length
   for (let i = 0; i < board.length; i++) {
@@ -181,34 +164,17 @@ export function forecast(board, farm = defaultFarm, active = reachable(board)) {
     if (utility.has(board[i].id)) capacity--
     else if (active.has(i)) count++
   }
-  const rebuild = Math.max(0, farm.target - capacity)
-  const recent = pace(farm)
-  const { n, gain, lossRate } = recent
-  const left = Math.max(0, farm.target - count)
-  let runs = left ? null : 0
-  if (left && !rebuild && n >= 3 && gain > 0) {
-    if (!lossRate) runs = Math.ceil(left / gain)
-    else {
-      const limit = roomLimit(recent)
-      if (limit > farm.target + 1e-8)
-        runs = Math.ceil(Math.log((limit - farm.target) / (limit - count)) / Math.log1p(-lossRate) - 1e-9)
-    }
-  }
-  const maps = runs === null ? null : Math.ceil((runs * 60) / (farm.crystals * 10))
-  const restoring = count >= farm.target * 0.9 && farm.history.some((s) => s.kept >= farm.target)
-  const stage =
-    count >= farm.target || restoring ? 'Farming' : count >= farm.target * 0.4 ? 'Developing' : 'Building'
-  return { count, rebuild, runs, maps, stage }
+  return { count, rebuild: Math.max(0, fullSize - capacity) }
 }
 function pathBudget(board, farm, count) {
   const paths = board.filter((c, i) => i !== 76 && c?.id === 'path').length
-  const spare = board.length - 1 - Number(board.some((c) => c?.id === 'architect')) - farm.target
+  const spare = board.length - 1 - Number(board.some((c) => c?.id === 'architect')) - fullSize
   const recent = farm.history.slice(-3)
   const stalled = recent.length === 3 && recent.every((r) => r.kept <= r.before)
   const crowded =
     paths >= 8 &&
     (paths >= spare * 0.75 || (paths > count && (stalled || (paths >= spare / 2 && paths >= count * 2))))
-  return { paths, spare, crowded }
+  return { paths, crowded }
 }
 
 export function layoutFor(state) {
@@ -230,10 +196,9 @@ const manyPaths = 10
 
 export function recoveryPlan(board, farm = defaultFarm, rules = {}) {
   const active = reachable(board)
-  const { count, rebuild } = forecast(board, farm, active)
-  if (count >= farm.target || royalAtRisk(board, active)) return null
-  const { paths, spare } = pathBudget(board, farm, count)
-  if (spare < 0) return { action: 'goal' }
+  const { count, rebuild } = forecast(board, active)
+  if (count >= fullSize || royalAtRisk(board, active)) return null
+  const { paths } = pathBudget(board, farm, count)
   const rewards = exposedRewards(board, active).length
   const roomToGrow = [...options(board, active)].some(([i, near]) =>
     possibleDraws.some((card) => eligible(board, i, card, near, active)),
@@ -250,14 +215,14 @@ export function hasPathOpening(board, active) {
 }
 
 function priorities(board, active, farm, rules) {
-  const { stage, count } = forecast(board, farm, active)
-  const { lost, n, minutes, gain, lossRate } = pace(farm)
-  const maintenance = stage === 'Farming'
+  const { count } = forecast(board, active)
+  const { lost, n, gain, lossRate } = pace(farm)
+  const maintenance = count >= fullSize
   const estimatedLoss = Math.min(active.size, count * 1.35) / 8
   const need = Math.ceil(n >= 3 ? lost : Math.max(lost, estimatedLoss))
-  const buffers = stage === 'Building' && n < 3 ? 0 : Math.max(1, need)
+  const buffers = count < smallTemple && n < 3 ? 0 : Math.max(1, need)
   const net = n >= 3 ? gain * (1 - lossRate) - count * lossRate : 1
-  const time = Math.min(5, minutes / 5 / Math.max(0.5, net))
+  const time = Math.min(5, 2 / Math.max(0.5, net))
   const { paths, crowded } = pathBudget(board, farm, count)
   const expandPaths = !crowded && paths < Math.max(3, count + 1)
   const seekConsole =
@@ -321,10 +286,10 @@ function forgeExpansionCost(board, active) {
 }
 
 function effort(board, active, farm, policy) {
-  const { count, rebuild } = forecast(board, farm, active)
+  const { count, rebuild } = forecast(board, active)
   const roomCost = policy.smithies
     ? forgeExpansionCost(board, active)
-    : policy.time * Math.max(0, farm.target - count) + rebuild * 14
+    : policy.time * Math.max(0, fullSize - count) + rebuild * 14
   return roomCost + exposure(board, active, policy)
 }
 const weights = {
@@ -849,10 +814,7 @@ function moves(state, cards, limit, farm) {
       const repair = join || (degree === 1 && end && upgrades > 0)
       const reserve = card.source ? (7 + policy.time + (repair ? 0 : policy.buffers ? 7 : 0)) * stored : 0
       const remainingCost = farm ? effort(next, access, farm, policy) : 0
-      const blocksPath =
-        policy?.keepOpen &&
-        !hasPathOpening(next, access) &&
-        (access.size <= farm.target || forecast(next, farm, access).count < farm.target)
+      const blocksPath = policy?.keepOpen && !hasPathOpening(next, access)
       const opensAtziri =
         access.has(royal) && access.has(atziriDoor) && !(active.has(royal) && active.has(atziriDoor))
       const unlock = !active.has(boss) && access.has(boss)
@@ -1081,7 +1043,7 @@ function farmReroll(best, hand, inventory, farm, rules) {
   const left = best.remaining.filter((index) => index < hand.length)
   if (!copies || !left.length) return false
   const { b, active } = best
-  const { count } = forecast(b, farm, active)
+  const { count } = forecast(b, active)
   const repairs = disconnected(b, active).length
   const draw = searchStart(b, possibleDraws, farm, rules)
   const useful = new Set()
@@ -1094,7 +1056,7 @@ function farmReroll(best, hand, inventory, farm, rules) {
     if (rewardValue(next.b, next.active) > rewardValue(b, active)) return true
     if (rules.smithies && forgeRooms.has(id) && next.modifiers - draw.modifiers >= 20) return true
     if (id === 'path' || next.modifiers <= draw.modifiers) continue
-    if (count >= farm.target && next.score - draw.score < 10) continue
+    if (count >= fullSize && next.score - draw.score < 10) continue
     useful.add(id)
   }
   return (
@@ -1104,7 +1066,7 @@ function farmReroll(best, hand, inventory, farm, rules) {
       left.some((i) => hand[i].id === 'path') ||
       copies > 1 ||
       inventory.length === 6 ||
-      count + left.length >= farm.target ||
+      count + left.length >= fullSize ||
       useful.size >= possibleDraws.length / 2)
   )
 }
@@ -1231,7 +1193,7 @@ export function finishPlacements(plan, inventory, farm, rules) {
   const spend = [...plan.spend, ...upgrades]
   for (const [n, item] of inventory.entries()) {
     if (item !== 'lock') continue
-    let gain = 10 + 3 / farm.crystals
+    let gain = 11
     let pick
     const base = farmValue(boardAfter, active, rules)
     for (const i of active) {
@@ -1255,7 +1217,7 @@ export function finishPlacements(plan, inventory, farm, rules) {
   }
   return { ...plan, board: boardAfter, reroll: false, spend }
 }
-export function future(board, farm = defaultFarm, options = atlasRules()) {
+export function future(board, options = atlasRules()) {
   let b = afterRun(board, options).board
   const { fullAtlas, cap, retention, smithies } = options
   const rules = { fullAtlas, cap, retention, smithies }
@@ -1277,7 +1239,7 @@ export function future(board, farm = defaultFarm, options = atlasRules()) {
     'path',
   ].map((id) => tile(id))
   for (let n = 0; n < board.length; n++) {
-    if (forecast(b, farm).count >= farm.target) break
+    if (forecast(b).count >= fullSize) break
     const next = search(b, cards, 3, 2, null, rules)
     if (!next.moves.length) break
     const m = next.moves[0]

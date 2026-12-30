@@ -518,11 +518,11 @@ test('a picture that matches the typed cards counts from then on', () => {
 })
 
 test('his first picture after the example starts his own temple', () => {
-  const example = { ...demo(), rush: true, phase: 'review', solved: true, turn: 2, farm: { ...demo().farm, history: [{ before: 1, sent: 2, kept: 2 }] } }
+  const example = { ...demo(), rush: true, phase: 'review', solved: true, turn: 2, farm: { history: [{ before: 1, sent: 2, kept: 2 }] } }
   const own = temple(farm)
   const { next, note } = understand(example, planTurn(example), photo(own, fresh, ['lock']))
   assert.equal(note, 'Read 9 tiles, 6 cards and 1 medallion.')
-  assert.deepEqual([next.turn, next.example, next.phase, next.farm.history, next.rush, next.inventory], [1, false, 'review', [], true, ['lock']])
+  assert.deepEqual([next.turn, next.example, next.phase, next.farm, next.rush, next.inventory], [1, false, 'review', initial().farm, true, ['lock']])
   assert.deepEqual(next.board.map((c) => c?.id ?? null), own.map((c) => c?.id ?? null))
   const visit = understand(example, null, offer(['reward', 'access'], ['D2', 'F3'], temple(consoleLayout)))
   assert.deepEqual([visit.note, visit.next.encounter.placed], ['Read 2 rewards and 2 lit tiles.', undefined])
