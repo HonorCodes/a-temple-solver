@@ -157,6 +157,16 @@ test('after a run the list follows the temple as it is now', () => {
     assert.ok(options(left, active).has(at(cell)) || left[at(cell)], cell + ' is out of reach')
 })
 
+test('rooms lost in the last runs change what the list asks for', () => {
+  const layout = 'D9:path D8:legion:3 D7:armoury D6:smithy:3 D5:golem D4:smithy D3:armoury C2:architect'
+  const after = (kept) => {
+    const history = Array(3).fill({ before: 20, sent: 22, kept })
+    return look('loose', layout, { farm: { history } }).list[0].reason
+  }
+  assert.match(after(22), /D2/)
+  assert.match(after(10), /E3/)
+})
+
 test('nothing is on the list that the bag already holds, except Zantipi below the limit', () => {
   for (const mode of Object.keys(modes)) {
     const first = look(mode, farm)
