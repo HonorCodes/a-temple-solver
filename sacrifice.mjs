@@ -36,9 +36,9 @@ function emptied(board, i, cap) {
   return adjustTiers(board, next, cap)
 }
 
-const cleared = (board, i, altar, cap) => raised(emptied(board, i, cap), altar, cap)
+export const cleared = (board, i, altar, cap) => raised(emptied(board, i, cap), altar, cap)
 
-function fitsAt(board, i, card) {
+export function fitsAt(board, i, card) {
   const active = reachable(board)
   const near = adj[i].filter((j) => active.has(j))
   return near.length > 0 && eligible(board, i, card, near, active)

@@ -655,6 +655,9 @@ function supportedTier(board, i, counts, cap) {
   return Math.min(cap, rooms[c.id].max, upgraded(board, i, counts) + Number(!!c.upgraded))
 }
 
+export const naturalTier = (board, i, cap = 3) =>
+  Math.max(minimum(board[i].id), supportedTier(board, i, power(board), cap))
+
 export function adjustTiers(before, layout, cap = 3, edits = {}) {
   const next = layout.map((c, i) => {
     const old = before[i]
@@ -1049,7 +1052,7 @@ function upgradeOrder(room) {
   return 2
 }
 
-function applyUpgrade(board, i, cap) {
+export function raiseRoom(board, i, cap) {
   const next = board.slice()
   next[i] = { ...board[i], t: board[i].t + 1, upgraded: true }
   return upgradeOrder(board[i]) < 2 ? adjustTiers(board, next, cap) : next
@@ -1067,7 +1070,7 @@ function upgradeTarget(board, active, rules, spies, chain) {
     if (rules.layout && !isMatch(rules.layout[i], c)) continue
     if (chain && c.id === 'alchemy' && c.t === 2 && (chain.core.has(i) || linked(board, i).length > 1))
       continue
-    const next = applyUpgrade(board, i, cap)
+    const next = raiseRoom(board, i, cap)
     if (
       rules.smithies &&
       c.id !== 'smithy' &&
@@ -1108,7 +1111,7 @@ function planUpgrades(board, active, inventory, rules, spies, chain) {
     targets = []
     for (const i of order) {
       if (layout[i].t >= cap) continue
-      layout = applyUpgrade(layout, i, cap)
+      layout = raiseRoom(layout, i, cap)
       targets.push(i)
     }
   }

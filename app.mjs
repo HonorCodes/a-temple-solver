@@ -180,6 +180,7 @@ function change(patch, nextPlan = null, pendingPlan = null) {
   state = { ...state, ...patch }
   if (pendingPlan) pendingPlan.snapshot = state
   if (state.phase !== 'review') state.skipReroll = false
+  else state.solved = true
   view = 'plan'
   plan = nextPlan
   goal = null
@@ -622,7 +623,7 @@ function rushAction(route, board) {
   const at = coord(route.target)
   if (route.stage === 'architect')
     return route.ready
-      ? 'Defeat the Architect at ' + at + '. Open the console and choose Royal Access.'
+      ? 'Defeat the Architect at ' + at + '. Select a card on his console and paste a screenshot.'
       : 'Connect the Architect at ' + at + ' in a level 75+ temple.'
   if (!route.ready) {
     const reached = reachable(board).has(atziriDoor)
@@ -1074,7 +1075,8 @@ function architectAdvice(board) {
       ? 'He has to move for your layout. Expect extra room losses when the temple closes.'
       : 'Defeat him for new reward cards. Expect extra room losses when the temple closes.'
   const label = skip ? 'Skip the Architect' : 'Fight the Architect'
-  return `<div class="rushNote"><strong>${hint(label, detail)} · ${coord(architect(board))}</strong></div>`
+  const after = skip ? '' : '<span>Then select a card on his console and paste a screenshot.</span>'
+  return `<div class="rushNote"><strong>${hint(label, detail)} · ${coord(architect(board))}</strong>${after}</div>`
 }
 function bossPanel() {
   const atziri = state.run.step === 'atziri'
@@ -1130,15 +1132,15 @@ function updatePanel() {
   const boss = architect(state.board)
   const moved = architect(board)
   const prompt = {
-    move: 'Tap the Architect’s current tile, even if he stayed put.',
-    remove: 'Tap rooms you lost. Tap a red × to restore a room that survived.',
+    move: 'Paste your next screenshot, or tap the Architect’s current tile, even if he stayed put.',
+    remove: 'Paste your next screenshot, or tap the rooms you lost. Tap a red × to restore one that survived.',
     path: 'Tap a tile and match its exits.',
     change: 'Tap a tile to change its room or tier.',
   }
   const alternateBoss =
     !state.consoleUsed && reachable(state.board).has(boss) && state.board.some((c) => c?.id === 'access')
   return `<h2>${state.run.atziri ? 'After Atziri' : 'Update your temple'}</h2>
-    <p>${state.run.atziri && activeTool() === 'remove' ? 'Match your temple after the fight. Check for lost rooms and new Paths.' : prompt[activeTool()]}</p>
+    <p>${state.run.atziri && activeTool() === 'remove' ? 'Paste your next screenshot, or match your temple by hand. Check for lost rooms and new Paths.' : prompt[activeTool()]}</p>
     ${state.run.architectDefeated && !needsArchitect ? button('runTool:move', glyph('architect') + '<span>Architect</span><strong>' + (moved === boss ? 'Stayed at ' + coord(boss) : coord(boss) + ' → ' + coord(moved)) + '</strong>', 'use') : ''}
     ${rows ? `<h3 class="order">${edited ? 'Check changes' : 'Likely changes'}</h3>${rows}` : ''}
     ${survivingSpies.length ? `<h3 class="order">Check Spymaster tiers</h3><div class="chips">${survivingSpies.map((i) => button('editSpy:' + i, glyph('spymaster') + coord(i) + ' · ' + roman[board[i].t] + icon('edit'), 'chip')).join('')}</div>` : ''}
@@ -1174,7 +1176,7 @@ function renderHand(hand) {
   update(
     hand,
     `<div class="row"><strong>${label} <small>${held}${redrawing ? ' / ' + state.redraw : ''}</small></strong>${held ? button('clear', 'Clear cards', 'small') : ''}</div>
-    <div class="chips">${cards + red || (redrawing ? '<span>Solves after ' + state.redraw + (state.redraw === 1 ? ' card.' : ' cards.') + '</span>' : '<span>Tap a card for each copy you drew.</span>')}</div>`,
+    <div class="chips">${cards + red || (redrawing ? '<span>Solves after ' + state.redraw + (state.redraw === 1 ? ' card.' : ' cards.') + '</span>' : '<span>Paste a screenshot, or tap a card for each copy you drew.</span>')}</div>`,
   )
   for (const choice of document.querySelectorAll('.picker [data-act^="offer:"]')) {
     const id = choice.dataset.act.split(':')[1]
@@ -1670,7 +1672,8 @@ function review() {
       : reroll
         ? ''
         : architectAdvice(plan.board) || chainHint(plan.board, keep) || recoveryHint()
-  return `<h2>Turn ${state.turn}</h2>
+  const over = begun && !moves && !spend && !medals && !reroll && !skip && !shut
+  return `<h2>Turn ${state.turn}</h2>${reroll ? '' : rushDone()}
     <div class="actions" aria-live="polite">${route ? '<h3 class="order">Place in this order</h3>' + route : ''}
     ${sides ? `<h3 class="order">${sideTitle}</h3>${sides}` : ''}
     ${thrown}
@@ -1679,6 +1682,7 @@ function review() {
     ${refill}
     ${spend}
     ${medals}
+    ${over ? `<p class="skip"><strong>Run the temple</strong><br>Everything’s in place.${state.hand.length ? ' The cards you have left expire.' : ''}</p>` : ''}
     ${skip ? '<p class="skip"><strong>Skip this hand</strong><br>Hold Ctrl and click Run Temple in game. On controller, accept the prompt.</p>' : ''}
     ${visit}
     ${looking}
@@ -1686,7 +1690,7 @@ function review() {
     ${!reroll && projection.spies.length ? button('view:after', icon('info') + ' Spymaster at risk · ' + projection.spies.map(coord).join(', '), 'small warning spyNotice') : ''}
     ${strategic}
     ${reroll ? rerollRow() : ''}
-    ${!moves && !spend && !medals && !reroll && !skip && !keepRooms && !visit && !strategic ? '<p class="skip">No changes needed.</p>' : ''}
+    ${!moves && !spend && !medals && !reroll && !skip && !over && !keepRooms && !visit && !strategic ? '<p class="skip">No changes needed.</p>' : ''}
     </div>${turnDetails(savedMedallions(saved))}
     <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Rerolled in game', 'primary reroll') : button('confirm', icon('check') + ' Done in game', 'primary')}</div>
     ${reroll && !unsafe ? button('skipReroll', 'Skip reroll', 'small finish') : ''}`
@@ -1721,7 +1725,6 @@ const frame = (board, summary) => `<div class="board-column"><section class="map
   </section><section class="panel summary" aria-label="${summary}"></section></div><section class="panel controls"></section>`
 app.innerHTML = frame('Temple board', 'Temple progress')
 function render() {
-  $('#nav [data-act="capture"]').hidden = !!captureBlock()
   clearTimeout(previewTimer)
   if (running && running.snapshot !== state) cancelCalculation()
   const focus = document.activeElement
@@ -1753,7 +1756,7 @@ function render() {
   }
   update(
     $('.controls'),
-    `${guided ? '' : steps()}<div class="content">${guided ? '' : modeSwitch()}${(!guided && needsLayout() ? layoutPanel : { setup, plan: planning, review }[state.phase])()}</div>`,
+    `${guided ? '' : steps()}<div class="content">${guided ? '' : modeSwitch()}${heardRow()}${(!guided && needsLayout() ? layoutPanel : { setup, plan: planning, review }[state.phase])()}</div>`,
   )
   const hand = $('#hand')
   if (hand) renderHand(hand)
@@ -1795,37 +1798,37 @@ const atConsole = () =>
   !!state.encounter ||
   (canUseConsole(state) &&
     (state.run?.step === 'architect' || (state.run?.step === 'atziri' && meetsArchitect(state.board))))
-function captureBlock() {
-  if (atConsole()) return ''
-  return state.run && state.run.step !== 'update' ? 'Finish the boss fight first, then paste again.' : ''
+let heard = null
+function heardRow() {
+  if (heard?.state !== state) return ''
+  return `<p class="heard" role="status">${icon('camera')}<span>${heard.note}</span>${heard.undo ? button('undo', 'Undo', 'small') : ''}</p>`
 }
 let captureRequest = 0
 async function capture(file) {
-  const block = app.hidden ? 'Go back to the solver, then paste again.' : captureBlock()
-  if (block) return notify(block)
+  if (app.hidden) return notify('Go back to the solver, then paste again.')
   const request = ++captureRequest
-  const snapshot = state
   try {
     const { openCapture } = await import('./capture.mjs')
-    if (request !== captureRequest || state !== snapshot || app.hidden) return
+    if (request !== captureRequest || app.hidden) return
     if (!file && modal.open && !modal.querySelector('.capture')) return
     openCapture({
-      state,
-      plan,
+      now: () => ({ state, plan }),
       file,
       atConsole: atConsole(),
       modal,
       dialog,
-      name,
       titleOf,
       roman,
-      apply(next, note) {
-        if (state !== snapshot) return
+      notify,
+      apply(next, { note, alert, plan: rest }) {
         brush = null
         enlarged = false
-        change(next)
-        reveal(next.encounter?.kind === 'console' || (next.phase === 'plan' && !next.run && !next.encounter) ? '.controls' : '.map')
-        if (note) notify(note)
+        const undo = next !== state
+        if (undo) change(next, rest)
+        heard = note ? { state, note, undo } : null
+        render()
+        reveal(next.phase === 'review' || next.encounter?.review ? '.map' : '.controls')
+        if (alert) notify(alert)
       },
     })
   } catch {
@@ -1840,6 +1843,15 @@ document.addEventListener('paste', (event) => {
   if (!field || app.hidden) return
   event.preventDefault()
   readLayout(event.clipboardData?.getData('text') ?? '')
+})
+document.addEventListener('dragover', (event) => {
+  if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+})
+document.addEventListener('drop', (event) => {
+  const [file] = event.dataTransfer?.files ?? []
+  if (!file) return
+  event.preventDefault()
+  capture(file)
 })
 document.addEventListener('input', (event) => {
   if (event.target.id === 'layoutCode') readLayout(event.target.value)
@@ -2120,10 +2132,10 @@ function handAdd(c) {
   const hand = [...state.hand, c]
   if (hand.length === state.redraw && (!state.rush || bossRoute(state.board).tiles.length)) {
     enlarged = false
-    change({ hand, phase: 'review', redraw: 0 })
+    change({ hand, typed: true, phase: 'review', redraw: 0 })
     return reveal('.map')
   }
-  change({ hand })
+  change({ hand, typed: true })
 }
 function updateModifiers() {
   const list = $('#modifierList')
@@ -2278,6 +2290,8 @@ function showGuide() {
   dialog(
     'Quick guide',
     `
+ <h3>Just paste screenshots</h3>
+ <p>Paste a screenshot of your Temple Console whenever something changed. The solver works out what you did and shows what’s next. Your cards, the turn you’re placing, the Architect’s console and your next hand all work. You don’t need to press anything in between.</p>
  <h3>Temple Atlas progress</h3>
  ${button('ready', state.atlasReady ? '✓ All points earned · Undo' : 'I have all 36 points', 'secondary', `aria-pressed="${state.atlasReady}"`)}
  ${
@@ -2663,9 +2677,9 @@ function act(action) {
     case 'pathOffer':
       return handAdd(tile('path', 1, i))
     case 'remove':
-      return change({ hand: state.hand.filter((_, n) => n !== i) })
+      return change({ hand: state.hand.filter((_, n) => n !== i), typed: true })
     case 'clear':
-      return change({ hand: [], sacrifice: false, unoffered: [] })
+      return change({ hand: [], typed: true, sacrifice: false, unoffered: [] })
     case 'medals':
       return showMedals()
     case 'spare': {
@@ -2871,6 +2885,27 @@ try {
 }
 $('#snakeBanner').hidden = !$('#updateBanner').hidden || state.bannerDismissed
 app.hidden = building()
+const release = 'temple-solver-release'
+const minute = 60000
+let checkedAt = 0
+async function loadNewVersion() {
+  const busy = () => modal.open || app.hidden || storageError || running
+  if (busy() || Date.now() - checkedAt < 5 * minute) return
+  checkedAt = Date.now()
+  const answer = await fetch('./', { method: 'HEAD', cache: 'no-store' }).catch(() => null)
+  const online = Date.parse(answer?.headers.get('last-modified') ?? '')
+  if (!(online > Date.parse(document.lastModified)) || Date.now() - online < 11 * minute) return
+  try {
+    if (busy() || document.hasFocus() || sessionStorage.getItem(release) === String(online)) return
+    sessionStorage.setItem(release, online)
+    location.reload()
+  } catch {
+    checkedAt = Infinity
+  }
+}
+const checkSoon = () => setTimeout(loadNewVersion, 1000)
+addEventListener('blur', checkSoon)
+document.addEventListener('visibilitychange', () => document.hidden && checkSoon())
 render()
 checkArchitect()
 showBuilder()

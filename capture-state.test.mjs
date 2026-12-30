@@ -4,7 +4,7 @@ import { tile, coord } from './engine.mjs'
 import { calculatePlan } from './rush.mjs'
 import { initial, demo, beginRun, runLayout, completeRun, restore, submitHand } from './state.mjs'
 import { newEncounter, planEncounter } from './encounters.mjs'
-import { applyCapture, applyRewards, confirmedTurn, openedTurn } from './capture-state.mjs'
+import { applyCapture, applyRewards, openedTurn } from './capture-state.mjs'
 import { advise, finishTurn } from './visits.mjs'
 
 const reload = (state) => restore(JSON.stringify(state))
@@ -240,7 +240,9 @@ test('a screenshot Path correction applies only to the board and survives anothe
   assert.equal(result.mask, 14)
 })
 
-test('a confirmed turn from Review carries upgrades and Waystone costs into the next screenshot once', () => {
+const finished = (state) => ({ ...state, ...finishTurn(state, calculatePlan(state)) })
+
+test('a finished turn carries upgrades and Waystone costs into the next screenshot once', () => {
   const state = {
     ...initial(), phase: 'review', snake: false, inventory: ['upgrade', 'waystone'],
     hand: [tile('alchemy')], waystones: { active: 0, limit: 1, remaining: 10 },
@@ -250,10 +252,8 @@ test('a confirmed turn from Review carries upgrades and Waystone costs into the 
   assert.equal(correction.turn, 1)
   assert.equal(correction.board[67].upgraded, undefined)
   assert.equal(correction.waystones.active, 0)
-  const entered = confirmedTurn(state, calculatePlan(state))
-  const saved = reload(applyCapture(entered, capture))
+  const saved = reload(applyCapture(finished(state), capture))
   assert.equal(saved.run.step, 'update')
-  assert.equal(confirmedTurn(saved, calculatePlan(saved)), null)
   const done = { ...saved, ...completeRun(saved, runLayout(saved).board) }
   assert.equal(done.turn, 2)
   assert.deepEqual(done.waystones, { active: 1, limit: 1, remaining: 9 })
@@ -263,20 +263,16 @@ test('a confirmed turn from Review carries upgrades and Waystone costs into the 
   assert.deepEqual(calculatePlan(done).spend, [])
 })
 
-test('screenshot confirmation can record a redraw but cannot skip a boss prompt', () => {
+test('a screenshot after a reroll fills in the new cards of the same turn', () => {
   const state = {
     ...initial(), phase: 'review', snake: false, inventory: ['reroll', 'upgrade'],
     hand: [tile('path'), tile('path')],
   }
-  const rerolled = confirmedTurn(state, calculatePlan(state))
-  const next = applyCapture(rerolled, { hand: [tile('garrison'), tile('armoury')] })
+  const next = applyCapture(finished(state), { hand: [tile('garrison'), tile('armoury')] })
   assert.equal(next.redraw, 0)
   assert.equal(next.turn, 1)
   assert.deepEqual(next.inventory, ['upgrade'])
   assert.deepEqual(next.run, null)
-  state.board[67] = tile('architect')
-  state.hand = []
-  assert.equal(confirmedTurn(state, calculatePlan(state)), null)
 })
 
 test('a screenshot shows which Spymasters already used Quipolatl', () => {
@@ -407,6 +403,5 @@ test('a screenshot books the finished turn exactly like Done in game, discards i
   const done = { ...state, ...finishTurn(state, plan) }
   assert.ok(!done.inventory.includes('reward') && !done.inventory.includes('waystone'))
   assert.equal(done.waystones.active, 1)
-  assert.deepEqual(confirmedTurn(state, plan), done)
   assert.deepEqual(openedTurn(state, plan), done)
 })

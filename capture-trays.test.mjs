@@ -137,6 +137,32 @@ test('hand alignment follows the card diamonds across window offsets and clipped
   }
 })
 
+test('a covered card counts as one unreadable slot', () => {
+  const image = frame(1280, 760)
+  for (const y of [194, 278, 362, 446, 530]) card(image, y, 1, null, 175)
+  const { items, partial, positions } = readTrays(image, board, templates, () => ['Smithy', 0.82]).hand
+  assert.deepEqual(items.map((c) => c?.id ?? null), [...Array(5).fill('smithy'), null])
+  assert.equal(partial, false)
+  assert.ok(Math.abs(positions[5].y - 614) < 4, `the empty slot sits below the others, not at ${positions[5].y}`)
+})
+
+function screen(w, h) {
+  const image = frame(w, h)
+  return { ...image, pixels: new Uint8ClampedArray(w * h * 4).fill(12) }
+}
+
+test('a full screenshot without a list means it is empty, a crop says nothing', () => {
+  const wide = { x: 738, y: 126, dx: 40, dy: 34 }
+  const nothing = { items: [], partial: false, positions: [] }
+  assert.deepEqual(readTrays(screen(1476, 831), wide, templates, assert.fail), { hand: nothing, rewards: null, inventory: nothing })
+  const none = { hand: null, rewards: null, inventory: null }
+  assert.deepEqual(readTrays(screen(1476, 700), wide, templates, assert.fail), none, 'the bottom is missing')
+  assert.deepEqual(readTrays(screen(1300, 831), wide, templates, assert.fail), none, 'the right side is missing')
+  const covered = screen(1476, 831)
+  for (let row = 380; row < 500; row++) covered.pixels.fill(230, (row * 1476 + 20) * 4, (row * 1476 + 200) * 4)
+  assert.deepEqual(readTrays(covered, wide, templates, assert.fail), { ...none, inventory: nothing }, 'something covers the cards')
+})
+
 test('missing rows in a shifted hand keep the replacement opt-in', () => {
   const image = frame(1280, 570)
   for (const y of [194, 278, 362, 446, 530]) card(image, y, 1, null, 175)

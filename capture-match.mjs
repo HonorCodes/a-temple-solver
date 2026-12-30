@@ -232,7 +232,8 @@ function tooltip(image, geometry) {
 
 export function readLayout(image, geometry, templates, readGround, readTier, raisedByMedallion) {
   const board = {},
-    uncertain = []
+    uncertain = [],
+    rivals = {}
   if (!geometry) return { board: null, uncertain }
   const { x, y, dx, dy } = geometry
   const covered = tooltip(image, geometry)
@@ -277,18 +278,20 @@ export function readLayout(image, geometry, templates, readGround, readTier, rai
     }
     const [name, score, , , , next, second] = match
     if (clipped && (score < 0.61 || score - second < 0.08)) continue
-    if (score >= 0.46 && i !== 76) {
-      const best = types.find((t) => t.name === name)
-      const id = best.id
-      const level = rooms[id].max > 1 ? readTier(image, cx, cy, dx, dy) : 1
-      const tier = level >= minimum(id) && level <= rooms[id].max ? level : null
-      board[i] = { id, t: tier }
-      if (tier > minimum(id) && raisedByMedallion(image, cx, cy, dx, dy)) board[i].upgraded = true
-      const alike = score - second < 0.07
-      const rival = types.find((t) => t.name === next)
-      const settled = alike && score > 0.6 && color && rival && colorSettles(color, best, rival)
-      if (!tier || (alike && !settled) || score < 0.49) uncertain.push(i)
-    } else uncertain.push(i)
+    const best = types.find((t) => t.name === name)
+    const rival = types.find((t) => t.name === next)
+    const alike = score - second < 0.07 && !(score > 0.6 && color && rival && colorSettles(color, best, rival))
+    if (score < (alike ? 0.7 : 0.49) || i === 76) {
+      uncertain.push(i)
+      continue
+    }
+    const { id } = best
+    const level = rooms[id].max > 1 ? readTier(image, cx, cy, dx, dy) : 1
+    const tier = level >= minimum(id) && level <= rooms[id].max ? level : null
+    board[i] = { id, t: tier }
+    if (tier > minimum(id) && raisedByMedallion(image, cx, cy, dx, dy)) board[i].upgraded = true
+    if (alike) rivals[i] = rival.id
+    if (!tier || alike) uncertain.push(i)
   }
-  return { board, uncertain, hidden }
+  return { board, uncertain, hidden, rivals }
 }

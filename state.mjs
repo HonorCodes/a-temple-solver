@@ -1,9 +1,10 @@
-import { architect, restoreEncounter } from './encounters.mjs'
+import { architect, restoreEncounter, withPlaced } from './encounters.mjs'
 import { encodeLayout, isMatch, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import { calculatePlan, doorsNeed } from './rush.mjs'
 import { followLayout } from './planner.mjs'
 import { chamber, giveUp, holdsCard } from './sacrifice.mjs'
+import { restOfTurn } from './progress.mjs'
 import { looseTiles, rebuild, unsureAnchors } from './connections.mjs'
 import {
   afterRun,
@@ -39,6 +40,7 @@ export const medallions = {
   waystone: ['Zantipi', 'Add a random Waystone modifier. Max 8.'],
 }
 export const mostModifiers = 8
+const movedOn = 0
 export function waystoneSettings(saved) {
   const validCount = (n) => Number.isInteger(n) && n >= 0 && n <= mostModifiers
   const active = validCount(saved?.active) ? saved.active : 0
@@ -77,6 +79,11 @@ export const initial = () => ({
   run: null,
   pending: null,
   turnStart: null,
+  begun: null,
+  seen: [],
+  typed: false,
+  solved: false,
+  example: false,
   redraw: 0,
   skipReroll: false,
   kept: [],
@@ -107,6 +114,22 @@ function cleanTile(c) {
     ...(c.id === 'architect' && c.extra === true ? { extra: true } : {}),
   })
 }
+const validItems = [
+  ...Object.keys(medallions).filter((k) => k !== 'add'),
+  ...medallionRooms.map((k) => 'add:' + k),
+]
+function restoreBeginning(saved) {
+  const { board, hand, inventory, sacrifice } = saved ?? {}
+  const complete =
+    board?.length === 81 &&
+    hand?.length <= 12 &&
+    inventory?.length <= 6 &&
+    hand.every((c) => offered.includes(c?.id)) &&
+    inventory.every((k) => validItems.includes(k))
+  if (!complete) return null
+  return { board: board.map((c) => c && cleanTile(c)), hand: hand.map(cleanTile), inventory, sacrifice: sacrifice === true }
+}
+
 export function restore(raw) {
   const {
     board,
@@ -128,6 +151,11 @@ export function restore(raw) {
     rushed,
     pending,
     turnStart,
+    begun,
+    seen,
+    typed,
+    solved,
+    example,
     redraw,
     limitSet,
     skipReroll,
@@ -155,13 +183,9 @@ export function restore(raw) {
       k !== 'add:sacrifice' &&
       (typeof k !== 'string' || !k.startsWith('add:') || !restricted.includes(k.slice(4))),
   )
-  const valid = [
-    ...Object.keys(medallions).filter((k) => k !== 'add'),
-    ...medallionRooms.map((k) => 'add:' + k),
-  ]
   if (
     !Array.isArray(inventory) ||
-    !items.every((k) => valid.includes(k)) ||
+    !items.every((k) => validItems.includes(k)) ||
     !cards.every((c) => offered.includes(c.id))
   )
     throw Error()
@@ -197,6 +221,11 @@ export function restore(raw) {
         ? { before: pending.before, sent: pending.sent, ...(pending.rush === true ? { rush: true } : {}) }
         : null,
     turnStart: roomCount(turnStart) ? turnStart : null,
+    begun: restoreBeginning(begun),
+    seen: Array.isArray(seen) ? seen.filter(Number.isInteger).slice(-10) : [],
+    typed: typed !== false,
+    solved: solved === true || phase === 'review',
+    example: example === true,
     redraw: roomCount(turnStart) && roomCount(redraw) && redraw <= 12 ? redraw : 0,
     skipReroll: false,
     kept: Array.isArray(kept) ? kept.filter((k) => items.includes(k)) : [],
@@ -230,8 +259,28 @@ export function demo() {
     tile('path', 1, 12),
   ]
   s.inventory = ['lock', 'upgrade']
+  s.example = true
   return s
 }
+export const emptyTemple = (state) => ({
+  ...state,
+  board: start(),
+  hand: [],
+  inventory: [],
+  waystones: waystoneSettings({ limit: state.waystones.limit }),
+  phase: 'setup',
+  run: null,
+  encounter: null,
+  pending: null,
+  begun: null,
+  turnStart: null,
+  consoleUsed: false,
+  sacrifice: false,
+  unoffered: [],
+  typed: false,
+  solved: false,
+  example: false,
+})
 
 export function editTile(board, i, card, cap = 3) {
   const next = board.slice()
@@ -299,11 +348,17 @@ function sparesLast(state, plan, cells) {
   return { ...plan, moves: [...first, ...last] }
 }
 
-export function planTurn(state) {
+function solveTurn(state) {
   const layout = layoutInUse(state)
   const plan = layout ? followLayout(state, layout) : calculatePlan(state)
   if (!state.hand) return plan
   return giveUp(state, plan.route ? plan : sparesLast(state, plan, layout?.cells), layout)
+}
+
+export function planTurn(state) {
+  if (!state.begun || !state.hand) return solveTurn(state)
+  const start = { ...state, ...state.begun, begun: null }
+  return restOfTurn(start, solveTurn(start), state) ?? solveTurn(state)
 }
 
 const nearArchitect = (board) => reachable(board).has(architect(board))
@@ -360,6 +415,10 @@ export function submitHand(state, board, reroll = false, added = 0) {
   const placed = markPlaced(state.board, board)
   return {
     ...trackTurn(state, board, reroll),
+    begun: null,
+    seen: [...(state.seen ?? []), movedOn],
+    typed: false,
+    solved: false,
     waystones: reroll ? state.waystones : openTemple(state.waystones, added),
     board: reroll ? placed : placed.map(forgetProof),
     hand: [],
@@ -426,6 +485,8 @@ function keepSteps(state, plan, moves, board, spent = moves) {
   const sources = new Set(spent.map(({ index }) => plan.cards[index].source))
   return {
     board,
+    begun: null,
+    seen: [...(state.seen ?? []), movedOn],
     hand: state.hand.filter((_, n) => !used.has(n)),
     inventory: state.inventory.filter((_, n) => !sources.has(n + 1)),
     sacrifice: holdsCard(state, board),
@@ -590,13 +651,16 @@ export function endsTurnAtConsole(state) {
   return !!state.encounter && !state.run && !state.pending
 }
 
-export function applyEncounter(state, board) {
+export function applyEncounter(state, planned) {
+  const board = withPlaced(planned, state.encounter)
+  const seen = [...(state.seen ?? []), movedOn]
   const entry = endsTurnAtConsole(state) ? submitHand(state, state.board) : {}
   const pending = entry.pending ?? state.pending
   const entered = entry.run ?? state.run ?? beginRun(state.board)
   const kept = ([i]) => state.board[i]?.id === board[i]?.id
   return {
     ...entry,
+    seen,
     board,
     run: {
       ...entered,
