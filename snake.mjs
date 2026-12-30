@@ -1,5 +1,5 @@
 import { adj, linked, pathAnchor, reachable } from './connections.mjs'
-import { routesTo } from './routes.mjs'
+import { freeRoute, routesTo } from './routes.mjs'
 import { baseRoom, entrance } from './target.mjs'
 
 export const snakeRooms = new Set([
@@ -104,7 +104,7 @@ function builtArms(board, active, road, boss) {
   return arms
 }
 
-function routeFor(board, arms, taken, boss) {
+function presetRoute(board, arms, taken, boss) {
   let best = null
   for (const route of routesTo(boss)) {
     for (const arm of arms) {
@@ -120,6 +120,29 @@ function routeFor(board, arms, taken, boss) {
     if (inTheWay < (best?.inTheWay ?? 9) && !way.some((i) => taken.has(i)))
       best = { inTheWay, arm: { from: entrance, tiles: [], built: 0 }, way }
   }
+  return best
+}
+
+function routeFor(board, arms, taken, boss) {
+  if (!routesTo(boss).length) return null
+  const preset = presetRoute(board, arms, taken, boss)
+  let best = preset
+  const cost = (way) => way.reduce((n, i, k) => n + (board[i] ? (k < reservedTiles ? 7 : 3) : 0), 0)
+  if (best && !cost(best.way) && (best.arm.built || arms.every((arm) => arm.built < 2))) return best
+  let score = best ? best.arm.built + best.way.length - cost(best.way) : 0
+  const starts = arms.slice()
+  if (!arms.some((arm) => arm.from === entrance && arm.built >= freshStart))
+    starts.push({ from: entrance, tiles: [], built: 0 })
+  for (const arm of starts) {
+    const way = freeRoute(board, boss, taken, besideRoad, arm)
+    const worth = arm.built + way.length
+    if (way.length && worth > score) {
+      best = { arm, way }
+      score = worth
+    }
+  }
+  if (best && preset && !preset.arm.built && best.arm.built && best.arm.tiles[0] !== preset.way[0])
+    best.arm.alternative = preset.way.slice(0, reservedTiles)
   return best
 }
 
@@ -193,7 +216,10 @@ export function findSnake(board) {
 }
 
 export const builtTiles = ({ tiles, built }) => tiles.slice(0, built)
-export const wayAhead = ({ tiles, built }) => tiles.slice(built, built + reservedTiles)
+export const wayAhead = ({ tiles, built, alternative = [] }) => [
+  ...tiles.slice(built, built + reservedTiles),
+  ...alternative,
+]
 
 export function cellsOf(board, { arms, boss }) {
   const cells = Array(81).fill(null)

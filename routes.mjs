@@ -1,3 +1,5 @@
+import { adj } from './connections.mjs'
+
 const routes = {
   A1: 'F9 G9 H9 I9 I8 I7 I6 I5 H5 G5 F5 E5 D5 C5 C4 C3 D3 E3 F3 G3 H3 I3 I2 I1 H1 G1 F1 E1 D1 C1 B1',
   A2: 'F9 G9 H9 I9 I8 I7 I6 I5 H5 G5 F5 E5 D5 C5 C4 C3 D3 E3 F3 G3 H3 I3 I2 I1 H1 G1 F1 E1 D1 C1 B1 A1',
@@ -33,3 +35,44 @@ for (const [cell, tiles] of Object.entries(routes)) {
 }
 
 export const routesTo = (boss) => byArchitect.get(boss) ?? []
+
+const searchBudget = 650
+const byHeading = adj.map((near, i) =>
+  Object.fromEntries(
+    near.map((previous) => [
+      previous,
+      near
+        .filter((j) => j !== previous)
+        .sort(
+          (a, b) => adj[a].length - adj[b].length || Number(b - i === i - previous) - Number(a - i === i - previous),
+        ),
+    ]),
+  ),
+)
+
+export function freeRoute(board, boss, taken, reserved, arm) {
+  const tip = arm.tiles.at(-1) ?? arm.from
+  const blocked = new Uint8Array(81)
+  for (const i of taken) if (i !== tip) for (const j of adj[i]) blocked[j]++
+  const way = []
+  let best = []
+  let budget
+  function visit(i, previous) {
+    if (blocked[i] || board[i] || reserved.has(i) || taken.has(i)) return
+    way.push(i)
+    if (adj[i].includes(boss)) {
+      if (way.length > best.length) best = way.slice()
+    } else if (--budget > 0) {
+      for (const j of adj[previous]) blocked[j]++
+      const choices = byHeading[i][previous]
+      for (const j of choices) if (budget > 0) visit(j, i)
+      for (const j of adj[previous]) blocked[j]--
+    }
+    way.pop()
+  }
+  for (const i of adj[tip]) {
+    budget = searchBudget
+    visit(i, tip)
+  }
+  return best
+}
