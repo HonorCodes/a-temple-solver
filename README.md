@@ -253,7 +253,7 @@ The Architect and his rewards can sit off the route. The board only flags discon
 
 #### Use the Sacrifice Room card
 
-You get this red card as soon as you place a **Sacrificial Chamber**. If the Chamber isn’t at tier III yet, the card can also come back with a new hand. It removes one green tile and raises the Chamber by a tier. Even with a detour, a Path can stay dark if removing it makes the way to another tile longer.
+You get this red card as soon as you place a **Sacrificial Chamber**. If the Chamber isn’t at tier III yet, the card can also come back with a new hand. It removes one green tile and raises the Chamber by a tier. A Path can stay dark even if you can walk around it through rooms. The other Paths still need a route back to the entrance through Paths alone.
 
 The solver treats it as a tool, not a goal. The red line on your turn names the tile to sacrifice:
 

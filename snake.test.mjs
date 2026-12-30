@@ -4,7 +4,7 @@ import { roomPrices, roomsInRow } from './chain.mjs'
 import { routesTo } from './routes.mjs'
 import { builtTiles, findSnake, roadTiles, wayAhead } from './snake.mjs'
 import { snakeGuide } from './snake-plan.mjs'
-import { looseTiles, sacrificable } from './connections.mjs'
+import { looseTiles } from './connections.mjs'
 import {
   adj,
   afterRun,
@@ -388,7 +388,7 @@ test('a temple without an opening for a Path grows on', () => {
   assert.deepEqual(['G9', 'C9', 'F8'].map((cell) => board[at(cell)]?.id), ['alchemy', 'smithy', 'commander'])
 })
 
-test('a detour leads around a room that turned into a Path, but the old Path is still the shorter way', () => {
+test('a detour leads around a room that turned into a Path, and the Sacrifice Room clears the old tile', () => {
   for (const flipped of [false, true]) {
     const turned = (board) => (flipped ? flip(board) : board)
     const cells = (...names) => names.map((cell) => turned([...adj.keys()])[at(cell)])
@@ -398,13 +398,9 @@ test('a detour leads around a room that turned into a Path, but the old Path is 
     assert.ok(!moves.some(({ side }) => side), 'the detour belongs to the Snake')
     const altar = turned(build('E8:path E7:path D8:sacrifice', worn))
     const plan = play(altar, cards, { sacrifice: true })
-    const [old] = cells('I5')
-    assert.ok(looseTiles(plan.board, reachable(plan.board)).includes(old))
-    assert.ok(!sacrificable(plan.board).includes(old))
-    assert.equal(plan.board[old].id, 'path')
-    assert.equal(plan.sacrifice, undefined)
+    assert.deepEqual([plan.sacrifice.i], cells('I5'))
     assert.deepEqual(disconnected(plan.board), [])
-    assert.ok(cells('I6', 'H6', 'H5', 'H4', 'I4').every((i) => inSnake(plan.board.with(old, null)).includes(i)))
+    assert.ok(cells('I6', 'H6', 'H5', 'H4', 'I4').every((i) => inSnake(plan.board).includes(i)))
   }
 })
 
@@ -530,14 +526,12 @@ test('no card and no preview cuts the way to a connected Architect short', () =>
   }
 })
 
-test('the Sacrifice Room leaves the shorter way to the Architect', () => {
+test('a shortcut to the Architect goes with the Sacrifice Room', () => {
   const short = ['E8', 'F8', 'E7'].reduce((board, cell) => board.with(at(cell), tile('path')), older)
   assert.equal(stepsToArchitect(short), 22)
   const plan = planTurn({ ...state, board: short, hand: [], sacrifice: true })
-  assert.equal(stepsToArchitect(short.with(at('F8'), null)), 50)
-  assert.ok(!sacrificable(short).includes(at('F8')))
-  assert.equal(coord(plan.sacrifice.i), 'E7')
-  assert.equal(stepsToArchitect(plan.board), 22)
+  assert.equal(coord(plan.sacrifice.i), 'F8')
+  assert.equal(stepsToArchitect(plan.board), 50)
 })
 
 test('a mirrored temple gets the mirrored Snake', () => {
