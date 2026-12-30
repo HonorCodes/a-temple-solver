@@ -127,7 +127,7 @@ export function createBuilder({ root, modal, dialog, notify, update, percent, fr
     update(
       part('.summary'),
       bonuses.length
-        ? `<h3>${hint('Bonuses', 'The three highest tiers of each room type count in full. We estimate half the bonus for the fourth copy, a quarter for the fifth and so on.')}</h3><dl class="bonuses">${bonuses.join('')}</dl>`
+        ? `<h3>${hint('Bonuses', 'The three highest tiers of each room type count in full, the fourth copy counts half, the fifth a quarter and so on.')}</h3><dl class="bonuses">${bonuses.join('')}</dl>`
         : '',
     )
     drawPalette()

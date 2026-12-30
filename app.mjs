@@ -734,7 +734,7 @@ function renderSummary(board, active) {
         steps +
         (steps === 1 ? ' placement' : ' placements')
       : route && routeStatus(route, board)
-  const title = hint(heading, 'The three highest tiers of each room type count in full. We estimate half the bonus for the fourth copy, a quarter for the fifth and so on.')
+  const title = hint(heading, 'The three highest tiers of each room type count in full, the fourth copy counts half, the fifth a quarter and so on.')
   const bonuses = `<div class="row"><h3>${title}</h3>${more > 0 ? button('stats', '+' + more + ' more', 'small') : ''}</div>
     <dl class="bonuses">${cells}</dl>`
   update(
@@ -2180,8 +2180,8 @@ function updateModifiers() {
 }
 function showStats() {
   dialog(
-    'Estimated modifiers',
-    `<p>Only connected rooms count. With four or more copies, check the Temple Console for exact values.</p>${state.atlasReady ? '<p>Includes estimated Atlas bonuses for variety and rooms with four neighbors.</p>' : ''}<div id="modifierList" aria-live="polite"></div><p>Monster rarity and chest rarity apply to separate loot. Neither predicts Atziri’s gem odds.</p>`,
+    'Modifiers',
+    `<p>Only connected rooms count.</p>${state.atlasReady ? '<p>Includes your Atlas bonuses for variety and for rooms connected on all four sides.</p>' : ''}<div id="modifierList" aria-live="polite"></div><p>Monster rarity and chest rarity apply to separate loot. Neither predicts Atziri’s gem odds.</p>`,
   )
   updateModifiers()
 }
@@ -2341,7 +2341,7 @@ function showGuide() {
  <p><strong>Rarity.</strong> Alchemy Labs and Treasure Vaults boost monster item rarity. Smithies raise chest rarity. Sacrificial Chambers add rare chests. Tier IV Alchemy bosses drop extra Soul Cores, but the encounter can cost the Lab.</p>
  <p><strong>Restricted vaults.</strong> Loot Kishara’s Vault for currency and the Vault of Reverence for a random Lineage gem. Once connected, these vaults usually disappear on exit. No extra losses elsewhere are confirmed for opening them.</p>
  <p><strong>Room bonuses.</strong> Golem Works boosts military rooms and Smithies. Spymasters boost both labs, Generators, Flesh Surgeons and Transcendent Barracks. Thaumaturges boost Treasure Vaults, Corruption Chambers and Sacrificial Chambers.</p>
- <p><strong>Repeated rooms.</strong> Different tiers still count as the same room. We estimate full value for your best three copies, then 50%, 25% and so on. Check the Temple Console for exact totals.</p>
+ <p><strong>Repeated rooms.</strong> Different tiers still count as the same room. Your best three copies count in full, the fourth counts half, the fifth a quarter and so on.</p>
  <p><strong>Room loss.</strong> Each run removes about a tenth of your tiles, loose ones first. Side rooms protect the rest. Boss kills take more. An ordinary Treasure Vault has one tier. Leave its central vault closed for a chance to keep the rarity bonus.</p>
  <p><strong>Architect.</strong> Defeat him for new offers or when he blocks your way. Every kill costs you more rooms, so leave him alive once your chain grows.</p>
  </details>

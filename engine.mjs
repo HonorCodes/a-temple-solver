@@ -381,47 +381,49 @@ const groups = {
   spyEffect: ['generator', 'synth', 'surgeon', 'transcendent', 'alchemy'],
   thaumEffect: ['corruption', 'vault', 'sacrifice'],
 }
-export function totals(b, active = reachable(b), rules = {}) {
+const inFull = (n) => n
+const roundedDown = (n) => Math.floor(n + 1e-9)
+
+export function totals(b, active = reachable(b), rules = {}, shown = inFull) {
   const ranks = {}
+  const kinds = new Set()
   for (const i of active) {
-    const { id } = b[i]
-    if (!utility.has(id)) (ranks[id] ??= []).push(i)
+    const { id, t } = b[i]
+    if (id === 'path') kinds.add(id)
+    if (utility.has(id)) continue
+    kinds.add(id + t)
+    ;(ranks[id] ??= []).push(i)
   }
-  const base = rules.fullAtlas ? 10 + Object.keys(ranks).length + Number(active.has(76)) : 0
-  const mods = {}
-  const boost = {}
-  for (const [id, indices] of Object.entries(ranks)) {
-    const sum = (mods[id] = {})
-    const adjacency = (i) =>
-      rules.fullAtlas && adj[i].length === 4 && adj[i].every((j) => active.has(j)) ? 15 : 0
-    indices
-      .sort((i, j) => b[j].t - b[i].t || adjacency(j) - adjacency(i))
+  const base = 100 + (rules.fullAtlas ? 10 + kinds.size : 0)
+  const artery = (i) =>
+    rules.fullAtlas && adj[i].length === 4 && adj[i].every((j) => active.has(j)) && linked(b, i).length === 4
+      ? 15
+      : 0
+  const stats = []
+  for (const [id, tiles] of Object.entries(ranks)) {
+    const extra = new Map(tiles.map((i) => [i, artery(i)]))
+    tiles
+      .sort((i, j) => b[j].t - b[i].t || extra.get(j) - extra.get(i))
       .forEach((i, n) => {
-        const scale = 0.5 ** Math.max(0, n - 2)
-        for (const [k, v] of Object.entries(rooms[id].tiers[b[i].t - 1] ?? {})) {
-          const amount = v * scale
-          if (groups[k]) for (const target of groups[k]) boost[target] = (boost[target] || 0) + amount
-          const stat = (sum[k] ??= { amount: 0, adjacent: 0 })
-          stat.amount += amount
-          stat.adjacent += amount * adjacency(i)
-        }
+        const share = 0.5 ** Math.max(0, n - 2)
+        for (const [key, value] of Object.entries(rooms[id].tiers[b[i].t - 1] ?? {}))
+          stats.push({ id, key, amount: value * share, extra: extra.get(i) })
       })
   }
   const result = {}
-  for (const [id, stats] of Object.entries(mods)) {
-    for (const [key, { amount, adjacent }] of Object.entries(stats)) {
-      const bonus = groups[key] ? 0 : amount * (base + (boost[id] || 0)) + adjacent
-      result[key] = (result[key] || 0) + amount + bonus / 100
-    }
+  const boost = {}
+  const add = (key, value) => (result[key] = (result[key] ?? 0) + value)
+  for (const { key, amount } of stats) {
+    if (!groups[key]) continue
+    add(key, shown(amount))
+    for (const id of groups[key]) boost[id] = (boost[id] ?? 0) + shown(amount)
   }
+  for (const { id, key, amount, extra } of stats)
+    if (!groups[key]) add(key, shown((amount * (base + (boost[id] ?? 0) + extra)) / 100))
   return result
 }
 
-export function displayedTotals(board, active, rules) {
-  const mods = totals(board, active, rules)
-  for (const key of Object.keys(mods)) mods[key] = Math.floor(mods[key] + 1e-8)
-  return mods
-}
+export const displayedTotals = (board, active, rules) => totals(board, active, rules, roundedDown)
 
 export function lootValue(mods) {
   const {

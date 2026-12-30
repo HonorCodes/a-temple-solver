@@ -229,6 +229,59 @@ test('the eight visible bonuses match the full Atlas console with three Workshop
   })
 })
 
+function temple(rows) {
+  const board = start()
+  for (const room of rows.join(' ').split(' ')) {
+    const [, column, row, id, t] = room.match(/^(.)(.):([a-z]+)(.?)$/)
+    board['ABCDEFGHI'.indexOf(column) + 9 * (row - 1)] = tile(id, Number(t) || 1)
+  }
+  return board
+}
+
+test('the bonuses of two finished temples match the game', () => {
+  const first = [
+    'A1:smithy3 B1:golem2 C1:smithy3 D1:golem2 E1:smithy3 F1:golem2 G1:smithy3 H1:golem2 I1:smithy3',
+    'A2:armoury4 C2:garrison2 D2:commander4 E2:garrison2 F2:commander3 G2:garrison2 H2:commander3 I2:golem2',
+    'A3:alchemy2 B3:armoury3 D3:garrison3 H3:garrison2 I3:smithy3',
+    'B4:legion4 D4:armoury2 E4:alchemy1 F4:architect1 H4:commander3 I4:golem2',
+    'B5:spymaster3 C5:legion4 D5:thaumaturge4 E5:sacrifice4 G5:armoury2 H5:garrison3 I5:smithy3',
+    'C6:armoury3 D6:alchemy2 E6:corruption4 F6:thaumaturge1 G6:alchemy2 I6:golem2',
+    'B7:path I7:smithy3',
+    'B8:path C8:path D8:path E8:path I8:golem2',
+    'D9:surgeon1 E9:path F9:armoury2 G9:alchemy1 H9:armoury4 I9:smithy3',
+  ]
+  const second = [
+    'A1:smithy3 B1:golem2 C1:smithy3 D1:golem2 E1:smithy3 F1:golem2 G1:smithy3 H1:golem2 I1:smithy3',
+    'A2:armoury4 C2:garrison2 D2:commander3 E2:garrison3 F2:commander3 G2:garrison3 H2:commander3 I2:golem2',
+    'A3:alchemy2 B3:armoury3 C3:commander3 D3:alchemy3 E3:thaumaturge2 F3:corruption3 H3:garrison3 I3:smithy3',
+    'B4:legion4 C4:garrison4 D4:armoury3 F4:architect1 H4:commander3 I4:golem2',
+    'B5:spymaster3 D5:thaumaturge4 E5:sacrifice4 H5:garrison3 I5:smithy3',
+    'B6:legion3 C6:armoury3 D6:alchemy2 E6:corruption4 F6:thaumaturge2 G6:alchemy2 H6:commander2 I6:golem2',
+    'G7:armoury2 H7:garrison4 I7:smithy3',
+    'B8:path C8:path D8:path I8:golem2',
+    'D9:path E9:path F9:thaumaturge1 G9:alchemy3 H9:armoury4 I9:smithy3',
+  ]
+  const shown = (rows, keys) => {
+    const result = displayedTotals(temple(rows), undefined, atlasRules({ atlasReady: true }))
+    return Object.fromEntries(keys.map((key) => [key, result[key]]))
+  }
+  const early = {
+    rare: 148,
+    packs: 98,
+    rareChests: 81,
+    rareEffect: 234,
+    humanoidEffect: 262,
+    uniqueEffect: 15,
+    rarity: 121,
+    chestRarity: 328,
+    normalEffect: 87,
+    rareMods: 64,
+  }
+  const late = { rare: 140, packs: 130, gold: 154, rareChests: 95 }
+  assert.deepEqual(shown(first, Object.keys(early)), early)
+  assert.deepEqual(shown(second, Object.keys(late)), late)
+})
+
 test('Flesh Surgeon matches the ten lit console tiles with a Currency Vault at B1', () => {
   const board = surgeonTurn()
   const active = reachable(board)
