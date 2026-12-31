@@ -153,3 +153,33 @@ export const offered = Object.keys(rooms).filter(
   (id) => !restricted.includes(id) && !['legion', 'transcendent', 'architect', 'sacrificial'].includes(id),
 )
 export const medallionRooms = offered.filter((id) => id !== 'path' && id !== 'sacrifice')
+
+// What the Temple Console calls each room. Cards and tiles carry a name per tier there, while medallions and
+// upgrade text use the type name the solver shows. Legion and Transcendent Barracks start at tier II.
+const consoleNames = {
+  garrison: ['Guardhouse', 'Barracks', 'Hall of War', 'Warrior Assembly'],
+  commander: ['Commander’s Chamber', 'Commander’s Hall', 'Commander’s Headquarters', 'Commander’s Station'],
+  armoury: ['Depot', 'Arsenal', 'Gallery', 'Royal Reserves'],
+  smithy: ['Bronzeworks', 'Chamber of Iron', 'Golden Forge', 'Immaculate Forge'],
+  spymaster: ['Spymaster’s Study', 'Hall of Shadows', 'Omnipresent Panopticon', 'Espionage Core'],
+  legion: [, 'Viper’s Loyals', 'Elite Legion', 'Unmatched Legionnaires'],
+  synth: ['Prosthetic Research', 'Synthflesh Sanctum', 'Crucible of Transcendence', 'Supremacy of Function'],
+  transcendent: [, 'Steelflesh Quarters', 'Collective Legion', 'Chamber of the Perfected'],
+  surgeon: ['Surgeon’s Ward', 'Surgeon’s Theatre', 'Surgeon’s Symphony', 'Surgical Glory'],
+  golem: ['Workshop', 'Automaton Lab', 'Stone Legion', 'Precision of Science'],
+  alchemy: ['Chamber of Souls', 'Core Machinarium', 'Grand Phylactory', 'Decorous Phylactory'],
+  thaumaturge: ['Thaumaturge’s Laboratory', 'Thaumaturge’s Cuttery', 'Thaumaturge’s Cathedral', 'Thaumaturge’s Culmination'],
+  corruption: ['Crimson Hall', 'Catalyst of Corruption', 'Locus of Corruption', 'Rapture of Corruption'],
+  sacrifice: ['Altar of Sacrifice', 'Hall of Offerings', 'Apex of Oblation', 'Empyrean of Blood'],
+  generator: ['Dynamo', 'Shrine of Empowerment', 'Solar Nexus', 'Infinite Horizon'],
+  vault: ['Sealed Vault'],
+  reward: ['Kishara’s Vault'],
+  gems: ['Vault of Reverence'],
+  augments: ['Jiquani’s Vault'],
+  tablets: ['Tablet Research Vault'],
+}
+// The Temple Console's own name for a room at that tier, or '' when it is the name the solver already shows.
+export function consoleName(id, t = 1) {
+  const known = consoleNames[id]?.[t - 1] ?? ''
+  return known === rooms[id]?.name ? '' : known
+}

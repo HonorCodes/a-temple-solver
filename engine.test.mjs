@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { glyph, medal } from './icons.mjs'
-import { rooms, offered, restricted, biomes } from './rooms.mjs'
+import { rooms, offered, restricted, biomes, consoleName } from './rooms.mjs'
 import {
   afterRun,
   atlasRules,
@@ -2134,4 +2134,23 @@ test('saved console cards share the union of previously marked tiles and recheck
   assert.equal(loaded.encounter.review, false)
   state.encounter.cards[0].tiles.push(76)
   assert.equal(restore(JSON.stringify(state)).encounter, null)
+})
+
+test('every room card has a Temple Console name for each tier it can have', () => {
+  for (const id of offered.filter((id) => id !== 'path')) {
+    const from = id === 'legion' || id === 'transcendent' ? 2 : 1
+    const names = Array.from({ length: rooms[id].max - from + 1 }, (_, n) => consoleName(id, from + n))
+    assert.ok(names.every(Boolean), id)
+    assert.equal(new Set(names).size, names.length, id)
+  }
+  assert.equal(consoleName('synth'), 'Prosthetic Research')
+  assert.equal(consoleName('alchemy', 4), 'Decorous Phylactory')
+  assert.equal(consoleName('legion', 1), '')
+  for (const id of ['path', 'architect', 'uniques', 'nothing']) assert.equal(consoleName(id), '', id)
+})
+
+test('the Temple Console names setting is off until chosen and survives a reload', () => {
+  assert.equal(initial().consoleNames, false)
+  assert.equal(restore(JSON.stringify(initial())).consoleNames, false)
+  assert.equal(restore(JSON.stringify({ ...initial(), consoleNames: true })).consoleNames, true)
 })

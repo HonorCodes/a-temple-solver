@@ -1,7 +1,7 @@
 import { bossRoute, companions, doorsNeed, waitsForAtziri } from './rush.mjs'
 import { architect, canMark, canUseConsole, newEncounter, pool, planEncounter } from './encounters.mjs'
 import { chamber, holdsCard } from './sacrifice.mjs'
-import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
+import { rooms, restricted, offered, biomes, medallionRooms, consoleName } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, layoutTurns, roomsIn } from './target.mjs'
@@ -233,6 +233,8 @@ const button = (action, text, cls = '', attr = '') =>
   `<button type="button" data-act="${action}" class="${cls}" ${attr}>${text}</button>`
 const tool = (a, k, label, disabled = false) =>
   button(a, icon(k), 'tool', `title="${label}" aria-label="${label}" ${disabled ? 'disabled' : ''}`)
+// The room's Temple Console name, when the setting asks for it.
+const alias = (id, t) => (state.consoleNames ? consoleName(id, t) : '')
 const name = (c) =>
   rooms[c.id].name +
   (c.id === 'path'
@@ -410,6 +412,7 @@ function renderBoard() {
             (marked ? 'Selected · ' : '') +
             coord(i) +
             (cut ? '' : ' · ' + (c ? name(c) : next ? rooms[next].name + ' in your layout' : 'Empty')) +
+            (c && !cut && alias(c.id, c.t) ? ' · ' + alias(c.id, c.t) : '') +
             (c?.locked ? ' · Protected' : '') +
             (gaps.includes(i) ? ' · Disconnected' : '') +
             (restricted.includes(c?.id) && !active.has(i) ? (waits(c) ? ' · Saved for Atziri' : ' · Saved for later') : '')
@@ -483,7 +486,12 @@ function picker(ids, action, current) {
       const qty = choices.filter((c) => c.id === id).length
       return button(
         action + ':' + id,
-        glyph(id) + (qty ? `<b>${qty}</b>` : '') + '<span>' + rooms[id].name + '</span>',
+        glyph(id) +
+          (qty ? `<b>${qty}</b>` : '') +
+          '<span>' +
+          rooms[id].name +
+          '</span>' +
+          (alias(id) ? '<small>' + alias(id) + '</small>' : ''),
         current === id || (action === 'special' && qty) ? 'active' : '',
         `title="${rooms[id].description}${qty ? ' Right-click to remove one.' : ''}" ${action === 'brush' ? 'aria-pressed="' + (current === id) + '"' : ''}`,
       )
@@ -1259,6 +1267,7 @@ function placement(m, n, card, note) {
   const exits = ['NE', 'SE', 'SW', 'NW'].filter((_, bit) => card.mask & (1 << bit))
   const extra = !m.side && outsideLayout(m.i, card)
   const hint = [
+    alias(card.id, card.t),
     card.source ? 'Use Uromoti first' : card.id === 'path' ? exits.join(' · ') : '',
     m.spare ? 'Only to sacrifice it' : extra ? (card.id === 'path' ? 'Temporary' : 'Spare room') : '',
     note,
@@ -2090,7 +2099,7 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${takeAlong(i)}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${refusal}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole(state) && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${alias(c.id, c.t) ? '<p>In the Temple Console · <strong>' + alias(c.id, c.t) + '</strong></p>' : ''}${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${takeAlong(i)}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${refusal}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole(state) && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
 }
 function takeAlong(i) {
@@ -2339,6 +2348,13 @@ function showSettings() {
     <p id="snakeDetail">${state.snake
       ? 'Full Temple builds one long chain. Turn Snake off for a wider temple with only a few Paths.'
       : 'Full Temple picks rooms for loot wherever they fit.'}</p>
+    ${button(
+      'consoleNames',
+      glyph('synth') + ' Temple Console names<span></span>',
+      'rushSwitch snakeSwitch',
+      `role="switch" aria-checked="${state.consoleNames}" aria-describedby="namesDetail"`,
+    )}
+    <p id="namesDetail">Adds the name each room has on its card and tile in game, such as Prosthetic Research for a Synthflesh Lab.</p>
     <div class="pair">${button('guide', 'Quick guide', 'secondary')}${button('close', 'Done', 'primary')}</div>`,
   )
 }
@@ -2509,6 +2525,12 @@ function act(action) {
       return showSettings()
     case 'snakeOn':
       return setSnake(true)
+    case 'consoleNames':
+      state = { ...state, consoleNames: !state.consoleNames }
+      previousBoard = null
+      if (!storageError) save()
+      render()
+      return showSettings()
     case 'close':
       return modal.close()
     case 'atlas':
