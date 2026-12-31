@@ -2410,7 +2410,7 @@ function showGuide() {
  <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
  <h3>3. Build for loot</h3>
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Place the cards in order, then select <strong>Done in game</strong>. Unused cards expire.</p>
- <p>Follow <strong>Worth running</strong> for a short run. The solver weighs loot bonuses and medallion chances against walking time and recent growth. When the extra stops look worthwhile, it suggests <strong>${labs.length ? 'Clear what you can reach without the Lab' : 'Clear every room'}</strong>. Your next cards come either way.</p>
+ <p>Follow <strong>Worth running</strong> for a short run. The solver weighs loot bonuses and medallion chances against walking time and recent growth. When the extra stops look worthwhile, it suggests <strong>Clear every room</strong>. Your next cards come either way.</p>
  <h3>4. Keep the valuable rooms</h3>
  <p>After the Architect fight, paste a screenshot of his console with a card selected, or enter the rewards and lit tiles yourself. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
  <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>

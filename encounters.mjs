@@ -14,6 +14,7 @@ import {
   growthTiles,
   blocksGrowth,
   chestRarity,
+  withoutSealedLabs,
 } from './engine.mjs'
 
 export const architect = (board) => board.findIndex((c) => c?.id === 'architect')
@@ -226,8 +227,13 @@ function farmRewards(board, projected, cards, open) {
       const waits = card.id === 'reward' && early
       const next = withRewards(projected, moves)
       const active = reachable(next)
+      const walkable = reachable(withoutSealedLabs(next))
       const isNear = (i) => adj[i].some((j) => active.has(j) || (!next[j] && open.has(j)))
-      const near = waits ? [] : choices.filter(isNear).map((i) => ({ index, card, i }))
+      const cutOff = (i) => adj[i].some((j) => active.has(j)) && !adj[i].some((j) => walkable.has(j))
+      const near = waits ? [] : choices
+        .filter(isNear)
+        .sort((a, b) => cutOff(a) - cutOff(b))
+        .map((i) => ({ index, card, i }))
       const later = apart.map((i) => ({ index, card, i, saved: waits || true }))
       const move = [...near, ...later].find((m) => !next[m.i] && safe([...moves, m], start))
       if (move) moves.push(move)

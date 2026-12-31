@@ -780,7 +780,7 @@ function moves(state, cards, limit, farm) {
     choices.sort((a, b) => b.rank - a.rank)
     for (const { i, degree, end, onward, join, bridge, bends, upgrades } of choices.slice(0, limit)) {
       const next = place(b, i, card, rules.cap)
-      if (farm && !rules.smithies && sealsLab(b, next, i)) continue
+      if (!rules.smithies && sealsLab(b, next, i)) continue
       const access = reachable(next)
       if ((route || state.remaining.length === 1) && royalAtRisk(next, access)) continue
       if (!access.has(i) || access.size <= active.size || [...active].some((j) => !access.has(j))) continue
@@ -971,6 +971,8 @@ export function raiseRoom(board, i, cap) {
 }
 
 export const sealedLab = (c) => c?.id === 'alchemy' && c.t >= 3
+
+export const withoutSealedLabs = (board) => board.map((c) => (sealedLab(c) ? null : c))
 
 export function sealsLab(before, board, i) {
   return [i, ...adj[i]].some((j) => sealedLab(board[j]) && !sealedLab(before[j]))
