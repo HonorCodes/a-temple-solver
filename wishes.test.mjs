@@ -238,10 +238,10 @@ test('the weakest medallions go first, and only as many as the run is likely to 
 
 test('a bag full of good ones leaves nothing to look for', () => {
   const inventory = ['garrison', 'commander', 'armoury', 'alchemy', 'thaumaturge', 'corruption'].map((id) => 'add:' + id)
-  const board = temple('E1-E8:path D1-D8:golem F1-F8:commander C1-C4:smithy')
+  const board = temple('E1-E8:path D1-D4:golem:3 C1-C4:smithy:3 D5-D8:garrison:3 F1-F4:commander:3 F5-F8:legion:3')
   const state = { ...initial(), ...modes.full, phase: 'review', board }
   const list = (bag) => advise({ ...state, inventory: bag }, { board, spend: [] })
-  assert.equal(list(inventory).rooms, null, 'a big temple runs everything')
+  assert.equal(list(inventory).rooms, null, 'the loot alone is worth a full clear')
   assert.deepEqual([list(inventory).discards, list(inventory).wishes], [[], []])
   assert.ok(list(inventory.slice(1)).wishes.length)
 })

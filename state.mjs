@@ -1,10 +1,10 @@
 import { architect, restoreEncounter, withPlaced } from './encounters.mjs'
-import { encodeLayout, isMatch, readCode } from './target.mjs'
+import { encodeLayout, isMatch, layoutOf, layoutStatus, readCode } from './target.mjs'
 import { rooms, offered, restricted, medallionRooms } from './rooms.mjs'
 import { calculatePlan, doorsNeed, waitsForAtziri } from './rush.mjs'
 import { followLayout } from './planner.mjs'
-import { chamber, giveUp, holdsCard } from './sacrifice.mjs'
-import { restOfTurn } from './progress.mjs'
+import { chamber, cleared, giveUp, holdsCard } from './sacrifice.mjs'
+import { carryOut, restOfTurn } from './progress.mjs'
 import { looseTiles, rebuild, unsureAnchors } from './connections.mjs'
 import {
   afterRun,
@@ -305,10 +305,13 @@ export function trackTurn(state, board, reroll) {
     pending: { before, sent: forecast(board).count, ...(state.rush ? { rush: true } : {}) },
   }
 }
-export function finishRun({ pending, farm, board }) {
+export function finishRun(state) {
+  const { pending, farm, board } = state
   if (!pending) return {}
   if (pending.rush) return { pending: null }
-  const history = [...farm.history, { ...pending, kept: forecast(board).count }]
+  const cells = layoutOf(state)
+  const progress = cells ? { layout: state.layout, matched: layoutStatus(board, cells).done } : {}
+  const history = [...farm.history, { ...pending, kept: forecast(board).count, ...progress }]
   return { pending: null, farm: { history: history.slice(-recentRuns) } }
 }
 
@@ -459,11 +462,17 @@ export function recordPlan(state, plan, reroll = false, thrown = []) {
 }
 
 export function unsureMoves(state, plan) {
+  const { cap } = atlasRules(state)
   let board = state.board
-  return plan.moves.flatMap(({ index, i }) => {
+  let cut = plan.sacrifice
+  return plan.moves.flatMap(({ index, i, after }) => {
+    if (after && cut) {
+      board = cleared(board, cut.i, chamber(board), cap)
+      cut = null
+    }
     const card = plan.cards[index]
     const anchors = unsureAnchors(state.board, board, i, card)
-    board = place(board, i, card)
+    board = place(board, i, card, cap)
     return anchors.length ? [i] : []
   })
 }
@@ -483,16 +492,19 @@ function keepSteps(state, plan, moves, board, spent = moves) {
 }
 
 export function refuse(state, plan, i) {
-  const step = plan.moves.findIndex((m) => m.i === i)
+  const step = plan.moves.findLastIndex((m) => m.i === i)
   if (step < 0) return null
   const placed = plan.moves.slice(0, step)
   const refused = plan.cards[plan.moves[step].index]
-  const built = playMoves(state, plan.cards, placed)
+  const sacrifice = plan.moves[step].after ? plan.sacrifice : null
+  const built = carryOut(state, { cards: plan.cards, moves: placed, spend: [], sacrifice })
+  if (!built) return null
   const anchors = unsureAnchors(state.board, built, i, refused)
   if (!anchors.length) return null
   const board = markPlaced(state.board, built)
   for (const j of anchors) board[j] = rebuild(board[j])
   const kept = keepSteps(state, plan, placed, board, plan.moves.slice(0, step + 1))
+  if (sacrifice) kept.sacrifice = false
   const granted = refused.source ? [tile(refused.id)] : []
   return { ...kept, hand: [...granted, ...kept.hand].slice(0, 12) }
 }

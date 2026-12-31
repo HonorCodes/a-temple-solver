@@ -79,7 +79,9 @@ While your temple is small, you don’t have to clear every room. You get your n
 - **Nothing worth running** means go in, leave and close the temple. You may see it early on, or when your bag is full of medallions you want to keep. In Rush you see it until you can reach a boss or a reward room.
 - **During the run** the board shows the same numbers, so you can find the rooms on the map in game.
 
-**From 20 rooms on, clear everything.** The loot makes up for the longer runs, and the extra medallions help your temple grow. A new temple gets there after about ten runs. **Clear every room** then replaces the list, and it stays that way after a bad run. If you follow a layout with fewer rooms, it’s worth clearing once it stands. In Smithies the list stays, because the Infusers are what you’re after.
+**When is a full clear worth it?** The solver weighs reachable loot bonuses and likely medallion drops against walking distance and the space in your bag. If you’re adding rooms quickly, it favors getting the next hand sooner. A compact temple with upgraded rooms can earn **Clear every room** before a larger one. Tap **Building** or **Farming** below the bonuses for the reason.
+
+The solver checks again each turn. A completed Custom layout favors a full clear. Smithies keeps the Infuser list and Atziri Rush prioritizes the boss.
 
 ### Paste a screenshot
 
@@ -108,8 +110,12 @@ The row below your bonuses shows how many connected rooms you have and how many 
 
 | Row          | What it means                                                               |
 | ------------ | --------------------------------------------------------------------------- |
-| **Building** | Fewer than 20 rooms. Be quick and only run what’s worth running.            |
-| **Farming**  | 20 rooms or more. Clear everything. Your temple keeps growing while you do. |
+| **Building** | Take the short route under **Worth running**. |
+| **Farming**  | Clear the reachable rooms. Follow the separate boss and device advice. |
+
+**Estimated turns to finish the Snake** counts future hands until the chain reaches the Architect. Check **Current** before placing cards. **This turn** and **Future route** use the board after the suggested placements. The range comes from simulated runs. A side chain can shorten the route, and bad draws or losses can push you past the estimate.
+
+For a **Custom** build, the solver tracks matching tiles that survive each run. After four runs on the same layout, it estimates the time left at your recent pace. It waits if progress stalls, another room blocks a tile or the Architect has to move.
 
 <p align="center">
   <img src="docs/images/current.jpg" width="47%" alt="Current layout on a phone after eight runs. The Snake has six rooms, 29 tiles are in use.">
@@ -255,17 +261,17 @@ The Architect and his rewards can sit off the route. The board only flags discon
 
 #### Use the Sacrifice Room card
 
-You get this red card as soon as you place a **Sacrificial Chamber**. If the Chamber isn’t at tier III yet, the card can also come back with a new hand. It removes one green tile and raises the Chamber by a tier. A Path can stay dark even if you can walk around it through rooms. The other Paths still need a route back to the entrance through Paths alone.
+You get this red card as soon as you place a **Sacrificial Chamber**. On later turns, include the red card when it appears in your hand. The solver counts sacrifice upgrades through tier III. It doesn’t assume a red card will take you to tier IV. It removes one green tile and raises the Chamber by a tier. A Path can stay dark even if you can walk around it through rooms. The other Paths still need a route back to the entrance through Paths alone.
 
 The solver treats it as a tool, not a goal. The red line on your turn names the tile to sacrifice:
 
 - **Something in the way**, like a room or Path on a tile your layout needs.
 - **A Path the game lights up**, if clearing it is worth more than the loss it would take for your rooms.
-- **A leftover card.** It goes down just to be sacrificed, on a tile nothing else needs.
+- **A leftover card.** Place it just for the sacrifice. A temporary Path can use a spot reserved for the Snake because the sacrifice frees it again.
 
-If every tile still helps you, your turn says **Leave this card unused**. Rush never gives up a tile of its road.
+If the solver finds no useful sacrifice, your turn says **Leave this card unused**. Rush never gives up a tile of its road.
 
-Solve your turn as usual, the card comes last. If you didn’t use a screenshot, tap **Sacrifice Room** in the card list to add it. It takes the place of the Sacrificial Chamber once you have one. If the game doesn’t light up the tile, tap the red line and select **Not offered in game** for another one.
+Follow the steps in order. Use the red card where it appears in the list, then place any remaining rooms. Check that the game highlights the tile before you sacrifice it. If you didn’t use a screenshot, tap **Sacrifice Room** in the card list to add it. It takes the place of the Sacrificial Chamber once you have one. If the game doesn’t light up the tile, tap the red line and select **Not offered in game** for another one.
 
 > [!CAUTION]
 > The game also lights up the Chamber itself. Don’t pick it, or you lose the Chamber.

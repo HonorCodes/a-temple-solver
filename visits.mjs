@@ -1,13 +1,25 @@
-import { atlasRules, exposedRewards, forecast, linked, reachable, vulnerableSpies } from './engine.mjs'
+import {
+  atlasRules,
+  defaultFarm,
+  exposedRewards,
+  linked,
+  lootValue,
+  pace,
+  reachable,
+  royalAtRisk,
+  totals,
+  vulnerableSpies,
+} from './engine.mjs'
 import { biomes, rooms } from './rooms.mjs'
 import { bossRoute, doorRooms, doorsNeed, lockedDoors } from './rush.mjs'
 import { beginRun, medallions, recordPlan, skipFight } from './state.mjs'
-import { layoutOf } from './target.mjs'
-import { discards, slotWorth, weigh, wishes } from './wishes.mjs'
+import { fits, layoutOf } from './target.mjs'
+import { bagSize, discards, slotWorth, weigh, wishes } from './wishes.mjs'
 
 const entrance = 76
 const mostRooms = 3
-const worthClearing = 20
+const farmingValue = 250
+const valuePerNewRoom = 12
 const roomCost = 4
 const tileCost = 1
 const leastDrop = 15
@@ -31,12 +43,13 @@ const isDoor = (c) => lockedDoors.includes(c.id)
 const isTrap = (c) => c.id === 'alchemy' && c.t >= 3
 const dropsOf = (c) => drops[c.id]?.[Number(c.t >= 3)] ?? []
 const chance = (c) => (c.t >= 3 ? 1 : 0.5) * (rarely.has(c.id) ? 0.5 : 1)
+const beforeArchitect = (board) => reachable(board.map((c) => (c?.id === 'architect' ? null : c)))
 
 export function lootRooms(state, board) {
   const active = reachable(board)
   const rewards = exposedRewards(board, active).filter((i) => !isDoor(board[i]) && !biomes.includes(board[i].id))
   const forges = [...active].filter((i) => !state.rush && board[i].id === 'smithy' && board[i].t >= 3)
-  const inFront = reachable(board.map((c) => (c?.id === 'architect' ? null : c)))
+  const inFront = beforeArchitect(board)
   const all = [...rewards, ...forges]
   return { loot: all.filter((i) => inFront.has(i)), beyond: all.filter((i) => !inFront.has(i)) }
 }
@@ -131,7 +144,7 @@ function bossToFight(state, board) {
   return step === 'update' || skipFight(board, state, step) ? undefined : step
 }
 
-const findsZantipi = ({ atlasReady, waystones, inventory }) =>
+const findsZantipi = ({ atlasReady, waystones, inventory = [] }) =>
   atlasReady || waystones?.active > 0 || inventory.includes('waystone')
 
 function dropSources(state, board) {
@@ -145,17 +158,50 @@ function dropSources(state, board) {
   return new Map([...active].map((i) => [i, kinds(i)]))
 }
 
-export function clearsEverything(state, board) {
-  if (state.rush || state.smithies) return false
-  const planned = layoutOf(state)?.filter((id) => id && !['path', 'architect'].includes(id)).length
-  const enough = Math.min(worthClearing, planned || worthClearing)
-  const { count } = forecast(board)
-  return count >= enough || (count >= enough * 0.75 && state.farm.history.some(({ sent }) => sent >= enough))
+export function clearAdvice(state, board, slots = bagSize - (state.inventory?.length ?? 0), sources) {
+  if (state.rush) return { clear: false, reason: 'Take the shortest route to the boss.' }
+  if (state.smithies) return { clear: false, reason: 'Prioritize Smithies that have Vaal Infusers.' }
+  if (!board[entrance]) return { clear: false, reason: 'Place the entrance Path first.' }
+  if (royalAtRisk(board) || (beginRun(board, state).step === 'atziri' && doorsNeed(board)))
+    return { clear: false, reason: 'Protect Royal Access before opening the temple.' }
+
+  const routes = waysFrom(board, new Set([entrance]), isDoor)
+  const visits = routes.filter(({ i }) => isRoom(board[i]))
+  if (!visits.length) return { clear: false, reason: 'Connect rooms to the entrance first.' }
+  const active = new Set([entrance, ...routes.map(({ i }) => i)])
+  const layout = layoutOf(state)
+  const matches = (id, i) => !id || (id === 'architect' ? board[i]?.id === id : active.has(i) && fits(board, layout, i))
+  if (layout && layout.every(matches))
+    return { clear: true, reason: 'Your custom layout is in place. Collect its rewards.' }
+
+  const paths = new Set(visits.flatMap(({ way }) => way)).size - visits.length
+  const bonuses = lootValue(totals(board, active, atlasRules(state)))
+  const drops = sources ?? dropSources(state, board)
+  const suppliers = visits.filter(({ i }) => drops.get(i).length)
+  const expected = suppliers.reduce((sum, { i }) => sum + dropRate * chance(board[i]), 0)
+  const value = bonuses + Math.min(slots, expected) * leastDrop
+  const { n, gain, lost } = pace(state.farm ?? defaultFarm)
+  const growth = n >= 3 ? Math.max(0, gain - lost) : 0
+  const target = farmingValue + growth * valuePerNewRoom
+  const effort = 1 + (paths * tileCost) / (visits.length * roomCost)
+  if (value >= target * effort) {
+    const count = suppliers.length
+    const extra = slots && count ? ` ${count} ${count === 1 ? 'room' : 'rooms'} can drop medallions.` : ''
+    return { clear: true, reason: `The bonuses look worth clearing ${visits.length} rooms.${extra}` }
+  }
+  if (growth > 0 && value >= farmingValue * effort)
+    return { clear: false, reason: 'Your temple is growing quickly. Take the best rooms and get your next hand sooner.' }
+  if (!slots && bonuses + expected * leastDrop >= target * effort)
+    return { clear: false, reason: 'Your medallion bag is full. The loot alone looks too low for a full clear.' }
+  if (value >= target)
+    return { clear: false, reason: 'The rooms are spread out. Keep the run short to save walking time.' }
+  return { clear: false, reason: 'The loot bonuses and medallion chances are still low for a full clear.' }
 }
+
+export const clearsEverything = (state, board) => clearAdvice(state, board).clear
 
 function pickRooms(state, board, sources, value) {
   if (state.run?.atziri || state.run?.architectDefeated) return null
-  if (clearsEverything(state, board)) return null
   const goal = bossToFight(state, board)
   const locked = goal && doorsNeed(board) > 0
   if (locked && goal === 'atziri') return null
@@ -211,15 +257,18 @@ export function advise(state, plan, board = plan.board) {
   const anything = Object.keys(medallions).filter((kind) => kind !== 'waystone' || findsZantipi(state))
   const expect = (run) => {
     const boss = run ? run.boss : bossToFight(state, board)
-    return expectedDrops(board, sources, run?.tiles ?? sources.keys(), boss ? anything : [])
+    const tiles = run?.tiles ?? (boss ? sources.keys() : beforeArchitect(board))
+    return expectedDrops(board, sources, tiles, boss ? anything : [])
   }
   const drops = expect(null)
   let { held, thrown } = discards(view, drops, state.kept)
   let least
   let run
+  let clearing
   function choose() {
     least = slotWorth(view, held, drops)
-    run = pickRooms(state, board, sources, value)
+    clearing = clearAdvice(state, board, view.slots - held.length, sources)
+    run = clearing.clear ? null : pickRooms(state, board, sources, value)
   }
   function value(kind) {
     const worth = held.length < view.slots ? view.another(kind, held) : 0
@@ -230,8 +279,9 @@ export function advise(state, plan, board = plan.board) {
     ;({ held, thrown } = discards(view, expectedDrops(board, sources, [], []), state.kept))
     choose()
   }
-  const { shares } = expect(run)
+  const { shares } = run ? expect(run) : drops
   return {
+    clearing,
     boss: run?.boss,
     behind: run?.loot.filter((i) => !run.tiles.includes(i)) ?? [],
     rooms:

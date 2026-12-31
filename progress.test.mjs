@@ -42,6 +42,12 @@ function* follow(state, plan) {
   }
   for (const move of plan.moves) if (!move.after) yield put(move)
   if (plan.reroll) return
+  if (plan.sacrifice) {
+    board = cleared(board, plan.sacrifice.i, chamber(board), cap)
+    red = false
+    yield shown('cut ' + plan.sacrifice.i)
+  }
+  for (const move of plan.moves) if (move.after) yield put(move)
   for (const { n, i } of plan.spend) {
     const item = state.inventory[n]
     if (item.startsWith('add:')) continue
@@ -49,12 +55,6 @@ function* follow(state, plan) {
     board = item === 'lock' ? board.with(i, { ...board[i], locked: true }) : raiseRoom(board, i, cap)
     yield shown(`${item}>${i}`)
   }
-  if (plan.sacrifice) {
-    board = cleared(board, plan.sacrifice.i, chamber(board), cap)
-    red = false
-    yield shown('cut ' + plan.sacrifice.i)
-  }
-  for (const move of plan.moves) if (move.after) yield put(move)
   for (let n = medallionUse(state, plan).added; n > 0; n--) {
     drop(bag, 'waystone')
     yield shown('zantipi')
