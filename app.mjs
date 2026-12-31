@@ -1843,6 +1843,48 @@ function heardRow() {
   if (heard?.state !== state) return ''
   return `<p class="heard" role="status">${icon('camera')}<span>${heard.note}</span>${heard.undo ? button('undo', 'Undo', 'small') : ''}</p>`
 }
+// A folder the screenshot hotkey saves to. While it is followed, each new picture there is read like a paste.
+let following = null
+function showFollowing() {
+  const nav = document.querySelector('#nav [data-act="capture"]')
+  nav.classList.toggle('following', !!following)
+  nav.title = following ? 'Paste screenshot · Following a folder' : 'Paste screenshot'
+}
+async function followFolder() {
+  if (following) {
+    following.stop()
+    following = null
+    showFollowing()
+    if (modal.querySelector('.capture')) capture()
+    return notify('Stopped following the folder.')
+  }
+  let dir
+  try {
+    dir = await showDirectoryPicker({ id: 'temple-screenshots', mode: 'read' })
+  } catch {
+    return
+  }
+  try {
+    const { follow } = await import('./follow-folder.mjs')
+    const watch = await follow(dir, (file) => capture(file), {
+      onStop() {
+        following = null
+        showFollowing()
+        notify('Can’t read the folder any more. Choose it again to keep following.')
+      },
+    })
+    following?.stop()
+    following = { name: dir.name, ...watch }
+  } catch {
+    return notify('Couldn’t read that folder. Try another one.')
+  }
+  showFollowing()
+  if (modal.querySelector('.capture')) modal.close()
+  notify('Following your folder. New screenshots are read as they appear.')
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) following?.look()
+})
 let captureRequest = 0
 async function capture(file) {
   if (app.hidden) return notify('Go back to the solver, then paste again.')
@@ -1860,6 +1902,7 @@ async function capture(file) {
       titleOf,
       roman,
       notify,
+      folder: typeof showDirectoryPicker === 'function' ? { name: following?.name, toggle: followFolder } : null,
       apply(next, { note, alert, plan: rest }) {
         brush = null
         enlarged = false

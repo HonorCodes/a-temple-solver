@@ -4,6 +4,7 @@ const drawings = {
   camera: 'M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   clipboard: 'M8 5H5v16h14V5h-3M8 3h8v5H8zM9 12h6M9 16h4',
   upload: 'M12 16V3M6 9l6-6 6 6M3 15v6h18v-6',
+  folder: 'M3 5h6l2 3h10v11H3z',
   undo: 'M8 4 3 9l5 5M3 9h10a7 7 0 0 1 0 14h-3',
   redo: 'm16 4 5 5-5 5m5-5H11a7 7 0 0 0 0 14h3',
   reset: 'M3 4v6h6M4 9a9 9 0 1 1 0 7',

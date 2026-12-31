@@ -2422,6 +2422,47 @@ button.wish {
 .capture .capture-drop span {
   margin: 0;
 }
+.capture-follow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.capture-follow span {
+  flex: 1;
+}
+.capture-follow .icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+.capture-follow button {
+  flex-shrink: 0;
+  width: auto;
+  margin: 0;
+}
+.capture-follow[role='status'] {
+  color: #c2f5e4;
+}
+/* A dot on the screenshot button while a folder is followed. */
+.navbtn.following {
+  position: relative;
+}
+.navbtn.following::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #81d6ba;
+  box-shadow: 0 0 5px #81d6ba;
+}
 .capture-actions,
 .capture-edit {
   display: flex;
