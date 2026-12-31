@@ -650,6 +650,24 @@ dialog {
   border-radius: 3px;
   z-index: 2;
 }
+/* A red mark at the left corner of a room whose device, central vault or fight to leave alone. */
+.cell .leave {
+  position: absolute;
+  left: 2%;
+  bottom: 2%;
+  width: 30%;
+  aspect-ratio: 1;
+  z-index: 2;
+  pointer-events: none;
+  transform: var(--upright);
+  border-radius: 50%;
+  background:
+    linear-gradient(45deg, transparent 42%, #ff5546 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, #ff5546 42% 58%, transparent 58%), #1d0a08;
+  box-shadow:
+    0 0 0 1px #ff5546,
+    0 1px 4px #000c;
+}
 .cell:focus-visible {
   outline-offset: -2px;
   outline-color: #fff;

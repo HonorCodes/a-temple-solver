@@ -1,6 +1,7 @@
 import {
   atlasRules,
   defaultFarm,
+  device,
   exposedRewards,
   linked,
   lootValue,
@@ -142,6 +143,23 @@ function walkingOrder(board, walked, road = new Set()) {
 function lootReason({ id, t }) {
   if (id !== 'smithy') return 'Connected reward rooms usually disappear when you leave, even unopened.'
   return t === 4 ? 'Take the Vaal Infuser and kill the boss for more.' : 'Take the Vaal Infuser to sell.'
+}
+
+// What the map marks as hands off: the devices and central vaults a turn lists under Preserve, an Alchemy Lab whose
+// doors can lock, and an Architect the solver skips. Rooms placed to take the losses are left out, like in that list.
+export function leaveAlone(state, board, spare = []) {
+  const marks = new Map()
+  if (state.rush) return marks
+  const active = reachable(board)
+  for (const i of active) {
+    const name = device(board[i])
+    if (!name || board[i].locked || spare.includes(i)) continue
+    marks.set(i, name === 'central vault' ? 'Leave the central vault closed' : 'Don’t use the ' + name)
+  }
+  const boss = board.findIndex((c) => c?.id === 'architect')
+  const fight = !state.encounter && beginRun(board, state).step === 'architect' && !doorsNeed(board)
+  if (fight && skipFight(board, state, 'architect')) marks.set(boss, 'Skip the Architect')
+  return marks
 }
 
 function bossToFight(state, board) {

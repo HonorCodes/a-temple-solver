@@ -5,7 +5,7 @@ import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, layoutTurns, roomsIn } from './target.mjs'
-import { advise, clearAdvice, finishTurn, lootRooms } from './visits.mjs'
+import { advise, clearAdvice, finishTurn, leaveAlone, lootRooms } from './visits.mjs'
 import { adj, clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { vaultLimit } from './blueprint.mjs'
 import { snakeEstimate, snakeGuide } from './snake-plan.mjs'
@@ -288,7 +288,7 @@ function rushPreview() {
     : null
 }
 let previousCells = []
-let previousBoard, previousMarks, previousSelection, previousRoute, previousTarget
+let previousBoard, previousMarks, previousSelection, previousRoute, previousTarget, previousWarnings
 let visiting = null
 const noMoves = []
 const markup = new WeakMap()
@@ -363,11 +363,14 @@ function renderBoard() {
         ? goal?.steps || noMoves
         : plan.moves
       : (visiting?.rooms ?? noMoves)
+  const handsOff = leaveAlone(state, b, marks.filter((m) => m.side).map((m) => m.i))
+  const warnings = [...handsOff.keys()].join(',')
   const cells =
     b === previousBoard &&
     marks === previousMarks &&
     selection === previousSelection &&
     previousRoute === outline &&
+    previousWarnings === warnings &&
     previousTarget === targetKey
       ? previousCells
       : b.map((c, i) => {
@@ -395,6 +398,7 @@ function renderBoard() {
             c?.locked ? 'protected' : '',
             waits(c) && !active.has(i) ? 'along' : '',
           ].join(' ')
+          const warning = handsOff.get(i)
           const title =
             (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
             (upgrade ? 'Upgrade ' + upgradeTiers(c) + ' · ' : '') +
@@ -411,10 +415,15 @@ function renderBoard() {
             coord(i) +
             (cut ? '' : ' · ' + (c ? name(c) : next ? rooms[next].name + ' in your layout' : 'Empty')) +
             (c?.locked ? ' · Protected' : '') +
+            (warning ? ' · ' + warning : '') +
             (gaps.includes(i) ? ' · Disconnected' : '') +
             (restricted.includes(c?.id) && !active.has(i) ? (waits(c) ? ' · Saved for Atziri' : ' · Saved for later') : '')
           const badge = c?.locked ? icon('lock') : waits(c) && !active.has(i) ? icon('saved') : ''
-          const inner = c ? tileArt(b, i) + badge : next ? glyph(next) : ''
+          const inner = c
+            ? tileArt(b, i) + badge + (warning ? '<i class="leave" aria-hidden="true"></i>' : '')
+            : next
+              ? glyph(next)
+              : ''
           return button(
             'cell:' + i,
             inner +
@@ -467,6 +476,7 @@ function renderBoard() {
   previousMarks = marks
   previousSelection = selection
   previousRoute = outline
+  previousWarnings = warnings
   previousTarget = targetKey
 }
 const steps = () =>

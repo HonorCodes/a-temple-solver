@@ -5,7 +5,7 @@ import { offered, restricted, rooms } from './rooms.mjs'
 import { doorsNeed } from './rush.mjs'
 import { beginRun, initial, planTurn, runLayout, skipFight } from './state.mjs'
 import { blank, encodeLayout } from './target.mjs'
-import { advise, clearAdvice, clearsEverything, finishTurn, lootRooms } from './visits.mjs'
+import { advise, clearAdvice, clearsEverything, finishTurn, leaveAlone, lootRooms } from './visits.mjs'
 
 const tooHard = { waystones: { active: 0, limit: 0, remaining: 10 } }
 function roomsToRun(...turn) {
@@ -520,4 +520,23 @@ test('a vault can wait behind Royal Access instead of forcing a Lab crossing', (
   const plan = advise({ ...initial(), rush: true, board }, { board, spend: [] })
   assert.deepEqual(plan.behind, [at('C8')])
   assert.doesNotMatch(cleared(plan), /D9/)
+})
+
+test('the map marks the devices, central vaults and Architect a turn says to leave alone', () => {
+  const board = temple('E5-E9:path F8:vault D8:thaumaturge:3 F7:alchemy:3 D7:corruption:2 F6:sacrifice:3 E4:architect')
+  const state = { ...initial(), atlasReady: true, board }
+  const marks = leaveAlone(state, board)
+  assert.equal(marks.get(at('F8')), 'Leave the central vault closed')
+  assert.equal(marks.get(at('D8')), 'Don’t use the Gem Corrupter')
+  assert.equal(marks.get(at('F7')), 'Don’t use the Soul Core Infuser')
+  assert.equal(marks.get(at('F6')), 'Don’t use the Morphology Mechanism')
+  assert.ok(!marks.has(at('D7')), 'a tier II Corruption Chamber has no device yet')
+  assert.equal(marks.has(at('E4')), skipFight(board, state, 'architect'))
+  const locked = board.slice()
+  locked[at('D8')] = { ...locked[at('D8')], locked: true }
+  assert.ok(!leaveAlone(state, locked).has(at('D8')), 'Juatalotli keeps the room')
+  assert.ok(!leaveAlone(state, board, [at('F8')]).has(at('F8')), 'a room placed to take the losses')
+  assert.equal(leaveAlone({ ...state, rush: true }, board).size, 0)
+  const far = temple('E8-E9:path A1:vault')
+  assert.equal(leaveAlone({ ...initial(), board: far }, far).size, 0, 'only rooms you can reach')
 })
