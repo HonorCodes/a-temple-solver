@@ -6,7 +6,7 @@ import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
 import { advise, clearsEverything, finishTurn, lootRooms } from './visits.mjs'
-import { clearRebuilt, matchExits, rebuild } from './connections.mjs'
+import { adj, clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { vaultLimit } from './blueprint.mjs'
 import { snakeGuide } from './snake-plan.mjs'
 import {
@@ -695,6 +695,12 @@ function rushNote(board) {
     const target = route.stage === 'atziri' ? 'Atziri' : 'the Architect'
     return `<div class="rushNote ready"><strong>${text}</strong><strong>Reach ${target} this turn.</strong></div>`
   }
+  if (state.rush && state.phase === 'review' && route.gaps.length === 1 && state.hand?.some((c) => c?.id === 'synth')) {
+    const [gap] = route.gaps
+    const guard = adj[gap].find((i) => board[i]?.id === 'garrison' && board[i].t > 1)
+    if (guard !== undefined)
+      return `<div class="rushNote"><strong>${text}</strong><span>A Synthflesh Lab at ${coord(gap)} can’t convert the Garrison at ${coord(guard)}. Only tier I Garrisons can convert.</span></div>`
+  }
   const vault = route.stage === 'atziri' && route.ready
   return `<div class="rushNote">${vault ? forestNote(board) : ''}<strong>${text}</strong>${vault ? '<span>Use Atziri’s Medallion to open her vault.</span>' : ''}</div>`
 }
@@ -1236,8 +1242,8 @@ function placement(m, n, card, note) {
 }
 
 const canRefuse = () => (state.phase === 'review' && view === 'plan' && plan ? unsureMoves(state, plan) : [])
-function refusals() {
-  const tiles = canRefuse().map((i) => button('refused:' + i, coord(i), 'chip', `aria-label="${coord(i)} won’t fit in game"`))
+function refusals(uncertain) {
+  const tiles = uncertain.map((i) => button('refused:' + i, coord(i), 'chip', `aria-label="${coord(i)} won’t fit in game"`))
   if (!tiles.length) return ''
   const detail =
     'When a run hits a road tile you still need, the game rebuilds it. It still connects, but takes no new Paths. Tap the spot that didn’t work for a new plan.'
@@ -1591,8 +1597,13 @@ function review() {
   }${button('view:plan', 'Back to this turn', 'primary')}`
   if (view === 'current')
     return `<h2>Current layout</h2><p>Before this turn.</p>${button('view:plan', 'Show this turn', 'primary')}`
+  const uncertain = canRefuse()
   const list = (kind) =>
-    plan.moves.flatMap((m, i) => (kind(m) ? [placement(m, i, plan.cards[m.index])] : [])).join('')
+    plan.moves.flatMap((m, i) => {
+      if (!kind(m)) return []
+      const check = state.rush && uncertain.includes(m.i) ? 'Check for green first' : ''
+      return [placement(m, i, plan.cards[m.index], check)]
+    }).join('')
   const route = list((m) => !m.side && !m.spare && !m.after)
   const sides = list((m) => m.side)
   const thrown = list((m) => m.spare)
@@ -1660,7 +1671,7 @@ function review() {
     <div class="actions" aria-live="polite">${route ? '<h3 class="order">Place in this order</h3>' + route : ''}
     ${sides ? `<h3 class="order">${sideTitle}</h3>${sides}` : ''}
     ${thrown}
-    ${refusals()}
+    ${refusals(uncertain)}
     ${cut}
     ${refill}
     ${spend}

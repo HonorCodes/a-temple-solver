@@ -261,6 +261,7 @@ function comparePlans(a, b) {
     Number(b.active.has(door)) - Number(a.active.has(door)) ||
     a.stored - b.stored ||
     (a.rooms.along.length ? a.route.gaps.length - b.route.gaps.length : 0) ||
+    a.unsure - b.unsure ||
     a.route.cost - b.route.cost ||
     b.rewards - a.rewards ||
     bonuses(b) - bonuses(a)
