@@ -902,3 +902,14 @@ test('equivalent optional console rewards go on the accessible side of the Lab',
     }
   }
 })
+
+test('a spare Thaumaturge cannot shut the way to a Smithy or block a Rush detour', () => {
+  const board = temple('F9:sacrifice G9:thaumaturge H9:alchemy I9:armoury I8:smithy I7:golem E1:architect')
+  board[at('I8')] = { ...tile('smithy', 3), upgraded: true }
+  for (const mode of [{ smithies: true }, { rush: true }, { snake: true }, { snake: false }]) {
+    const turn = { ...state, ...mode, board, hand: hand('thaumaturge') }
+    const plan = planTurn(turn)
+    assert.equal(plan.board[at('H9')].t, 2, JSON.stringify(mode))
+    if (mode.smithies) assert.ok(advise(turn, plan).rooms.some(({ i }) => i === at('I8')))
+  }
+})
