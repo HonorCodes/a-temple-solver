@@ -4,11 +4,11 @@ import { chamber, holdsCard } from './sacrifice.mjs'
 import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
-import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, roomsIn } from './target.mjs'
-import { advise, clearsEverything, finishTurn, lootRooms } from './visits.mjs'
+import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, layoutTurns, roomsIn } from './target.mjs'
+import { advise, clearAdvice, finishTurn, lootRooms } from './visits.mjs'
 import { adj, clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { vaultLimit } from './blueprint.mjs'
-import { snakeGuide } from './snake-plan.mjs'
+import { snakeEstimate, snakeGuide } from './snake-plan.mjs'
 import {
   initial,
   beginRun,
@@ -370,7 +370,7 @@ function renderBoard() {
     previousTarget === targetKey
       ? previousCells
       : b.map((c, i) => {
-          const order = marks.findIndex((m) => m.i === i)
+          const order = marks.findLastIndex((m) => m.i === i)
           const upgrade = upgradePending(i)
           const marked = selection?.tiles.includes(i) && !state.encounter.review
           const onRoute = route?.tiles.includes(i)
@@ -597,16 +597,43 @@ function recoveryHint() {
     return '<div class="rushNote"><strong>Keep your farm</strong><span>Skip the bosses. Check what clears after a normal run.</span></div>'
   return ''
 }
+function buildTime(board, preview) {
+  if (state.custom) {
+    const turns = layoutTurns(board, state)
+    if (!turns) return ''
+    const detail = 'Based on how many layout tiles stayed connected after recent runs. Cards and losses can change the pace.'
+    return hint(`About ${turns} more ${turns === 1 ? 'turn' : 'turns'} to finish your layout`, detail)
+  }
+  const estimate = snakeEstimate(board, state, preview)
+  if (!estimate) return ''
+  const { status, low, high, remaining } = estimate
+  if (status === 'complete') return 'Snake complete'
+  if (status === 'missing') return 'Mark the Architect to estimate turns.'
+  if (status === 'blocked') return 'No turn estimate until the route opens.'
+  if (status !== 'building') return ''
+  const detail = `${remaining} more ${remaining === 1 ? 'placement' : 'placements'} on the chain to the Architect. Based on simulated runs. A side chain can reach him sooner. Draws and losses can delay you.`
+  return hint(`Estimated turns to finish the Snake · ${low}–${high}`, detail)
+}
+
+function timeNote(board, preview) {
+  const text = buildTime(board, preview)
+  return text ? `<div class="rushNote">${text}</div>` : ''
+}
+
 function chainHint(board, inventory = state.inventory) {
   if (state.rush || state.smithies) return ''
   const target = layoutOf(state)
   const step = target ? layoutGuide(board, target) : snakeGuide(board, { ...state, inventory })
-  return step ? `<div class="rushNote"><strong>${hint(step.label, step.detail)}</strong></div>` : ''
+  const time = buildTime(board)
+  if (!step && !time) return ''
+  const title = step ? `<strong>${hint(step.label, step.detail)}</strong>` : ''
+  return `<div class="rushNote">${title}${time ? '<span>' + time + '</span>' : ''}</div>`
 }
 function planningHint() {
   if (state.rush) return '<div id="rushPreview"></div>'
   if (royalAtRisk(state.board) || beginRun(state.board, state).step === 'atziri') return rushNote(state.board)
-  return recoveryHint() || chainHint(state.board)
+  const recovery = recoveryHint()
+  return recovery ? recovery + timeNote(state.board) : chainHint(state.board)
 }
 function fightsArchitect(board) {
   const { step } = beginRun(board, state)
@@ -718,6 +745,11 @@ function bossView() {
     ${button('view:plan', 'Back to this turn', 'primary')}`
 }
 
+function clearingFor(board) {
+  if (advice?.clearing && board === (state.run ? state.board : plan?.board)) return advice.clearing
+  return clearAdvice(state, board)
+}
+
 function renderSummary(board, active) {
   const mods = displayedTotals(board, active, atlasRules(state))
   const smithies = strategy() === 'smithies'
@@ -726,14 +758,12 @@ function renderSummary(board, active) {
   const visible = keys.filter((k) => mods[k]).slice(0, 6)
   const stats = visible.length || state.rush ? visible : keys.slice(0, 6)
   const { count } = forecast(board, active)
-  const farming = clearsEverything(state, board)
+  const { clear, reason } = clearingFor(board)
   const size = count + (count === 1 ? ' room' : ' rooms')
   const forges = smithies ? [...active].map((i) => board[i]).filter((c) => c.id === 'smithy') : []
   const progress = smithies
     ? `${forges.length} ${forges.length === 1 ? 'Smithy' : 'Smithies'} · ${forges.filter((c) => c.t === 4).length} tier IV`
-    : farming
-      ? hint('Farming · ' + size, 'Clear all of it. That brings loot and the medallions your temple grows with.')
-      : hint('Building · ' + size, 'Keep your runs short for now. From 20 rooms on it pays to clear all of them.')
+    : hint((clear ? 'Farming' : 'Building') + ' · ' + size, reason)
   const cells = stats
     .map((k) => `<div><dt>${labels[k]}</dt><dd>${mods[k] ? percent(mods[k]) : '0%'}</dd></div>`)
     .join('')
@@ -1235,7 +1265,7 @@ function placement(m, n, card, note) {
     .filter(Boolean)
     .join(' · ')
   return button(
-    'inspect:' + m.i,
+    m.spare ? 'cut' : 'inspect:' + m.i,
     `<b>${n + 1}</b>${glyph(card.id, card.mask)}<span>${rooms[card.id].name}${hint ? '<small>' + hint + '</small>' : ''}</span><strong>${coord(m.i)}</strong>`,
     'move',
   )
@@ -1251,13 +1281,23 @@ function refusals(uncertain) {
 }
 
 const cutAt = (i) => state.phase === 'review' && view === 'plan' && plan?.sacrifice?.i === i
+function chamberUpgrade() {
+  const altar = chamber(plan.board)
+  const tier = plan.board[altar].t
+  const paid = plan.spend.some(({ n, i }) => i === altar && state.inventory[n] === 'upgrade')
+  const before = state.board[altar]?.t ?? 1
+  return tier - Number(paid) > before ? tier - Number(paid) : null
+}
+
 function sacrificeRow() {
   if (plan.sacrifice) {
     const { i, card } = plan.sacrifice
     const action = 'Sacrifice this ' + rooms[card.id].name
+    const tier = chamberUpgrade()
+    const result = tier ? ' · Chamber ' + roman[tier - 1] + ' → ' + roman[tier] : ''
     return button(
       'cut',
-      `${glyph('sacrificial')}<span>${action}<small>Sacrifice Room card</small></span><strong>${coord(i)}</strong>`,
+      `${glyph('sacrificial')}<span>${action}<small>Sacrifice Room card${result}</small></span><strong>${coord(i)}</strong>`,
       'use sacrifice',
     )
   }
@@ -1266,20 +1306,20 @@ function sacrificeRow() {
     ? ['Keep this card for now', 'Reroll first. Your next plan tells you what to do with it.']
     : [
         'Leave this card unused',
-        state.unoffered.length ? 'No other tile is worth giving up.' : 'Every tile it could take still helps you.',
+        'The solver found no useful sacrifice. Unused cards expire when you open the temple.',
       ]
   return `<div class="use sacrifice">${glyph('sacrificial')}<span>${hint(advice, detail)}<small>Sacrifice Room card</small></span></div>`
 }
 function showCut() {
   const { i, card } = plan.sacrifice
   const old = state.board.find((c) => c?.id === 'sacrifice')
-  const { t } = plan.board[chamber(plan.board)]
+  const t = chamberUpgrade()
   const before = plan.moves.filter((m) => !m.after).length
   const detail = [
     old ? '' : 'You get the red card as soon as you place the Sacrificial Chamber.',
     before ? `Use the red card after step ${before}.` : '',
-    'This tile disappears' + (t > (old?.t ?? 1) ? ` and your Sacrificial Chamber goes to tier ${roman[t]}.` : '.'),
-    'Don’t pick the Chamber itself, the game would take it.',
+    'This tile disappears' + (t ? ` and your Sacrificial Chamber goes to tier ${roman[t]}.` : '.'),
+    'Select the red card and check that ' + coord(i) + ' lights up. Leave the Chamber itself in place.',
   ]
   dialog(
     coord(i) + ' · ' + rooms[card.id].name,
@@ -1376,8 +1416,9 @@ function discardRows(action) {
 function turnDetails(saved) {
   const changes = delta(state.board, plan.board)
   const conversions = plan.board.flatMap((c, i) => {
-    if (!c || i === plan.sacrifice?.i) return []
-    const original = state.board[i] ?? plan.cards[plan.moves.find((m) => m.i === i).index]
+    if (!c) return []
+    const move = plan.moves.findLast((m) => m.i === i)
+    const original = move ? plan.cards[move.index] : state.board[i]
     return c.id !== original.id || c.t !== original.t
       ? [`<div class="row"><span>${coord(i)}</span><b>${name(c)}</b></div>`]
       : []
@@ -1447,7 +1488,7 @@ function shortRun(board, { boss, rooms: list }) {
       )
     : hint(
         'Worth running',
-        'In walking order. You can skip the rest. It brings loot and a few more medallions, but your next cards come either way.',
+        `In walking order. ${clearingFor(board).reason} Your next cards come either way.`,
       )
   return `<h3 class="order">${title}</h3><div class="chips">${chips.join('')}</div>`
 }
@@ -1457,13 +1498,13 @@ const behindAccess = (board, { behind }) =>
 
 function visitRooms(board, short) {
   const { loot, beyond } = lootRooms(state, board)
-  const everything = !short && clearsEverything(state, board) && !state.run?.atziri && !state.run?.architectDefeated
+  const full = !short && !state.run?.atziri && !state.run?.architectDefeated && clearingFor(board)
   const detail = loot.some((i) => board[i].id === 'smithy')
     ? 'Take Vaal Infusers from forges to sell. Kill tier IV Smithy bosses for extras. Loot vaults before a temple boss.'
     : 'Loot these before the boss. Connected reward rooms usually disappear when you leave, even unopened.'
   return (
-    (everything
-      ? '<p class="skip"><strong>Clear every room</strong><br>Your temple is big enough now. It pays in loot and in medallions that keep it growing.</p>'
+    (full?.clear
+      ? `<p class="skip"><strong>Clear every room</strong><br>${full.reason}</p>`
       : '') +
     (short ? shortRun(board, short) + behindAccess(board, short) : lootRow(board, loot, 'Loot this run', detail)) +
     lootRow(
@@ -1577,10 +1618,10 @@ function review() {
   if (state.rush && view === 'goal') return bossView()
   if (view === 'goal' && !goal) return '<p role="status">Finding a route from this turn’s placements…</p>'
   if (view === 'goal' && layoutOf(state))
-    return `<h2>Your layout</h2><p>What you’re building toward.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
+    return `<h2>Your layout</h2><p>What you’re building toward.</p>${timeNote(plan.board)}${button('stats', icon('stats') + ' Projected modifiers', 'small')}
     <div class="cta pair">${button('editLayout', icon('edit') + ' Edit layout', 'secondary')}${button('view:plan', 'Back to this turn', 'primary')}</div>`
   if (view === 'goal')
-    return `<h2>Future route</h2><p>Preview only. These moves depend on which rooms survive and which cards you draw.</p>${button('stats', icon('stats') + ' Projected modifiers', 'small')}
+    return `<h2>Future route</h2><p>Preview only. These moves depend on which rooms survive and which cards you draw.</p>${timeNote(plan.board, goal)}${button('stats', icon('stats') + ' Projected modifiers', 'small')}
   ${
     goal.steps
       .slice(0, 6)
@@ -1596,20 +1637,9 @@ function review() {
       : ''
   }${button('view:plan', 'Back to this turn', 'primary')}`
   if (view === 'current')
-    return `<h2>Current layout</h2><p>Before this turn.</p>${button('view:plan', 'Show this turn', 'primary')}`
+    return `<h2>Current layout</h2><p>Before this turn.</p>${timeNote(state.board)}${button('view:plan', 'Show this turn', 'primary')}`
   const uncertain = canRefuse()
-  const list = (kind) =>
-    plan.moves.flatMap((m, i) => {
-      if (!kind(m)) return []
-      const check = state.rush && uncertain.includes(m.i) ? 'Check for green first' : ''
-      return [placement(m, i, plan.cards[m.index], check)]
-    }).join('')
-  const route = list((m) => !m.side && !m.spare && !m.after)
-  const sides = list((m) => m.side)
-  const thrown = list((m) => m.spare)
-  const cut = sacrificeRow()
-  const refill = list((m) => m.after)
-  const moves = route + sides + thrown + (plan.sacrifice ? cut : '')
+  const hasMoves = plan.moves.length > 0 || !!plan.sacrifice
   const sideTitle = hint(
     'Place these to take the losses',
     'Loose ends go first when the temple closes. ' +
@@ -1617,6 +1647,16 @@ function review() {
         ? 'With rooms beside it, your road stays.'
         : 'With these around, the rooms you want stay longer.'),
   )
+  const placements = (after) =>
+    plan.moves.flatMap((m, i) => {
+      if (!!m.after !== after) return []
+      const prior = plan.moves[i - 1]
+      const start = !prior || !!prior.after !== after || !!prior.side !== !!m.side
+      const title = m.side ? sideTitle : after ? 'After the sacrifice' : 'Place in this order'
+      const header = start && !m.spare ? `<h3 class="order">${title}</h3>` : ''
+      const check = state.rush && uncertain.includes(m.i) ? 'Check for green first' : ''
+      return [header + placement(m, i, plan.cards[m.index], check)]
+    }).join('')
   const spend = plan.spend
     .filter(({ n }) => !state.inventory[n].startsWith('add:'))
     .map(({ n, i }) => {
@@ -1651,7 +1691,7 @@ function review() {
     )
   const shut = plan.route?.stage === 'atziri' && plan.route.ready && doorsNeed(plan.board) > 0
   const begun = state.turnStart !== null
-  const skip = !moves && !begun && !reroll && !shut && (state.hand.length || state.rush)
+  const skip = !hasMoves && !begun && !reroll && !shut && (state.hand.length || state.rush)
   const keepRooms = state.rush || reroll ? '' : preserve(plan.board, plan.moves.filter((m) => m.side))
   const visit = reroll ? '' : visitRooms(plan.board, advice.rooms && advice)
   const looking = wishList()
@@ -1660,20 +1700,21 @@ function review() {
   const spoken = new Set([...actions, ...advice.discards].map(({ n }) => n))
   const saved = left.filter(({ n }) => !spoken.has(n)).map(({ item }) => item)
   const boss = !!plan.route || (plan.board.some((c) => c?.id === 'access') && bossRoute(plan.board).ready)
+  const architect = !boss && !reroll && architectAdvice(plan.board)
   const strategic =
     unsafe || (boss && !reroll)
       ? rushNote(plan.board)
       : reroll
         ? ''
-        : architectAdvice(plan.board) || chainHint(plan.board, keep) || recoveryHint()
-  const over = begun && !moves && !spend && !medals && !reroll && !skip && !shut
+        : architect
+          ? architect + timeNote(plan.board)
+          : chainHint(plan.board, keep) || recoveryHint()
+  const over = begun && !hasMoves && !spend && !medals && !reroll && !skip && !shut
   return `<h2>Turn ${state.turn}</h2>${reroll ? '' : rushDone()}
-    <div class="actions" aria-live="polite">${route ? '<h3 class="order">Place in this order</h3>' + route : ''}
-    ${sides ? `<h3 class="order">${sideTitle}</h3>${sides}` : ''}
-    ${thrown}
+    <div class="actions" aria-live="polite">${placements(false)}
     ${refusals(uncertain)}
-    ${cut}
-    ${refill}
+    ${sacrificeRow()}
+    ${placements(true)}
     ${spend}
     ${medals}
     ${over ? `<p class="skip"><strong>Run the temple</strong><br>Everything’s in place.${state.hand.length ? ' The cards you have left expire.' : ''}</p>` : ''}
@@ -1684,7 +1725,7 @@ function review() {
     ${!reroll && projection.spies.length ? button('view:after', icon('info') + ' Spymaster at risk · ' + projection.spies.map(coord).join(', '), 'small warning spyNotice') : ''}
     ${strategic}
     ${reroll ? rerollRow() : ''}
-    ${!moves && !spend && !medals && !reroll && !skip && !over && !keepRooms && !visit && !strategic ? '<p class="skip">No changes needed.</p>' : ''}
+    ${!hasMoves && !spend && !medals && !reroll && !skip && !over && !keepRooms && !visit && !strategic ? '<p class="skip">No changes needed.</p>' : ''}
     </div>${turnDetails(savedMedallions(saved))}
     <div class="cta pair">${button('back', icon('back') + ' Cards', 'secondary')}${reroll ? button('reroll', 'Rerolled in game', 'primary reroll') : button('confirm', icon('check') + ' Done in game', 'primary')}</div>
     ${reroll && !unsafe ? button('skipReroll', 'Skip reroll', 'small finish') : ''}`
@@ -2329,8 +2370,9 @@ function showGuide() {
  <p>The Snake is one long chain of rooms from the entrance to the Architect. It’s on by default and you can turn it off in Settings.</p>
  <p><strong>New temple.</strong> Follow the numbers. There’s no fixed layout. Every room boosts the one before it, so the solver picks the room from your hand that adds the most. Spare rooms and Paths go beside the Snake and take the losses.</p>
  <p><strong>More rare monsters.</strong> When the plan pairs a Spymaster with a Garrison, place both this turn. The Garrison becomes Legion Barracks. An exposed Spymaster can disappear when you close the temple.</p>
+ <p><strong>Estimated turns.</strong> The range covers the chain to the Architect. It excludes side rooms. Check <strong>Current</strong> before placing your cards and <strong>This turn</strong> for the estimate after those placements.</p>
  <p><strong>Existing chain.</strong> Keep it. The solver finds the longest chain on your board and goes on from there.</p>
- <p><strong>Lost a room in the middle?</strong> The game usually leaves a Path there. With the right cards, the solver builds a second way around it. The old Path is loose then and goes with one of the next runs. A red <strong>Sacrifice Room</strong> card clears it right away.</p>
+ <p><strong>Lost a room in the middle?</strong> The game usually leaves a Path there. With the right cards, the solver builds a second way around it. The old Path is loose then and goes with one of the next runs. If the game highlights that Path, you can clear it with a red <strong>Sacrifice Room</strong> card.</p>
  <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Leave the Soul Core Infuser alone in an Alchemy Lab that belongs to your Snake.</p>
  </details>
  <details class="medGuide"><summary>Follow your own layout</summary>
@@ -2342,7 +2384,7 @@ function showGuide() {
  <details class="medGuide"><summary>Too many Paths?</summary>
  <p>Use Paths to bridge gaps and feed Generators. They count for medallion drops but take space from bonus rooms.</p>
  <p>When a run hits a road tile you still need, the game rebuilds it as a simple Path. It still connects, but new Paths and Generators don’t fit beside it. If the game refuses a spot, tap it next to <strong>Won’t fit in game?</strong> for a new plan. A screenshot with a Path card selected marks the rebuilt tiles for you.</p>
- <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. A red <strong>Sacrifice Room</strong> card can. You get one when you place a Sacrificial Chamber, and your turn shows which tile to give up.</p>
+ <p>Keep a strong farm and let normal runs open space. Placing a room cannot force a specific Path to disappear. A red <strong>Sacrifice Room</strong> card can. You get one when you place a Sacrificial Chamber, and your turn shows when to use it. If a step says <strong>Only to sacrifice it</strong>, place that tile and use the red card before you continue.</p>
  <p>You don’t need to clear them. Every strategy builds around Paths, and a crowded temple does as well as a fresh one. Don’t fight bosses just to make space, because that costs you more rooms than it frees.</p>
  <p>The solver may still add Paths. Look for <strong>Place these to take the losses</strong>. Those Paths and rooms are loose ends, so the temple drops them first and the rooms you want stay longer.</p>
  <p>If you’d rather have only a few Paths in Full Temple, turn Snake off in Settings. You earn about a quarter less that way.</p>
@@ -2363,7 +2405,7 @@ function showGuide() {
  <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
  <h3>3. Build for loot</h3>
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Place the cards in order, then select <strong>Done in game</strong>. Unused cards expire.</p>
- <p>While your temple is small, only run the rooms under <strong>Worth running</strong> and leave. Your next cards come either way. From 20 rooms on, <strong>clear every room</strong>.</p>
+ <p>Follow <strong>Worth running</strong> for a short run. The solver weighs loot bonuses and medallion chances against walking time and recent growth. When the extra stops look worthwhile, it suggests <strong>Clear every room</strong>. Your next cards come either way.</p>
  <h3>4. Keep the valuable rooms</h3>
  <p>After the Architect fight, paste a screenshot of his console with a card selected, or enter the rewards and lit tiles yourself. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
  <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>

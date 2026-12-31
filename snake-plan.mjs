@@ -289,25 +289,61 @@ export function snakeJudge(board, rules) {
   }
 }
 
+function snakeStage(board, { boss, complete, moveBoss }) {
+  if (cutOff(opening(board)).length) return 'reconnect'
+  if (moveBoss) return 'move'
+  if (complete) return 'complete'
+  return boss < 0 ? 'missing' : 'building'
+}
+
+function sideGap(board, arm, boss) {
+  const side = new Set([...reachable(board)].filter((i) => snakeRooms.has(board[i].id)))
+  for (const i of builtTiles(arm)) side.delete(i)
+  if (side.size < 2) return Infinity
+  for (const [i, steps] of stepsAway(board, [boss]))
+    if (steps && adj[i].some((j) => side.has(j) && linked(board, j).some((k) => side.has(k)))) return steps
+  return Infinity
+}
+
+export function snakeEstimate(board, state, preview) {
+  if (!atlasRules(state).snake) return null
+  const layout = layoutFor({ ...state, board })
+  const stage = snakeStage(board, layout)
+  const unavailable = (status) => ({ status, remaining: null, low: null, high: null })
+  if (stage === 'complete') return { status: stage, remaining: 0, low: 0, high: 0 }
+  if (stage !== 'building') return unavailable(stage)
+  if (preview) {
+    const { boss, complete } = findSnake(preview.board)
+    if (!complete || boss !== layout.boss) return unavailable('blocked')
+  }
+  const arm = layout.arms.find(({ tiles }) => adj[tiles.at(-1)].includes(layout.boss))
+  if (!arm || board[arm.tiles[arm.built]]) return unavailable('blocked')
+  const remaining = arm.tiles.length - arm.built
+  const low = Math.ceil(Math.min(remaining / 3, 1.5 * sideGap(board, arm, layout.boss)))
+  const high = Math.ceil((2 * remaining) / 3) + 9
+  return { status: 'building', remaining, low, high }
+}
+
 export function snakeGuide(board, state) {
   if (!atlasRules(state).snake) return null
-  const { arms, complete, moveBoss } = layoutFor({ ...state, board })
-  if (cutOff(opening(board)).length)
+  const layout = layoutFor({ ...state, board })
+  const stage = snakeStage(board, layout)
+  if (stage === 'reconnect')
     return {
       label: 'Reconnect the chain',
       detail: 'Reconnect the rooms cut off from the entrance to get their bonuses back.',
     }
-  if (moveBoss)
+  if (stage === 'move')
     return {
       label: 'Move the Architect',
       detail: 'He stands in the way. Defeat him while there’s little to lose, then check where he lands.',
     }
-  if (complete)
+  if (stage === 'complete')
     return {
       label: 'Keep the Architect alive',
       detail: 'Your Snake ends at him. Skip the fight and keep adding side rooms. They take the losses, so the Snake doesn’t.',
     }
-  const count = arms.flatMap(builtTiles).filter((i) => board[i].id !== 'path').length
+  const count = layout.arms.flatMap(builtTiles).filter((i) => board[i].id !== 'path').length
   return {
     label: `Build your Snake · ${count} ${count === 1 ? 'room' : 'rooms'}`,
     detail: 'Every room boosts the one before it, so there’s no fixed layout. Spare rooms and Paths beside it take the losses.',

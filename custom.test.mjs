@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { adj, atlasRules, coord, displayedTotals, eligible, options, paths, place, reachable, start, tile } from './engine.mjs'
 import { blank, encodeLayout, layoutBoard, layoutError, openTiles, parts, putRoom, roomsIn } from './blueprint.mjs'
-import { layoutGuide, layoutOf, layoutStatus, layoutSupply } from './target.mjs'
+import { layoutGuide, layoutOf, layoutStatus, layoutSupply, layoutTurns } from './target.mjs'
 import { newEncounter, planEncounter } from './encounters.mjs'
 import { calculatePlan } from './rush.mjs'
-import { initial, planTurn, restore, skipFight } from './state.mjs'
+import { finishRun, initial, planTurn, restore, skipFight } from './state.mjs'
 import { advise } from './visits.mjs'
 
 const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
@@ -400,4 +400,20 @@ test('Uromoti copies the layout still needs are not offered up as spares', () =>
   const all = ['add:smithy', 'add:smithy', 'reroll', 'reroll', 'upgrade', 'upgrade']
   assert.ok(!spares({ inventory: all, board: open }).includes('add:smithy'))
   assert.ok(spares({ inventory: all, board: placed }).includes('add:smithy'))
+})
+
+test('Custom estimates only count progress that survives runs on this layout', () => {
+  let state = following(draw(outpost))
+  for (const n of [1, 3, 2, 4]) {
+    const board = boardOf(outpost.split(' ').slice(0, n).join(' '))
+    const run = { ...state, board, pending: { before: n, sent: n + 1 } }
+    assert.equal(layoutTurns(board, state), null)
+    state = restore(JSON.stringify({ ...run, ...finishRun(run) }))
+  }
+  assert.equal(layoutTurns(state.board, state), 5)
+  assert.equal(layoutTurns(boardOf(outpost), state), 0)
+  assert.equal(layoutTurns(boardOf('E8:garrison'), state), null)
+  assert.equal(layoutTurns(state.board, { ...state, layout: encodeLayout(draw('E8:path E7:path E6:path')) }), null)
+  const history = Array(4).fill(state.farm.history.at(-1))
+  assert.equal(layoutTurns(state.board, { ...state, farm: { history } }), null)
 })

@@ -5,7 +5,7 @@ import { offered, restricted, rooms } from './rooms.mjs'
 import { doorsNeed } from './rush.mjs'
 import { beginRun, initial, planTurn, runLayout, skipFight } from './state.mjs'
 import { blank, encodeLayout } from './target.mjs'
-import { advise, clearsEverything, finishTurn, lootRooms } from './visits.mjs'
+import { advise, clearAdvice, clearsEverything, finishTurn, lootRooms } from './visits.mjs'
 
 const tooHard = { waystones: { active: 0, limit: 0, remaining: 10 } }
 function roomsToRun(...turn) {
@@ -42,11 +42,13 @@ const own =
   'E2-E8:path A3:thaumaturge A4:path G4:architect A5:thaumaturge B5:alchemy:2 C5:sacrifice D5:generator:2 ' +
   'F5:golem:2 G5:smithy:2 I3:uniques I5:reward G7:armoury D8:synth F8:spymaster G8:legion:4'
 
+const growing = own.replace(/:[234]\b/g, ':1').replace('G8:legion:1', 'G8:legion:4')
+
 test('a temple in the making names three rooms close to its road instead of all nineteen', () => {
   const bag = { inventory: ['add:golem', 'add:synth', 'add:generator', 'add:golem'] }
-  const list = run(own, bag)
+  const list = run(growing, bag)
   assert.equal(named(list), 'F8 G8 F5')
-  assert.equal(named(run(own, bag, 'loose')), 'F8 G8 F5')
+  assert.equal(named(run(growing, bag, 'loose')), 'F8 G8 F5')
   assert.equal(cleared(list), 'F8 G8 F5')
   assert.equal(list.boss, undefined)
   assert.equal(reason(list, 'F8'), 'Can drop Quipolatl or Uromoti.')
@@ -242,7 +244,7 @@ test('nothing is named for a road of Paths that needs no room', () => {
 })
 
 test('a boss the player should skip opens no list of door rooms', () => {
-  const layout = own.replace('A4:path', '').replace('D8:synth', 'D8:garrison')
+  const layout = growing.replace('A4:path', '').replace('D8:synth', 'D8:garrison')
   const board = temple(layout)
   const state = { ...initial(), ...modes.full, board }
   assert.equal(beginRun(board, state).step, 'architect')
@@ -256,36 +258,83 @@ const beside = ['D', 'F'].flatMap((column) => [2, 3, 4, 5, 6, 7, 8].map((row) =>
 const further = ['C', 'G'].flatMap((column) => [6, 7, 8].map((row) => column + row))
 const withRooms = (n) =>
   ['E2-E8:path', ...beside.map((cell) => cell + ':golem'), ...further.map((cell) => cell + ':smithy')].slice(0, n + 1).join(' ')
-const ran = (sent) => ({ farm: { history: [{ before: sent - 4, sent, kept: sent - 5 }] } })
-const clears = (n, patch, mode = 'full') =>
-  clearsEverything({ ...initial(), ...modes[mode], ...patch }, temple(withRooms(n)))
-
-test('from twenty rooms on the whole temple is worth clearing, except in Smithies and Rush', () => {
+test('the same nineteen rooms can pay for a full clear after upgrades', () => {
   for (const mode of ['full', 'loose']) {
-    assert.deepEqual([clears(19, {}, mode), clears(20, {}, mode)], [false, true], mode)
-    assert.equal(run(withRooms(19), {}, mode).rooms.length, 3, mode)
-    assert.equal(run(withRooms(20), {}, mode), null, mode)
+    assert.equal(run(growing, {}, mode).rooms.length, 3)
+    assert.equal(run(own, {}, mode), null)
+    assert.equal(run(withRooms(20), {}, mode).rooms.length, 3, 'repeating one weak bonus is still a short run')
   }
   for (const mode of ['smithies', 'rush']) {
-    assert.equal(clears(20, {}, mode), false, mode)
-    assert.ok(run(withRooms(20), {}, mode), mode)
+    assert.equal(clearsEverything({ ...initial(), ...modes[mode] }, temple(own)), false)
+    assert.ok(run(own, {}, mode))
   }
 })
 
-test('a bad run is no reason to go back to short ones, a small temple is', () => {
-  assert.deepEqual([clears(15, ran(20)), clears(14, ran(20))], [true, false])
-  assert.equal(clears(15, ran(19)), false, 'it never had twenty rooms')
+const compact =
+  'E3-E8:path D3:garrison:2 D4:commander D5:alchemy:2 D6:vault D7:garrison:2 D8:commander:2 ' +
+  'F3:smithy:2 F4:golem:2 F5:legion:2 F6:garrison:2 F7:smithy:2 F8:alchemy:2'
+
+test('longer walks can outweigh the same room bonuses', () => {
+  const spread = compact.replaceAll('D', 'C').replaceAll('F', 'G') + ' D3-D8:path F3-F8:path'
+  assert.equal(run(compact), null)
+  assert.ok(run(spread).rooms.length)
+  const state = { ...initial(), ...modes.full }
+  assert.match(clearAdvice(state, temple(spread)).reason, /spread out/)
+  assert.equal(run(compact + ' E1:path'), null, 'a dead end is not part of the walk')
 })
 
-test('a layout with fewer rooms is worth clearing once it stands', () => {
+test('a marginal full clear depends on whether the player can keep the drops', () => {
+  const board = temple(compact)
+  const inventory = Array(6).fill('reward')
+  const state = { ...initial(), ...modes.full, inventory, kept: inventory, board }
+  const plan = { board, spend: [] }
+  const full = advise(state, plan)
+  assert.equal(full.clearing.clear, false)
+  assert.match(full.clearing.reason, /bag is full/)
+  assert.deepEqual(full.discards, [])
+  assert.ok(full.rooms)
+  const space = advise({ ...state, kept: [] }, plan)
+  assert.ok(space.discards.length)
+  assert.equal(space.clearing.clear, true)
+  assert.match(space.clearing.reason, /8 rooms can drop medallions/)
+  assert.equal(space.rooms, null)
+  const during = { ...state, kept: [], ...finishTurn({ ...state, kept: [] }, plan) }
+  assert.deepEqual(advise(during, { ...plan, settled: true }).clearing, space.clearing)
+})
+
+test('a partial editor board never needs an inventory or an entrance to show progress', () => {
+  for (const board of [start(), temple('D8:smithy E8:path').with(76, null), temple('E8:architect D8:reward')])
+    assert.equal(clearAdvice({}, board).clear, false)
+  assert.equal(clearAdvice({ atlasReady: true }, temple(compact)).clear, true)
+})
+
+test('a temple growing quickly can be worth a shorter run while it builds up', () => {
+  const farm = (kept) => ({ history: Array(3).fill({ before: 10, sent: 15, kept }) })
+  assert.equal(run(compact, { farm: farm(10) }), null)
+  assert.ok(run(compact, { farm: farm(13) }).rooms.length)
+  assert.equal(run(own, { farm: farm(13) }), null, 'good loot can still make it worth clearing')
+})
+
+test('bonuses across a gap or behind the Architect do not pay for a clear', () => {
+  const state = { ...initial(), ...modes.full }
+  for (const blocked of ['', 'E7:architect']) {
+    const board = temple(compact.replace('E3-E8:path', 'E3-E6:path E8:path ' + blocked).replace('D8:commander:2', ''))
+    assert.equal(clearsEverything(state, board), false)
+  }
+  assert.equal(clearsEverything(state, temple(compact + ' D9:access')), false, 'Royal Access is exposed')
+})
+
+test('a finished small custom layout takes priority over building bonuses', () => {
   const layout = blank()
   for (const cell of ['E8', 'E7']) layout[at(cell)] = 'path'
   for (const cell of ['D8', 'F8', 'D7', 'F7']) layout[at(cell)] = 'golem'
   layout[at('B2')] = 'architect'
-  const own = { custom: true, layout: encodeLayout(layout) }
-  assert.deepEqual([clears(3, own), clears(4, own)], [false, true])
-  assert.deepEqual([clears(3, { ...own, ...ran(4) }), clears(2, { ...own, ...ran(4) })], [true, false])
-  assert.equal(clears(4, { ...own, custom: false }), false, 'only while he builds it')
+  const custom = { custom: true, layout: encodeLayout(layout) }
+  const small = 'E7-E8:path D7-D8:golem F7-F8:golem B2:architect'
+  assert.equal(run(small, custom), null)
+  assert.ok(run(small.replace('B2:architect', 'B3:architect'), custom))
+  assert.ok(run(small.replace('F7-F8:golem', 'F7:golem F8:smithy'), custom))
+  assert.ok(run(small), 'only while building that layout')
 })
 
 test('the list is gone once a boss is down', () => {
@@ -305,6 +354,23 @@ test('loot behind the Architect stays apart', () => {
   const board = temple('E7-E8:path D7:architect D6:reward F8:gems')
   const { loot, beyond } = lootRooms({ ...initial(), rush: true }, board)
   assert.deepEqual([loot.map(coord), beyond.map(coord)], [['F8'], ['D6']])
+})
+
+test('a full clear only frees bag space for medallions in front of a skipped Architect', () => {
+  function check(cell) {
+    const board = temple('E3-E8:path D3-D5:garrison:4 D6-D8:corruption:4 F3-F8:vault E2:architect ' + cell + ':golem:3')
+    const state = { ...initial(), ...modes.loose, board, inventory: Array(6).fill('extra') }
+    assert.ok(skipFight(board, state, 'architect'))
+    const advice = advise(state, { board, spend: [] })
+    assert.ok(advice.clearing.clear)
+    return advice
+  }
+  const behind = check('E1')
+  assert.deepEqual(behind.discards, [])
+  assert.deepEqual(behind.wishes, [])
+  const ahead = check('D9')
+  assert.ok(ahead.discards.length)
+  assert.ok(ahead.wishes.length)
 })
 
 test('the run screen names the same rooms as the turn before it', () => {
@@ -358,7 +424,7 @@ test('every list can be walked, stays short and never leads into trouble', () =>
       const list = roomsToRun(state, { board, spend: [] })
       const label = mode + ' ' + seed
       if (!list) {
-        assert.ok(['full', 'loose'].includes(mode) && countsForDoors(board) >= 20, label)
+        assert.ok(['full', 'loose'].includes(mode) && countsForDoors(board) > 0, label)
         whole++
         continue
       }

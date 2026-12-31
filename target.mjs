@@ -112,6 +112,22 @@ export function layoutSupply(board, cells) {
   return counts
 }
 
+export function layoutTurns(board, state) {
+  const cells = layoutOf(state)
+  if (!cells) return null
+  const { done, total, home, boss, blocked, moveBoss } = layoutStatus(board, cells)
+  if (moveBoss || (home >= 0 && boss !== home) || blocked.length) return null
+  if (done === total) return 0
+  const matches = []
+  for (const run of state.farm.history.slice().reverse()) {
+    if (run.layout !== state.layout || !Number.isInteger(run.matched) || run.matched < 0 || run.matched > total) break
+    matches.push(run.matched)
+  }
+  const gain = matches[0] - matches.at(-1)
+  if (matches.length < 4 || gain <= 0) return null
+  return Math.ceil(((total - done) * (matches.length - 1)) / gain)
+}
+
 export function layoutGuide(board, cells) {
   const { done, total, blocked, home, boss, moveBoss } = layoutStatus(board, cells)
   if (done === total && (home < 0 || boss === home))

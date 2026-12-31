@@ -27,7 +27,7 @@ import {
   waystoneSettings,
 } from './state.mjs'
 
-const bagSize = 6
+export const bagSize = 6
 const wishCount = 3
 const leastWish = 15
 const someday = 4

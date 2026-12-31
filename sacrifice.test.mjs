@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sacrificable } from './connections.mjs'
+import { sacrificable, unsureAnchors } from './connections.mjs'
 import {
   adjustTiers,
   atlasRules,
@@ -27,7 +27,7 @@ import { carryOut } from './progress.mjs'
 import { giveUp } from './sacrifice.mjs'
 import { snakeJudge } from './snake-plan.mjs'
 import { newEncounter } from './encounters.mjs'
-import { applyEncounter, completeRun, initial, notOffered, planTurn, recordPlan, refuse, restore, runLayout } from './state.mjs'
+import { applyEncounter, completeRun, initial, notOffered, planTurn, recordPlan, refuse, restore, runLayout, unsureMoves } from './state.mjs'
 
 const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
 function temple(layout) {
@@ -465,7 +465,8 @@ for (const [name, mode] of Object.entries(modes))
       const layout = mode.rush ? null : layoutFor(state)
       const plain = layout ? followLayout(state, layout) : calculatePlan(state)
       const list = (moves) => moves.map((m) => m.index + '@' + coord(m.i)).sort()
-      const extra = plan.moves.filter((m) => m.after || !plain.moves.some((x) => x.index === m.index))
+      const [temporary] = thrown(plan)
+      const extra = plan.moves.filter((m) => (m.after && !temporary) || !plain.moves.some((x) => x.index === m.index))
       const kept = plain.moves.filter((m) => !extra.some((x) => x.index === m.index))
       assert.deepEqual(list(plan.moves), list([...kept, ...extra]), 'the card never changes what goes down')
       if (!plan.sacrifice) {
@@ -483,7 +484,18 @@ for (const [name, mode] of Object.entries(modes))
       assert.deepEqual(playedInGame(state, plan), plan.board.map((c) => c?.id), label)
       assert.ok(extra.length < 2 && extra.every((m) => m.i === i), label)
       const listed = plan.moves.find((m) => m.i === i && !m.after)
-      assert.ok(!listed || (listed.spare && !listed.side && listed === plan.moves.at(-1)), label + ' is listed last')
+      assert.ok(!listed || (listed.spare && !listed.side && listed === plan.moves.filter((m) => !m.after).at(-1)), label + ' is listed immediately before sacrifice')
+      if (temporary && plan.moves.some((m) => m.after)) {
+        const placed = plan.moves.slice(0, plan.moves.indexOf(temporary))
+        const prefix = playMoves(state, plan.cards, placed)
+        assert.deepEqual(unsureAnchors(state.board, prefix, i, card), [], label + ' needs an uncertain Path')
+        assert.deepEqual(list(plan.moves.filter((m) => m !== temporary)), list(plain.moves), label)
+        assert.deepEqual(plan.board.map((c) => c?.id), plain.board.map((c) => c?.id), label)
+        assert.deepEqual(carryOut(state, plan).map((c) => c?.t), plan.board.map((c) => c?.t), label)
+        assert.equal(chamber(plan.board).t, Math.min(3, chamber(before).t + 1), label)
+        assert.equal(notOffered(state, plan).board[i].id, card.id)
+        continue
+      }
       const refill = extra.find((m) => m.after)
       assert.equal(plan.board[i] ? baseRoom(plan.board[i].id) : undefined, refill && plan.cards[refill.index].id, label)
       assert.ok(!['architect', 'sacrifice', ...restricted].includes(card.id), label)
@@ -497,7 +509,11 @@ for (const [name, mode] of Object.entries(modes))
           const ends = [...options(before, left)].filter(([j]) => !plain.moves.some((m) => m.i === j) && linked(place(before, j, card, 4), j).length === 1)
           assert.ok(ends.every(([j, near]) => !eligible(before, j, card, near)), label + ' closes a loop for nothing')
         }
-        assert.ok(name !== 'snake' || !findSnake(before).arms.flatMap(wayAhead).includes(i), label + ' is a tile the Snake needs')
+        if (name === 'snake' && findSnake(before).arms.flatMap(wayAhead).includes(i)) {
+          assert.equal(card.id, 'path', label + ' is a tile the Snake needs')
+          assert.deepEqual(unsureAnchors(state.board, before, i, card), [], label + ' needs an uncertain Path')
+          assert.deepEqual(carryOut(state, plan).map((c) => c?.id), before.map((c) => c?.id), label)
+        }
         if (mode.custom) {
           const { landing } = layoutStatus(before, layout.cells)
           assert.ok(!layout.cells[i] && !landing.has(i), label + ' is a tile the layout needs')
@@ -649,4 +665,111 @@ test('a Path needed for placement stays first even when it can be sacrificed las
   const plan = giveUp(state, solved(state, cards, { board, moves, skipped: [] }), null)
   assert.equal(given(plan), 'D8')
   assert.deepEqual(plan.moves, moves)
+})
+
+test('the turn with four green tiles uses C9 after the Spymaster, Vault, Lab and Vault', () => {
+  const state = turn(
+    'H4:architect A6:sacrifice:2 B6:generator:2 C6:garrison F6:smithy:2 A7:surgeon B7:path C7:path D7:smithy:2 E7:path F7:golem:3 G7:generator B8:garrison C8:path D8:path E8:path F8:path G8:path H8:generator F9:golem:3',
+    { atlasReady: false, turn: 5, hand: [...hand('vault', 'synth', 'vault'), tile('path', 1, 5), tile('spymaster')] },
+  )
+  state.board[at('C8')].mask = 11
+  for (const cell of ['C8', 'D8', 'E7', 'G8']) state.board[at(cell)].proven = true
+  const plain = planTurn({ ...state, sacrifice: false })
+  const plan = planTurn(state)
+  assert.deepEqual(plan.moves.map((m) => coord(m.i)), ['D9', 'G9', 'D6', 'E6', 'C9'])
+  assert.equal(given(plan), 'C9')
+  assert.deepEqual(plan.sacrifice.card, tile('path', 1, 5))
+  assert.deepEqual(plan.board, plain.board.with(at('A6'), tile('sacrifice', 3)))
+  assert.deepEqual(playedInGame(state, plan), plain.board.map((c) => c?.id))
+  const refused = notOffered(state, plan)
+  assert.equal(refused.board[at('C9')].id, 'path')
+  assert.equal(chamber(refused.board).t, 2)
+  assert.equal(refused.sacrifice, true)
+})
+
+test('use the only available Path spot before a room fills it, and replay both sides of the sacrifice', () => {
+  const cards = [tile('path', 1, 5), tile('garrison')]
+  const state = turn('D9:sacrifice F9:garrison', { snake: false, hand: cards })
+  const i = at('E8')
+  const move = { index: 1, i }
+  const plain = solved(state, cards, { board: place(state.board, i, cards[1]), moves: [move], skipped: [0] })
+  const plan = giveUp(state, plain, null)
+  assert.deepEqual(plan.moves, [{ index: 0, i, spare: true }, { ...move, after: true }])
+  assert.deepEqual(plan.skipped, [])
+  assert.deepEqual(plan.board, plain.board.with(at('D9'), tile('sacrifice', 2)))
+  assert.deepEqual(carryOut(state, plan), plan.board)
+  const refused = notOffered(state, plan)
+  assert.deepEqual(refused.hand, [cards[1]])
+  assert.equal(refused.board[i].id, 'path')
+  assert.equal(chamber(refused.board).t, 1)
+  const picture = (board, hand) => ({ board: { ...board }, hand, inventory: [], lit: [] })
+  const placed = understand(state, plan, picture(refused.board, [tile('sacrificial'), cards[1]]))
+  assert.equal(placed.plan.sacrifice.i, i)
+  assert.deepEqual(placed.plan.moves, [{ index: 0, i, after: true }])
+  const cut = understand(state, plan, picture(plan.board.with(i, null), [cards[1]]))
+  assert.equal(cut.plan.sacrifice, undefined)
+  assert.deepEqual(cut.plan.moves, [{ index: 0, i }])
+  assert.deepEqual(carryOut(cut.next, cut.plan), plan.board)
+  const done = understand(state, plan, picture(plan.board, []))
+  assert.deepEqual(done.plan.moves, [])
+  assert.equal(done.next.sacrifice, false)
+  assert.deepEqual(done.next.hand, [])
+})
+
+test('a stored room that replaces a temporary Path only spends its medallions after the cut', () => {
+  const path = tile('path', 1, 5)
+  const state = turn('D9:sacrifice F9:garrison', { snake: false, hand: [path], inventory: ['add:garrison', 'lock'] })
+  const i = at('E8')
+  const card = tile('garrison')
+  const plain = solved(state, [path, { ...card, source: 1 }], {
+    board: place(state.board, i, { ...card, locked: true }),
+    moves: [{ index: 1, i }],
+    spend: [{ n: 0, i }, { n: 1, i }],
+    skipped: [0],
+  })
+  const plan = giveUp(state, plain, null)
+  assert.equal(given(plan), 'E8')
+  assert.deepEqual(carryOut(state, plan), plan.board)
+  assert.equal(plan.board[i].locked, true)
+  assert.equal(plan.board[i].id, 'garrison')
+  assert.deepEqual(recordPlan(state, plan).inventory, [])
+  assert.deepEqual(notOffered(state, plan).inventory, state.inventory)
+})
+
+test('refusing a Path after a sacrifice keeps the upgrade and the other unplayed cards', () => {
+  const cards = [tile('garrison'), tile('path', 1, 5), tile('smithy')]
+  const state = turn('D9:sacrifice E8:path', { hand: cards })
+  const i = at('E7')
+  const plan = solved(state, cards, {
+    moves: [{ index: 0, i, spare: true }, { index: 1, i, after: true }, { index: 2, i: at('E6'), after: true }],
+    sacrifice: { i, card: cards[0] },
+  })
+  assert.deepEqual(unsureMoves(state, plan), [i])
+  const next = refuse(state, plan, i)
+  assert.equal(chamber(next.board).t, 2)
+  assert.equal(next.sacrifice, false)
+  assert.equal(next.board[i], null)
+  assert.equal(next.board[at('E8')].converted, true)
+  assert.deepEqual(next.hand, cards.slice(1))
+})
+
+test('a spare Armoury can go before the Golem and screenshots resume on the correct side of the cut', () => {
+  const state = turn('D2:architect D8:sacrifice E8:corruption:2 F8:smithy G8:armoury:2 C9:armoury:2 D9:smithy F9:path G9:commander', {
+    hand: hand('armoury', 'armoury', 'golem'),
+  })
+  state.board[at('F9')].mask = 14
+  const plan = planTurn(state)
+  const i = at('F7')
+  assert.deepEqual(plan.moves, [{ index: 0, i, spare: true }, { index: 2, i, side: true, after: true }])
+  const step = (state, plan, board, hand) => understand(state, plan, { board: { ...board }, hand, inventory: [], lit: [] })
+  const placed = step(state, plan, place(state.board, i, tile('armoury')), hand('armoury', 'golem', 'sacrificial'))
+  const first = planTurn(reload(placed.next))
+  assert.equal(given(first), 'F7')
+  assert.deepEqual(first.moves, [{ index: 1, i, side: true, after: true }])
+  const cut = step(placed.next, first, plan.board.with(i, null), hand('armoury', 'golem'))
+  const last = planTurn(reload(cut.next))
+  assert.equal(given(last), 'nothing')
+  assert.deepEqual(last.moves, [{ index: 1, i, side: true }])
+  const done = step(cut.next, last, plan.board, hand('armoury'))
+  assert.deepEqual(planTurn(reload(done.next)).moves, [])
 })

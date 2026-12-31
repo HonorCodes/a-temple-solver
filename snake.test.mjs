@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { roomPrices, roomsInRow } from './chain.mjs'
 import { routesTo } from './routes.mjs'
 import { builtTiles, findSnake, roadTiles, wayAhead } from './snake.mjs'
-import { snakeGuide } from './snake-plan.mjs'
+import { snakeEstimate, snakeGuide } from './snake-plan.mjs'
 import { looseTiles } from './connections.mjs'
 import {
   adj,
@@ -435,6 +435,51 @@ test('rooms behind a Path that lost its road still belong to the Snake', () => {
   const cut = behind.with(at('E8'), null)
   assert.ok(reachable(cut).has(at('D4')))
   assert.ok(['D7', 'D6', 'D5', 'D4'].every((cell) => inSnake(cut).includes(at(cell))))
+})
+
+test('the estimate follows the unfinished chain to the Architect, excluding side rooms and preview extras', () => {
+  const early = snakeEstimate(snake(1), state)
+  assert.equal(early.remaining, 30)
+  assert.equal(snakeEstimate(build(short, snake(1)), state).remaining, early.remaining)
+  const near = snake(25)
+  const turns = snakeEstimate(near, state)
+  assert.equal(turns.status, 'building')
+  assert.equal(turns.remaining, 6)
+  assert.ok(turns.low > 0 && turns.low < turns.high)
+  assert.ok(turns.low < early.low && turns.high < early.high)
+  const later = preview(near)
+  assert.ok(later.steps.length > turns.remaining)
+  assert.deepEqual(snakeEstimate(near, state, later), turns)
+  const last = snakeEstimate(snake(30), state)
+  assert.equal(last.remaining, 1)
+  assert.equal(last.low, 1)
+  assert.ok(last.high > 1, 'the next hand may not fit')
+  assert.deepEqual(snakeEstimate(mature, state), { status: 'complete', remaining: 0, low: 0, high: 0 })
+})
+
+test('a second chain near the Architect can finish early if the way is open', () => {
+  const first = 'D9:spymaster E8:path E7:path F7:golem H4:architect'
+  const lone = snakeEstimate(temple(first), state)
+  const branch = temple(first + ' F6:smithy')
+  const nearby = snakeEstimate(branch, state)
+  const detour = snakeEstimate(branch.with(at('F5'), tile('reward')).with(at('G6'), tile('reward')), state)
+  assert.equal(nearby.remaining, lone.remaining)
+  assert.equal(nearby.high, lone.high)
+  assert.ok(nearby.low < detour.low && detour.low < lone.low)
+})
+
+test('the Snake estimate waits for a usable route before giving a turn range', () => {
+  const cases = [
+    ['missing', start()],
+    ['move', start().with(at('D9'), tile('architect'))],
+    ['reconnect', snake(5).with(at('F9'), null)],
+    ['blocked', snake(12).with(at('H1'), tile('reward'))],
+    ['blocked', snake(12), { board: snake(20) }],
+  ]
+  for (const [status, board, future] of cases)
+    assert.deepEqual(snakeEstimate(board, state, future), { status, remaining: null, low: null, high: null })
+  for (const mode of [{ rush: true }, { smithies: true }, { custom: true }, { snake: false }])
+    assert.equal(snakeEstimate(snake(1), { ...state, ...mode }), null)
 })
 
 test('the Architect at the end of the Snake lives, and only moves early when no way leads to him', () => {

@@ -1,4 +1,4 @@
-import { needsAnchor, sacrificable } from './connections.mjs'
+import { needsAnchor, sacrificable, unsureAnchors } from './connections.mjs'
 import {
   adj,
   adjustTiers,
@@ -10,6 +10,7 @@ import {
   options,
   place,
   playMoves,
+  raiseRoom,
   reachable,
   royalAtRisk,
   tile,
@@ -43,6 +44,29 @@ export function fitsAt(board, i, card) {
   const active = reachable(board)
   const near = adj[i].filter((j) => active.has(j))
   return near.length > 0 && eligible(board, i, card, near, active)
+}
+
+export function carryOut(state, { cards, moves, spend, sacrifice }) {
+  const { cap } = atlasRules(state)
+  let board = playMoves(state, cards, moves.filter((m) => !m.after))
+  if (!board) return null
+  if (sacrifice) {
+    const altar = chamber(board)
+    if (altar < 0 || !sacrificable(board).includes(sacrifice.i)) return null
+    board = cleared(board, sacrifice.i, altar, cap)
+    for (const { index, i } of moves.filter((m) => m.after)) {
+      const { id, t, mask } = cards[index]
+      if (!fitsAt(board, i, cards[index])) return null
+      board = place(board, i, tile(id, t, mask), cap)
+    }
+  }
+  for (const { n, i } of spend) {
+    if (state.inventory[n].startsWith('add:')) continue
+    if (!board[i]) return null
+    if (state.inventory[n] === 'upgrade') board = raiseRoom(board, i, cap)
+    if (state.inventory[n] === 'lock') board = board.with(i, { ...board[i], locked: true })
+  }
+  return board
 }
 
 function withoutMove(state, { board, cards, spend }, { i }, others, cap) {
@@ -90,7 +114,7 @@ function layoutJudge(state, plan, layout, rules, raises) {
 
 function judge(state, plan, layout, rules, raises) {
   if (state.rush) return roadWorth(plan.board, raises)
-  if (layout?.arms) return snakeJudge(plan.board, rules)
+  if (layout?.arms) return { ...snakeJudge(plan.board, rules), snake: true }
   if (layout) return layoutJudge(state, plan, layout, rules, raises)
   return farmWorth(plan.board, state.farm, rules)
 }
@@ -116,28 +140,59 @@ function inTheWay(board, altar, unoffered, { spare, gain }, cap) {
   return best
 }
 
-function throwaway(plan, altar, { lift, open, roomsOnly }, cap) {
-  const { board, cards } = plan
-  const next = raised(board, altar, cap)
-  const worth = plan.reroll || next === board ? 0 : lift(next)
-  if (worth <= 0) return null
+function disposableSpot(state, board, cards, leftover, view, cap, beforeEnd) {
   const active = reachable(board)
-  const room = (index) => cards[index].id !== 'path'
   const free = (i) => adj[i].filter((j) => !board[j]).length
   const spots = [...options(board, active)].sort(([i], [j]) => free(i) - free(j))
-  const leftover = plan.skipped.filter((index) => !roomsOnly || room(index))
   let loop = null
-  for (const index of leftover.sort((a, b) => room(b) - room(a)))
+  let reserved = null
+  let uncertainEnd = null
+  for (const index of leftover)
     for (const [i, near] of spots) {
-      if (!eligible(board, i, cards[index], near, active)) continue
-      const placed = place(board, i, cards[index], cap)
-      const unchanged = placed[i].id === cards[index].id && placed.every((c, j) => j === i || c === board[j])
-      if (!unchanged || !sacrificable(placed).includes(i) || !open(i, placed)) continue
-      const found = { i, index, board: next, worth }
-      if (linked(placed, i).length === 1) return found
-      loop ??= found
+      const card = cards[index]
+      if (!eligible(board, i, card, near, active)) continue
+      const unsure = unsureAnchors(state.board, board, i, card, active).length > 0
+      if (beforeEnd && unsure) continue
+      const placed = place(board, i, card, cap)
+      const unchanged = placed[i].id === card.id && placed.every((c, j) => j === i || c === board[j])
+      if (!unchanged || !sacrificable(placed).includes(i)) continue
+      const found = { i, index }
+      if (!view.open(i, placed)) {
+        if (view.snake && card.id === 'path' && !unsure) reserved ??= found
+      } else if (linked(placed, i).length === 1) {
+        if (!unsure) return found
+        uncertainEnd ??= found
+      } else loop ??= found
     }
-  return loop
+  return uncertainEnd ?? loop ?? reserved
+}
+
+function throwaway(state, plan, altar, view, cap) {
+  const { board, cards, moves } = plan
+  if (plan.reroll || !plan.skipped.length) return null
+  const next = raised(board, altar, cap)
+  if (next === board) return null
+  const worth = view.lift(next)
+  if (worth <= 0) return null
+  const room = (index) => cards[index].id !== 'path'
+  const leftover = plan.skipped.filter((index) => !view.roomsOnly || room(index)).sort((a, b) => room(b) - room(a))
+  if (!leftover.length) return null
+  for (let n = moves.length; n >= 0; n--) {
+    const before = moves.slice(0, n)
+    const current = playMoves(state, cards, before)
+    if (!current || chamber(current) !== altar) break
+    const spot = disposableSpot(state, current, cards, leftover, view, cap, n < moves.length)
+    if (!spot) continue
+    const { i, index } = spot
+    const after = moves.slice(n).map((m) => ({ ...m, after: true }))
+    const sequence = [...before, { index, i, spare: true }, ...after]
+    const result = carryOut(state, { ...plan, moves: sequence, sacrifice: { i } })
+    const matches = result?.every((c, j) =>
+      c?.id === next[j]?.id && c?.t === next[j]?.t && c?.mask === next[j]?.mask && !!c?.locked === !!next[j]?.locked,
+    )
+    if (matches) return { i, index, board: next, worth, moves: sequence }
+  }
+  return null
 }
 
 function listedLast(state, { cards, moves }, own) {
@@ -157,7 +212,7 @@ export function giveUp(state, solved, layout) {
   const { board, moves } = plan
   const view = judge(state, plan, layout, rules, board[altar].t < highestTier)
   const cut = inTheWay(board, altar, state.unoffered, view, rules.cap)
-  const thrown = state.unoffered.length ? null : throwaway(plan, altar, view, rules.cap)
+  const thrown = state.unoffered.length ? null : throwaway(state, plan, altar, view, rules.cap)
   if (!cut && !thrown) return solved
   const others = (index) => plan.skipped.filter((n) => n !== index)
   if (thrown && thrown.worth > (cut?.worth ?? 0)) {
@@ -165,7 +220,7 @@ export function giveUp(state, solved, layout) {
     return {
       ...plan,
       board: thrown.board,
-      moves: [...moves, { index, i, spare: true }],
+      moves: thrown.moves,
       skipped: others(index),
       sacrifice: { i, card: plan.cards[index] },
     }
