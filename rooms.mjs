@@ -79,7 +79,7 @@ export const rooms = {
   ),
   alchemy: room(
     'Alchemy Lab',
-    'Monsters drop rarer items. Tier III adds gold. The tier IV boss drops extra Soul Cores, but the fight can cost you the Lab.',
+    'Monsters drop rarer items. Tier III adds gold. At tier III or IV the doors can lock. Using or taking the Soul Core Infuser wakes the Guardian and can cost you the Lab. The tier IV boss drops extra Soul Cores.',
     [{ rarity: 10 }, { rarity: 25 }, { rarity: 35, gold: 50 }, { rarity: 40, gold: 60 }],
     ['armoury', 'thaumaturge'],
     ['thaumaturge'],

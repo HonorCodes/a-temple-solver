@@ -52,6 +52,7 @@ import {
   reachable,
   disconnected,
   royalAtRisk,
+  sealedLab,
   atziriDoor,
   chestRarity,
   displayedTotals,
@@ -1498,13 +1499,19 @@ const behindAccess = (board, { behind }) =>
 
 function visitRooms(board, short) {
   const { loot, beyond } = lootRooms(state, board)
+  const labs = [...reachable(board)].filter((i) => sealedLab(board[i]))
+  const crossing = labs.filter((i) => short?.rooms.some((room) => room.i === i))
+  const warning = crossing.length
+    ? 'The doors can lock on this route. Using or taking the Soul Core Infuser can turn the Lab into a Path.'
+    : 'Skip the Lab. Its doors can lock, and using or taking the Soul Core Infuser can turn it into a Path.'
   const full = !short && !state.run?.atziri && !state.run?.architectDefeated && clearingFor(board)
   const detail = loot.some((i) => board[i].id === 'smithy')
     ? 'Take Vaal Infusers from forges to sell. Kill tier IV Smithy bosses for extras. Loot vaults before a temple boss.'
     : 'Loot these before the boss. Connected reward rooms usually disappear when you leave, even unopened.'
   return (
+    (labs.length ? `<p class="skip"><strong>Alchemy Lab · ${(crossing.length ? crossing : labs).map(coord).join(' · ')}</strong><br>${warning}</p>` : '') +
     (full?.clear
-      ? `<p class="skip"><strong>Clear every room</strong><br>${full.reason}</p>`
+      ? `<p class="skip"><strong>${labs.length ? 'Clear what you can reach without the Lab' : 'Clear every room'}</strong><br>${full.reason}</p>`
       : '') +
     (short ? shortRun(board, short) + behindAccess(board, short) : lootRow(board, loot, 'Loot this run', detail)) +
     lootRow(
@@ -1521,7 +1528,7 @@ function preserve(board, spare = []) {
   const groups = new Map()
   for (const i of active) {
     const name = device(board[i])
-    if (!name || board[i].locked || spare.some((m) => m.i === i)) continue
+    if (!name || sealedLab(board[i]) || board[i].locked || spare.some((m) => m.i === i)) continue
     if (!groups.has(name)) groups.set(name, [])
     groups.get(name).push(coord(i))
   }
@@ -1536,9 +1543,7 @@ function preserve(board, spare = []) {
             )
           : hint(
               'Don’t use the ' + name,
-              name === 'Soul Core Infuser'
-                ? 'The guardian fight can cost you the Lab. Clear the room, but leave the device alone.'
-                : 'Clear the room, but leave the device alone. Using it costs you the room. Random losses still apply.',
+              'Clear the room, but leave the device alone. Using it costs you the room. Random losses still apply.',
             )
       return `<div>${action}<strong>${coords.join(' · ')}</strong></div>`
     })
@@ -2373,7 +2378,7 @@ function showGuide() {
  <p><strong>Estimated turns.</strong> The range covers the chain to the Architect. It excludes side rooms. Check <strong>Current</strong> before placing your cards and <strong>This turn</strong> for the estimate after those placements.</p>
  <p><strong>Existing chain.</strong> Keep it. The solver finds the longest chain on your board and goes on from there.</p>
  <p><strong>Lost a room in the middle?</strong> The game usually leaves a Path there. With the right cards, the solver builds a second way around it. The old Path is loose then and goes with one of the next runs. If the game highlights that Path, you can clear it with a red <strong>Sacrifice Room</strong> card.</p>
- <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Leave the Soul Core Infuser alone in an Alchemy Lab that belongs to your Snake.</p>
+ <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Keep Alchemy Labs on the chain at tier II or lower. At tier III or IV the doors can lock, and using or taking the Soul Core Infuser can turn the Lab into a Path.</p>
  </details>
  <details class="medGuide"><summary>Follow your own layout</summary>
  <p>Select <strong>Build a Layout</strong> at the top. Pick a room and tap a green tile. Only legal tiles light up. Copy the code to keep it or share it.</p>

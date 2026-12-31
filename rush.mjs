@@ -4,6 +4,7 @@ import {
   atlasRules,
   atziriDoor as door,
   royalAtRisk,
+  sealsLab,
   canExtendFrom,
   connects,
   eligible,
@@ -570,6 +571,7 @@ function addSideRooms(state, cards, cap, useStored) {
   for (const next of placements({ ...state, remaining: spare }, cards, cap, spots)) {
     if (next.exposed || next.active.size !== active.size + 1) continue
     const { i } = next.moves.at(-1)
+    if (sealsLab(board, next.board, i)) continue
     const after = looseTiles(next.board, next.active)
     next.guards = after.length === loose.length && after.includes(i) && !open.every((j) => after.includes(j))
     const adds = after.length === loose.length + 1 && loose.length < enoughLoose && i >= lowerRows

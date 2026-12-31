@@ -469,3 +469,55 @@ test('every list can be walked, stays short and never leads into trouble', () =>
   }
   assert.ok(bosses > 20 && lists > 300 && whole > 20, `${bosses} ${lists} ${whole}`)
 })
+
+test('Full Temple skips rewards cut off by a high-tier Lab and uses a bypass when available', () => {
+  for (const t of [2, 3, 4]) {
+    const road = 'E8:alchemy:' + t + ' E7:thaumaturge E6:reward'
+    assert.equal(cleared(run(road)), t === 2 ? 'E8 E7 E6' : '')
+    if (t > 2) {
+      const bypass = cleared(run(road + ' D6-D9:path'))
+      assert.match(bypass, /E6/)
+      assert.doesNotMatch(bypass, /E8/)
+    }
+  }
+})
+
+test('a sealed Alchemy Lab cannot pay for a full clear with the rooms behind it', () => {
+  const board = temple(compact + ' E8:alchemy:3')
+  const state = { ...initial(), atlasReady: true }
+  assert.equal(clearAdvice(state, board).clear, false)
+  assert.equal(clearAdvice(state, board.with(at('E8'), tile('alchemy', 2))).clear, true)
+})
+
+test('opening a boss door prefers a longer walk over crossing a sealed Lab', () => {
+  const branch = ' F9:alchemy:3 G9:thaumaturge F5:path G5-G8:path'
+  const royal = 'E1-E8:path F2:access D9:garrison' + branch
+  const architect = 'E4:architect E5-E8:path' + branch
+  assert.equal(cleared(run(royal, {}, 'rush')), 'D9 G9')
+  assert.equal(cleared(run(royal, { atlasReady: false })), 'D9 G9')
+  assert.equal(cleared(run(architect, {}, 'rush')), 'G9')
+  assert.equal(cleared(run(architect.replace(' F5:path', ''), {}, 'rush')), 'F9')
+})
+
+test('drops behind a skipped Lab do not cost a medallion slot on the way to Atziri', () => {
+  const board = temple('E1-E8:path F2:access D5-D8:garrison F9:alchemy:3 G9:thaumaturge:3 H9:sacrifice:3')
+  const state = { ...initial(), rush: true, inventory: Array(5).fill('add:commander'), board }
+  const plan = advise(state, { board, spend: [] })
+  assert.equal(plan.boss, 'atziri')
+  assert.deepEqual(plan.discards, [])
+})
+
+test('a rich temple still warns about a mandatory Lab crossing for Royal Access', () => {
+  const layout = 'E1-E8:path H9:access F9:alchemy:3 G9:thaumaturge D2-D4:garrison:3 D5-D7:corruption:3 F2-F6:legion:3 I4:architect'
+  const list = run(layout, { atlasReady: false })
+  assert.equal(list.boss, 'atziri')
+  assert.match(reason(list, 'F9'), /cost you the Lab/)
+  assert.equal(run(layout, { atlasReady: true }), null)
+})
+
+test('a vault can wait behind Royal Access instead of forcing a Lab crossing', () => {
+  const board = temple('E1-E8:path D8:access C8:reward D4-D6:garrison F4:garrison D9:alchemy:3 C9:thaumaturge')
+  const plan = advise({ ...initial(), rush: true, board }, { board, spend: [] })
+  assert.deepEqual(plan.behind, [at('C8')])
+  assert.doesNotMatch(cleared(plan), /D9/)
+})

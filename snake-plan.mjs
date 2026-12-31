@@ -16,6 +16,7 @@ import {
   place,
   possibleDraws,
   rewardGain,
+  sealsLab,
   riskOf,
   roomCards,
   royalAtRisk,
@@ -51,6 +52,7 @@ function firstOfEach(left, cards) {
 
 function put(turn, cards, n, i, cap) {
   const b = place(turn.b, i, cards[n], cap)
+  if (sealsLab(turn.b, b, i)) return null
   const active = reachable(b)
   if (active.size <= turn.active.size || royalAtRisk(b, active)) return null
   if (!hasPathOpening(b, active) && hasPathOpening(turn.b, turn.active)) return null

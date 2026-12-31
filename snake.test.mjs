@@ -848,3 +848,68 @@ test('over thirty runs the Snake grows, takes no illegal step and keeps its room
   }
   assert.ok(length >= 10, length + ' rooms on average')
 })
+
+test('Full Temple keeps the H9 Alchemy Lab open instead of spending Quipolatl on it', () => {
+  for (const snake of [true, false]) {
+    const board = temple('F9:sacrifice G9:thaumaturge H9:alchemy I9:armoury E1:architect')
+    for (const cell of ['F9', 'G9', 'I9']) board[at(cell)].upgraded = true
+    for (const t of [2, 3]) {
+      board[at('H9')] = { ...tile('alchemy', t), upgraded: false }
+      const plan = planTurn({ ...state, snake, board, hand: [], inventory: ['upgrade'] })
+      assert.equal(plan.board[at('H9')].t, t)
+      assert.deepEqual(plan.spend, [])
+    }
+  }
+})
+
+test('the Snake avoids a second Thaumaturge that would shut a Lab on the chain', () => {
+  const board = temple('F9:path G9:thaumaturge H9:alchemy I9:armoury E1:architect F8:path I8:alchemy H8:thaumaturge')
+  const i = at('I8')
+  assert.equal(board[i].t, 2)
+  assert.equal(place(board, at('I7'), tile('thaumaturge'))[i].t, 3)
+  const plan = planTurn({ ...state, board, hand: hand('thaumaturge'), inventory: ['upgrade'] })
+  assert.equal(plan.board[i].t, 2)
+})
+
+test('console loot prefers an open tile to the far side of a sealed Lab', () => {
+  const board = temple('F9:sacrifice G9:thaumaturge E8:architect')
+  const offer = { ...newEncounter('console', true), cards: [{ id: 'gems' }], tiles: [at('I9'), at('D9')] }
+  for (const snake of [true, false]) {
+    const pick = (t) => {
+      const next = board.with(at('H9'), { ...tile('alchemy', t), upgraded: t === 3 })
+      return encounterPlan(next, offer, true, false, atlasRules({ ...state, snake })).moves[0].i
+    }
+    assert.equal(pick(3), at('D9'))
+    assert.equal(pick(2), at('I9'))
+  }
+})
+
+test('Full Temple previews keep natural tier II Labs open with Snake off', () => {
+  const board = temple('F9:sacrifice G9:thaumaturge H9:alchemy E1:architect')
+  const future = planTurn({ ...state, board, snake: false, hand: null })
+  assert.ok(future.steps.length)
+  assert.ok(future.board.every((c) => c?.id !== 'alchemy' || c.t <= 2))
+})
+
+test('equivalent optional console rewards go on the accessible side of the Lab', () => {
+  const board = temple('F9:sacrifice G9:thaumaturge E8:architect')
+  board[at('H9')] = { ...tile('alchemy', 3), upgraded: true }
+  for (const snake of [true, false]) {
+    for (const id of snake ? ['augments', 'reward'] : ['augments']) {
+      const offer = { ...newEncounter('console', true), cards: hand(id), tiles: [at('I9'), at('D9')] }
+      const plan = encounterPlan(board, offer, true, false, atlasRules({ ...state, snake }))
+      assert.equal(plan.optional[0].i, at('D9'))
+    }
+  }
+})
+
+test('a spare Thaumaturge cannot shut the way to a Smithy or block a Rush detour', () => {
+  const board = temple('F9:sacrifice G9:thaumaturge H9:alchemy I9:armoury I8:smithy I7:golem E1:architect')
+  board[at('I8')] = { ...tile('smithy', 3), upgraded: true }
+  for (const mode of [{ smithies: true }, { rush: true }, { snake: true }, { snake: false }]) {
+    const turn = { ...state, ...mode, board, hand: hand('thaumaturge') }
+    const plan = planTurn(turn)
+    assert.equal(plan.board[at('H9')].t, 2, JSON.stringify(mode))
+    if (mode.smithies) assert.ok(advise(turn, plan).rooms.some(({ i }) => i === at('I8')))
+  }
+})
