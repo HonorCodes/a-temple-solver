@@ -388,3 +388,13 @@ test('green tier numerals mark rooms raised by Quipolatl, and cream or faded one
   assert.equal(raisedByMedallion({ w, h, pixels: new Uint8ClampedArray(w * h * 4) }, 20, 40, 70, 60), false)
   assert.equal(raisedByMedallion({ w, h, pixels: new Uint8ClampedArray(w * h * 4) }, 95, 95, 70, 60), false)
 })
+
+test('a selected three-way Path lights D7, F7 and D9 but leaves F6 dark', () => {
+  const { board, select, read } = litTemple([57, 59, 75], 11)
+  board[40] = { id: 'synth' }
+  board[48] = { id: 'corruption' }
+  board[68] = { id: 'thaumaturge' }
+  board[77] = { id: 'commander' }
+  select(1)
+  assert.deepEqual(read(), { 49: dim, 58: green, 67: dim })
+})

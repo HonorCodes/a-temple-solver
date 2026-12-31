@@ -401,3 +401,23 @@ test('no strategy places a Path or Generator where the game refuses it', () => {
       assert.deepEqual(refusedInGame(state), [], JSON.stringify({ mode, game }))
     }
 })
+
+test('Rush takes a confirmed Path when both sides make the same progress toward the boss', () => {
+  const road = { E8: 15, E7: tile('vault'), D8: 15, F8: 15, E1: tile('architect') }
+  for (const [source, step] of [['D8', 'D7'], ['F8', 'F7']]) {
+    const state = rushing({ ...road, [source]: { ...tile('path'), proven: true } }, [tile('path')])
+    const plan = planTurn(state)
+    assert.deepEqual(placed(plan), ['path@' + step])
+    assert.deepEqual(unsureMoves(state, plan), [])
+  }
+})
+
+test('a Lab can reach Royal Access through a tier I Garrison but not a tier II one', () => {
+  for (const tier of [1, 2]) {
+    const board = layout({ F1: tile('garrison', tier), H1: tile('access') })
+    for (let i = at('E1'); i <= at('E8'); i += 9) board[i] = tile('path')
+    const active = reachable(board)
+    const gap = at('G1')
+    assert.equal(eligible(board, gap, tile('synth'), options(board, active).get(gap), active), tier === 1)
+  }
+})
