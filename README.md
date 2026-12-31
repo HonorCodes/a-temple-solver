@@ -102,6 +102,8 @@ It only asks about spots it can’t read and can’t work out. Keep Atziri or th
 
 Any size works, from 720p to 4K ultrawide, also with several monitors in one picture. Screenshots stay on your device.
 
+Using a screenshot hotkey that saves to a folder? In Chrome or Edge, select **Paste screenshot**, then **Follow a folder**, and pick that folder. Each new screenshot saved there is read as if you had pasted it, until you select **Stop** or reload the page. The folder is only read, and pictures that were already there are left alone.
+
 Select a Path card in game before you take the shot, ideally one with many exits. The green tiles show which Paths still take new ones, and the solver marks the others for you. Without a selected card it can only tell when a Path lost exits.
 
 ### See where your temple stands

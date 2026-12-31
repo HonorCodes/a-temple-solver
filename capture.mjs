@@ -21,7 +21,7 @@ const problems = {
 }
 let dispose
 
-export function openCapture({ now, file, atConsole, modal, dialog, titleOf, roman, apply, notify }) {
+export function openCapture({ now, file, atConsole, modal, dialog, titleOf, roman, apply, notify, folder }) {
   dispose?.()
   const session = new AbortController()
   const { signal } = session
@@ -50,6 +50,8 @@ export function openCapture({ now, file, atConsole, modal, dialog, titleOf, roma
     dialog(title, '<div class="capture">' + html + '</div>')
     modal.scrollTop = 0
     modal.querySelector('#shotType, [data-shot]')?.focus({ preventScroll: true })
+    const followed = modal.querySelector('.capture-follow strong')
+    if (followed) followed.textContent = folder.name
   }
   function start(message = '') {
     current = null
@@ -67,7 +69,14 @@ export function openCapture({ now, file, atConsole, modal, dialog, titleOf, roma
         ${action('upload', icon('upload') + ' Upload screenshot', 'primary')}
       </div>
       <input type="file" hidden accept="${accepted}">
-      <p class="capture-note">Processed on this device. Images aren’t saved.</p>`,
+      <p class="capture-note">Processed on this device. Images aren’t saved.</p>
+      ${
+        !folder
+          ? ''
+          : folder.name
+            ? `<p class="capture-follow" role="status">${icon('folder')}<span>Following <strong></strong>. New screenshots are read as they appear.</span>${action('follow', 'Stop', 'small')}</p>`
+            : `<p class="capture-follow">${icon('folder')}<span>Using a screenshot hotkey? Pick the folder it saves to and skip the paste.</span>${action('follow', 'Follow a folder', 'small')}</p>`
+      }`,
     )
   }
   async function clipboard() {
@@ -314,6 +323,8 @@ export function openCapture({ now, file, atConsole, modal, dialog, titleOf, roma
           return modal.querySelector('input[type=file]').click()
         case 'clipboard':
           return clipboard()
+        case 'follow':
+          return folder.toggle()
         case 'mask':
         case 'tier':
           for (const choice of hit.parentNode.querySelectorAll('button')) {
