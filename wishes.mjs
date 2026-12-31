@@ -106,6 +106,13 @@ function openRooms(state, board, goal) {
   return view(roomGains(board, state.farm ?? defaultFarm, rules), farmingReserve(board, farmer))
 }
 
+export function savedUpgrade(state, plan) {
+  const rules = atlasRules(state)
+  const custom = layoutOf(state)
+  if ((!custom && !rules.snake) || roomToRaise(plan.board, rules) === undefined) return 'No further bonus upgrade'
+  return custom ? 'Save for your layout' : 'Save for your Snake'
+}
+
 let latest
 function outlook(state, start, architectDefeated, settled) {
   const goal = goalOf(state)
