@@ -890,3 +890,15 @@ test('Full Temple previews keep natural tier II Labs open with Snake off', () =>
   assert.ok(future.steps.length)
   assert.ok(future.board.every((c) => c?.id !== 'alchemy' || c.t <= 2))
 })
+
+test('equivalent optional console rewards go on the accessible side of the Lab', () => {
+  const board = temple('F9:sacrifice G9:thaumaturge E8:architect')
+  board[at('H9')] = { ...tile('alchemy', 3), upgraded: true }
+  for (const snake of [true, false]) {
+    for (const id of snake ? ['augments', 'reward'] : ['augments']) {
+      const offer = { ...newEncounter('console', true), cards: hand(id), tiles: [at('I9'), at('D9')] }
+      const plan = encounterPlan(board, offer, true, false, atlasRules({ ...state, snake }))
+      assert.equal(plan.optional[0].i, at('D9'))
+    }
+  }
+})

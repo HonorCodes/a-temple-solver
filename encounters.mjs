@@ -204,6 +204,13 @@ function opensVault(before, after) {
   return [...reachable(after)].some((i) => after[i].id === 'reward' && !after[i].wanted && !active.has(i))
 }
 
+function preferOpenSlots(choices, board, active) {
+  const walkable = reachable(withoutSealedLabs(board))
+  if (walkable.size === active.size) return choices
+  const cutOff = (i) => adj[i].some((j) => active.has(j)) && !adj[i].some((j) => walkable.has(j))
+  return choices.toSorted((a, b) => cutOff(a) - cutOff(b))
+}
+
 function farmRewards(board, projected, cards, open) {
   const key = cards.find((entry) => entry.card.id === 'access')
   const saving = cards.some((entry) => entry.early)
@@ -227,13 +234,8 @@ function farmRewards(board, projected, cards, open) {
       const waits = card.id === 'reward' && early
       const next = withRewards(projected, moves)
       const active = reachable(next)
-      const walkable = reachable(withoutSealedLabs(next))
       const isNear = (i) => adj[i].some((j) => active.has(j) || (!next[j] && open.has(j)))
-      const cutOff = (i) => adj[i].some((j) => active.has(j)) && !adj[i].some((j) => walkable.has(j))
-      const near = waits ? [] : choices
-        .filter(isNear)
-        .sort((a, b) => cutOff(a) - cutOff(b))
-        .map((i) => ({ index, card, i }))
+      const near = waits ? [] : preferOpenSlots(choices.filter(isNear), next, active).map((i) => ({ index, card, i }))
       const later = apart.map((i) => ({ index, card, i, saved: waits || true }))
       const move = [...near, ...later].find((m) => !next[m.i] && safe([...moves, m], start))
       if (move) moves.push(move)
@@ -264,7 +266,8 @@ function optionalSlot(board, projected, moves, open, entry, rush) {
   const active = reachable(next)
   const route = next.some((c) => c?.id === 'access') ? bossRoute(next) : null
   let best
-  for (const i of entry.choices) {
+  const choices = rush ? entry.choices : preferOpenSlots(entry.choices, next, active)
+  for (const i of choices) {
     const replaced = moves.find((m) => m.i === i)
     if (replaced && (replaced.card.id === 'access' || replaced.optional)) continue
     const after = next.slice()
