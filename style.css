@@ -650,6 +650,68 @@ dialog {
   border-radius: 3px;
   z-index: 2;
 }
+/* The two free corners beside the map hold what the turn leaves in your hand and in your bag. */
+.leftover {
+  position: absolute;
+  right: 1.5%;
+  width: 25%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: clamp(3px, 0.8cqw, 6px);
+  text-align: right;
+  z-index: 3;
+}
+.leftover:empty {
+  display: none;
+}
+.leftover.cards {
+  top: 2%;
+}
+.leftover.medals {
+  bottom: 2%;
+  flex-direction: column-reverse;
+}
+.leftover small {
+  font-size: clamp(9px, 2.05cqw, 13px);
+  font-weight: 700;
+  color: #e6cf9c;
+  line-height: 1.2;
+}
+.leftover em {
+  font-size: clamp(9px, 1.95cqw, 12px);
+  font-style: normal;
+  color: #9d927f;
+}
+.leftover div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: clamp(3px, 0.8cqw, 5px);
+}
+.leftover span {
+  display: grid;
+  place-items: center;
+  width: clamp(20px, 5.4cqw, 36px);
+  aspect-ratio: 1;
+  background: #241c14;
+  border: 1px solid #7c6a48;
+  border-radius: 5px;
+}
+.leftover.medals span {
+  border-radius: 50%;
+  border-color: #e9c46a;
+}
+.leftover .glyph {
+  width: 80%;
+  height: 80%;
+  object-fit: contain;
+}
+.leftover .glyph.passage {
+  width: 52%;
+  height: 52%;
+  --wall: 1px;
+}
 .cell:focus-visible {
   outline-offset: -2px;
   outline-color: #fff;
