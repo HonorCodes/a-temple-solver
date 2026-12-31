@@ -6,6 +6,7 @@ import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, layoutTurns, roomsIn } from './target.mjs'
 import { advise, clearAdvice, finishTurn, lootRooms } from './visits.mjs'
+import { savedUpgrade } from './wishes.mjs'
 import { adj, clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { vaultLimit } from './blueprint.mjs'
 import { snakeEstimate, snakeGuide } from './snake-plan.mjs'
@@ -1336,7 +1337,7 @@ function savedMedallions(items) {
       ? 'No help in Rush'
       : plan.reroll
         ? 'Wait for the new cards'
-        : 'No further bonus upgrade',
+        : savedUpgrade(state, plan),
     lock: plan.reroll
       ? 'Wait for the new cards'
       : state.rush

@@ -5,7 +5,7 @@ import { medallionRooms } from './rooms.mjs'
 import { blank, encodeLayout } from './target.mjs'
 import { initial, medallions, planTurn } from './state.mjs'
 import { advise } from './visits.mjs'
-import { discards, wishes } from './wishes.mjs'
+import { discards, savedUpgrade, wishes } from './wishes.mjs'
 
 const at = (cell) => 'ABCDEFGHI'.indexOf(cell[0]) + 9 * (Number(cell[1]) - 1)
 function temple(layout) {
@@ -131,6 +131,20 @@ test('Quipolatl is on the list only while a room can take it, and the reason nam
   }
   for (const mode of Object.keys(modes))
     assert.ok(!names(look(mode, 'E8:path D8:smithy:4 A1:architect').list).includes('upgrade'), mode)
+})
+
+test('a Quipolatl that only side rooms could use is saved for the layout', () => {
+  const reason = (mode, rooms) => {
+    const state = { ...initial(), ...modes[mode], phase: 'review', board: temple(rooms), inventory: ['upgrade'] }
+    const plan = planTurn(state)
+    assert.deepEqual(plan.spend, [], mode)
+    return savedUpgrade(state, plan)
+  }
+  const side = 'E7-E8:path F9:smithy:4 E6:garrison A1:architect'
+  assert.equal(reason('full', side), 'Save for your Snake')
+  assert.equal(reason('custom', side), 'Save for your layout')
+  for (const mode of ['full', 'custom', 'loose', 'smithies'])
+    assert.equal(reason(mode, 'E8:path D8:smithy:4 A1:architect'), 'No further bonus upgrade', mode)
 })
 
 test('a room is never sent to a tile that is still taken', () => {
