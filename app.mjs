@@ -341,6 +341,34 @@ function boardAction() {
   return locked() ? button('edit', icon('edit') + ' Edit', 'small') : tool('reset', 'reset', 'Start over')
 }
 const waits = (c) => state.rush && waitsForAtziri(c)
+const savedItems = (left, actions) => {
+  const spoken = new Set([...actions, ...advice.discards].map(({ n }) => n))
+  return left.filter(({ n }) => !spoken.has(n)).map(({ item }) => item)
+}
+// Beside the map in This turn: what stays in your hand and bag once the turn is played. The same cards and
+// medallions as under Turn details, to check against the game before you open the temple.
+function leftovers() {
+  const shown =
+    plan &&
+    advice &&
+    state.phase === 'review' &&
+    view === 'plan' &&
+    !state.encounter &&
+    !state.run &&
+    !plan.reroll &&
+    !needsLayout()
+  if (!shown) return ['', '']
+  const chip = (title, art) => `<span role="img" title="${title}" aria-label="${title}">${art}</span>`
+  const cards = plan.skipped.map((i) => state.hand[i]).map((card) => chip(name(card), glyph(card.id, card.mask)))
+  if (!plan.sacrifice && (state.sacrifice || holdsCard(state, plan.board)))
+    cards.push(chip('Sacrifice Room card', glyph('sacrificial')))
+  const medals = savedItems(medallionUse(state, plan).left, roomMedallions(state, plan)).map((item) =>
+    chip(titleOf(item), item.startsWith('add:') ? glyph(item.slice(4)) : medal(item)),
+  )
+  const box = (label, chips) =>
+    `<small>${label}${chips.length ? ' · ' + chips.length : ''}</small>${chips.length ? `<div>${chips.join('')}</div>` : '<em>none</em>'}`
+  return [box('Unused cards', cards), box('Saved medallions', medals)]
+}
 function renderBoard() {
   const b = preview(),
     active = reachable(b)
@@ -449,6 +477,9 @@ function renderBoard() {
     $('.mapfoot'),
     `${button('zoom', icon(enlarged ? 'minus' : 'plus') + (enlarged ? 'Fit board' : 'Zoom in'), 'small', `aria-pressed="${enlarged}"`)}${gaps.length ? button('gaps', icon('info') + gaps.length + ' disconnected', 'warning small') : `<span>${count(b)} / 81 tiles</span>`}${button('stats', icon('stats') + ' Modifiers', 'small')}`,
   )
+  const [unused, saved] = leftovers()
+  update($('.leftover.cards'), unused)
+  update($('.leftover.medals'), saved)
   renderSummary(b, active)
   if (cells === previousCells) return
   if (!previousCells.length) {
@@ -1702,8 +1733,7 @@ function review() {
   const looking = wishList()
   const actions = roomMedallions(state, plan)
   const medals = waystoneRow(added) + roomActions(actions) + discardRows('spare')
-  const spoken = new Set([...actions, ...advice.discards].map(({ n }) => n))
-  const saved = left.filter(({ n }) => !spoken.has(n)).map(({ item }) => item)
+  const saved = savedItems(left, actions)
   const boss = !!plan.route || (plan.board.some((c) => c?.id === 'access') && bossRoute(plan.board).ready)
   const architect = !boss && !reroll && architectAdvice(plan.board)
   const strategic =
@@ -1760,6 +1790,8 @@ const frame = (board, summary) => `<div class="board-column"><section class="map
         <div class="chamber" role="img" aria-label="Atziri’s Chamber" title="Atziri’s Chamber">${glyph('atziri')}</div>
         <div class="foyer"><span>Entrance</span></div>
       </div>
+      <div class="leftover cards"></div>
+      <div class="leftover medals"></div>
     </div></div>
     <div class="mapfoot"></div>
   </section><section class="panel summary" aria-label="${summary}"></section></div><section class="panel controls"></section>`
