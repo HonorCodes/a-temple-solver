@@ -5,7 +5,7 @@ import { offered, restricted, rooms } from './rooms.mjs'
 import { doorsNeed } from './rush.mjs'
 import { beginRun, initial, planTurn, runLayout, skipFight } from './state.mjs'
 import { blank, encodeLayout } from './target.mjs'
-import { advise, clearAdvice, clearsEverything, finishTurn, lootRooms } from './visits.mjs'
+import { advise, clearAdvice, clearsEverything, everDrops, finishTurn, lootRooms, roomDrops } from './visits.mjs'
 
 const tooHard = { waystones: { active: 0, limit: 0, remaining: 10 } }
 function roomsToRun(...turn) {
@@ -520,4 +520,18 @@ test('a vault can wait behind Royal Access instead of forcing a Lab crossing', (
   const plan = advise({ ...initial(), rush: true, board }, { board, spend: [] })
   assert.deepEqual(plan.behind, [at('C8')])
   assert.doesNotMatch(cleared(plan), /D9/)
+})
+
+test('the map and the room panel know which medallions a room can drop at its tier', () => {
+  const state = { atlasReady: true }
+  assert.deepEqual(roomDrops(state, tile('smithy')), ['upgrade', 'add'])
+  assert.deepEqual(roomDrops(state, tile('commander', 3)), ['add', 'waystone'])
+  assert.deepEqual(roomDrops({}, tile('commander', 3)), ['add'], 'Zantipi needs The Lost Architect')
+  assert.deepEqual(roomDrops(state, tile('alchemy', 3)), [], 'the solver never sends you into a tier III Lab')
+  assert.ok(everDrops(tile('alchemy', 3)))
+  assert.deepEqual(roomDrops(state, undefined), [])
+  for (const id of ['garrison', 'armoury', 'generator', 'synth', 'corruption', 'vault', 'path']) {
+    assert.deepEqual(roomDrops(state, tile(id)), [], id)
+    assert.ok(!everDrops(tile(id)), id)
+  }
 })
