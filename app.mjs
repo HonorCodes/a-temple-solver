@@ -5,7 +5,7 @@ import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
 import { hint, refreshHint } from './hints.mjs'
 import { icon, glyph, medal, roman, tileArt } from './icons.mjs'
 import { encodeLayout, isMatch, layoutGuide, layoutOf, layoutStatus, layoutTurns, roomsIn } from './target.mjs'
-import { advise, clearAdvice, finishTurn, lootRooms } from './visits.mjs'
+import { advise, clearAdvice, everDrops, finishTurn, lootRooms, roomDrops } from './visits.mjs'
 import { adj, clearRebuilt, matchExits, rebuild } from './connections.mjs'
 import { vaultLimit } from './blueprint.mjs'
 import { snakeEstimate, snakeGuide } from './snake-plan.mjs'
@@ -275,6 +275,13 @@ function preview() {
   if (view === 'after') return projection.board
   return view === 'goal' && goal ? goal.board : plan.board
 }
+function dropLine(c) {
+  const names = roomDrops(state, c).map((kind) => medallions[kind][0])
+  if (!names.length)
+    return everDrops(c) || c.id === 'architect' || restricted.includes(c.id) ? '' : '<p>Drops no medallions.</p>'
+  const last = names.pop()
+  return `<p class="dropLine"><i class="drops" aria-hidden="true"></i>Can drop ${names.length ? names.join(', ') + ' and ' : ''}${last}.</p>`
+}
 function upgradePending(i) {
   return (
     state.phase === 'review' &&
@@ -395,6 +402,7 @@ function renderBoard() {
             c?.locked ? 'protected' : '',
             waits(c) && !active.has(i) ? 'along' : '',
           ].join(' ')
+          const drops = roomDrops(state, c).length > 0
           const title =
             (order >= 0 ? 'Step ' + (order + 1) + ' · ' : '') +
             (upgrade ? 'Upgrade ' + upgradeTiers(c) + ' · ' : '') +
@@ -411,10 +419,15 @@ function renderBoard() {
             coord(i) +
             (cut ? '' : ' · ' + (c ? name(c) : next ? rooms[next].name + ' in your layout' : 'Empty')) +
             (c?.locked ? ' · Protected' : '') +
+            (drops ? ' · Can drop medallions' : '') +
             (gaps.includes(i) ? ' · Disconnected' : '') +
             (restricted.includes(c?.id) && !active.has(i) ? (waits(c) ? ' · Saved for Atziri' : ' · Saved for later') : '')
           const badge = c?.locked ? icon('lock') : waits(c) && !active.has(i) ? icon('saved') : ''
-          const inner = c ? tileArt(b, i) + badge : next ? glyph(next) : ''
+          const inner = c
+            ? tileArt(b, i) + badge + (drops ? '<i class="drops" aria-hidden="true"></i>' : '')
+            : next
+              ? glyph(next)
+              : ''
           return button(
             'cell:' + i,
             inner +
@@ -2090,7 +2103,7 @@ function inspect(i) {
     .join('')
   dialog(
     coord(i) + ' · ' + name(c),
-    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${takeAlong(i)}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${refusal}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole(state) && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
+    `<div class="room-info">${glyph(c.id, c.mask)}<p>${r.description}</p></div>${reason}${bonus}${status ? '<p>' + status + '</p>' : ''}${c.locked ? '<p>Protected for the next destabilisation.</p>' : ''}${dropLine(c)}${upgradePending(i) ? '<p>Use Quipolatl · ' + upgradeTiers(c) + '</p>' + spentUpgrade(i) : c.upgraded ? '<p>Upgraded with Quipolatl.</p>' : ''}${takeAlong(i)}${device(c) ? '<p class="warning">Using the ' + device(c) + ' can cost you this room.</p>' : ''}${refusal}${!locked() ? editControls(c) : state.phase === 'plan' && !state.encounter && canUseConsole(state) && c.id === 'architect' ? button('trigger:console', reachable(state.board).has(i) ? 'Architect defeated' : 'Connect the Architect first', 'primary', reachable(state.board).has(i) ? '' : 'disabled') : ''}`,
   )
 }
 function takeAlong(i) {

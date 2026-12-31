@@ -152,13 +152,16 @@ function bossToFight(state, board) {
 const findsZantipi = ({ atlasReady, waystones, inventory = [] }) =>
   atlasReady || waystones?.active > 0 || inventory.includes('waystone')
 
+export const everDrops = (c) => Object.hasOwn(drops, c?.id)
+// The medallions a room can drop at its tier. An Alchemy Lab whose doors can lock counts for nothing: the solver avoids it.
+export const roomDrops = (state, c) =>
+  !c || sealedLab(c) ? [] : dropsOf(c).filter((kind) => kind !== 'waystone' || findsZantipi(state))
+
 function dropSources(state, board) {
   const active = reachable(board)
   const dead = vulnerableSpies(board, active, atlasRules(state).cap)
-  const zantipi = findsZantipi(state)
   function kinds(i) {
-    if (sealedLab(board[i]) || dead.includes(i)) return []
-    return dropsOf(board[i]).filter((kind) => kind !== 'waystone' || zantipi)
+    return dead.includes(i) ? [] : roomDrops(state, board[i])
   }
   return new Map([...active].map((i) => [i, kinds(i)]))
 }

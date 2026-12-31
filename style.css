@@ -650,6 +650,35 @@ dialog {
   border-radius: 3px;
   z-index: 2;
 }
+/* A small gold medallion on rooms that can drop one. The board is turned 45 degrees, so a square in the
+   cell's first corner shows as a diamond at its top. */
+.drops {
+  display: inline-block;
+  width: 11px;
+  aspect-ratio: 1;
+  background: linear-gradient(135deg, #fff1b8, #f0b93a 55%, #b9791c);
+  border: 1px solid #2a1c08;
+  box-shadow:
+    inset 0 0 0 1px #fff6d0b0,
+    0 0 4px #000c;
+}
+.cell .drops {
+  position: absolute;
+  top: 4%;
+  left: 4%;
+  width: 23%;
+  z-index: 2;
+  pointer-events: none;
+}
+/* A step number takes the top corner, so the mark moves to the left one. */
+.cell:has(b) .drops {
+  top: auto;
+  bottom: 4%;
+}
+.dropLine .drops {
+  margin: 0 9px 0 3px;
+  transform: rotate(45deg);
+}
 .cell:focus-visible {
   outline-offset: -2px;
   outline-color: #fff;
