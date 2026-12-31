@@ -469,3 +469,22 @@ test('every list can be walked, stays short and never leads into trouble', () =>
   }
   assert.ok(bosses > 20 && lists > 300 && whole > 20, `${bosses} ${lists} ${whole}`)
 })
+
+test('Full Temple skips rewards cut off by a high-tier Lab and uses a bypass when available', () => {
+  for (const t of [2, 3, 4]) {
+    const road = 'E8:alchemy:' + t + ' E7:thaumaturge E6:reward'
+    assert.equal(cleared(run(road)), t === 2 ? 'E8 E7 E6' : '')
+    if (t > 2) {
+      const bypass = cleared(run(road + ' D6-D9:path'))
+      assert.match(bypass, /E6/)
+      assert.doesNotMatch(bypass, /E8/)
+    }
+  }
+})
+
+test('a sealed Alchemy Lab cannot pay for a full clear with the rooms behind it', () => {
+  const board = temple(compact + ' E8:alchemy:3')
+  const state = { ...initial(), atlasReady: true }
+  assert.equal(clearAdvice(state, board).clear, false)
+  assert.equal(clearAdvice(state, board.with(at('E8'), tile('alchemy', 2))).clear, true)
+})

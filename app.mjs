@@ -52,6 +52,7 @@ import {
   reachable,
   disconnected,
   royalAtRisk,
+  sealedLab,
   atziriDoor,
   chestRarity,
   displayedTotals,
@@ -1498,13 +1499,19 @@ const behindAccess = (board, { behind }) =>
 
 function visitRooms(board, short) {
   const { loot, beyond } = lootRooms(state, board)
+  const labs = [...reachable(board)].filter((i) => sealedLab(board[i]))
+  const crossing = labs.filter((i) => short?.rooms.some((room) => room.i === i))
+  const warning = crossing.length
+    ? 'The doors can lock on this route. Using the Soul Core Infuser can turn the Lab into a Path.'
+    : 'Skip the Lab. Its doors can lock, and using the Soul Core Infuser can turn it into a Path.'
   const full = !short && !state.run?.atziri && !state.run?.architectDefeated && clearingFor(board)
   const detail = loot.some((i) => board[i].id === 'smithy')
     ? 'Take Vaal Infusers from forges to sell. Kill tier IV Smithy bosses for extras. Loot vaults before a temple boss.'
     : 'Loot these before the boss. Connected reward rooms usually disappear when you leave, even unopened.'
   return (
+    (labs.length ? `<p class="skip"><strong>Alchemy Lab · ${(crossing.length ? crossing : labs).map(coord).join(' · ')}</strong><br>${warning}</p>` : '') +
     (full?.clear
-      ? `<p class="skip"><strong>Clear every room</strong><br>${full.reason}</p>`
+      ? `<p class="skip"><strong>${labs.length ? 'Clear what you can reach without the Lab' : 'Clear every room'}</strong><br>${full.reason}</p>`
       : '') +
     (short ? shortRun(board, short) + behindAccess(board, short) : lootRow(board, loot, 'Loot this run', detail)) +
     lootRow(
@@ -1521,7 +1528,7 @@ function preserve(board, spare = []) {
   const groups = new Map()
   for (const i of active) {
     const name = device(board[i])
-    if (!name || board[i].locked || spare.some((m) => m.i === i)) continue
+    if (!name || sealedLab(board[i]) || board[i].locked || spare.some((m) => m.i === i)) continue
     if (!groups.has(name)) groups.set(name, [])
     groups.get(name).push(coord(i))
   }
@@ -1536,9 +1543,7 @@ function preserve(board, spare = []) {
             )
           : hint(
               'Don’t use the ' + name,
-              name === 'Soul Core Infuser'
-                ? 'The guardian fight can cost you the Lab. Clear the room, but leave the device alone.'
-                : 'Clear the room, but leave the device alone. Using it costs you the room. Random losses still apply.',
+              'Clear the room, but leave the device alone. Using it costs you the room. Random losses still apply.',
             )
       return `<div>${action}<strong>${coords.join(' · ')}</strong></div>`
     })
@@ -2373,7 +2378,7 @@ function showGuide() {
  <p><strong>Estimated turns.</strong> The range covers the chain to the Architect. It excludes side rooms. Check <strong>Current</strong> before placing your cards and <strong>This turn</strong> for the estimate after those placements.</p>
  <p><strong>Existing chain.</strong> Keep it. The solver finds the longest chain on your board and goes on from there.</p>
  <p><strong>Lost a room in the middle?</strong> The game usually leaves a Path there. With the right cards, the solver builds a second way around it. The old Path is loose then and goes with one of the next runs. If the game highlights that Path, you can clear it with a red <strong>Sacrifice Room</strong> card.</p>
- <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Leave the Soul Core Infuser alone in an Alchemy Lab that belongs to your Snake.</p>
+ <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Keep Alchemy Labs on the chain at tier II or lower. At tier III or IV the doors can lock, and using the Soul Core Infuser can turn the Lab into a Path.</p>
  </details>
  <details class="medGuide"><summary>Follow your own layout</summary>
  <p>Select <strong>Build a Layout</strong> at the top. Pick a room and tap a green tile. Only legal tiles light up. Copy the code to keep it or share it.</p>
@@ -2405,7 +2410,7 @@ function showGuide() {
  <p>Six crystals open one run. Bank up to 60 for ten runs. Farm higher tiers once you can clear them quickly.</p>
  <h3>3. Build for loot</h3>
  <p>Match rooms, tiers, the Architect and Path exits from E9. Lock the layout. Enter every card and only the medallions you have. Place the cards in order, then select <strong>Done in game</strong>. Unused cards expire.</p>
- <p>Follow <strong>Worth running</strong> for a short run. The solver weighs loot bonuses and medallion chances against walking time and recent growth. When the extra stops look worthwhile, it suggests <strong>Clear every room</strong>. Your next cards come either way.</p>
+ <p>Follow <strong>Worth running</strong> for a short run. The solver weighs loot bonuses and medallion chances against walking time and recent growth. When the extra stops look worthwhile, it suggests <strong>${labs.length ? 'Clear what you can reach without the Lab' : 'Clear every room'}</strong>. Your next cards come either way.</p>
  <h3>4. Keep the valuable rooms</h3>
  <p>After the Architect fight, paste a screenshot of his console with a card selected, or enter the rewards and lit tiles yourself. Royal Access requires level 75+ and a temple without that chamber. Enable Secrets of the Ancients for biome cards.</p>
  <p>Leave spare tiles empty. Tap an optional reward to add it. Take the Ancient Reliquary Vault only if you want the unique on its card.</p>

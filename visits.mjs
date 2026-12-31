@@ -7,6 +7,7 @@ import {
   pace,
   reachable,
   royalAtRisk,
+  sealedLab,
   totals,
   vulnerableSpies,
 } from './engine.mjs'
@@ -40,16 +41,17 @@ const drops = {
 const rarely = new Set(['alchemy', 'thaumaturge'])
 const isRoom = (c) => c.id !== 'path'
 const isDoor = (c) => lockedDoors.includes(c.id)
-const isTrap = (c) => c.id === 'alchemy' && c.t >= 3
+const safeFloor = (board) => board.map((c) => (sealedLab(c) ? null : c))
 const dropsOf = (c) => drops[c.id]?.[Number(c.t >= 3)] ?? []
 const chance = (c) => (c.t >= 3 ? 1 : 0.5) * (rarely.has(c.id) ? 0.5 : 1)
 const beforeArchitect = (board) => reachable(board.map((c) => (c?.id === 'architect' ? null : c)))
 
 export function lootRooms(state, board) {
-  const active = reachable(board)
+  const floor = state.rush ? board : safeFloor(board)
+  const active = reachable(floor)
   const rewards = exposedRewards(board, active).filter((i) => !isDoor(board[i]) && !biomes.includes(board[i].id))
   const forges = [...active].filter((i) => !state.rush && board[i].id === 'smithy' && board[i].t >= 3)
-  const inFront = beforeArchitect(board)
+  const inFront = beforeArchitect(floor)
   const all = [...rewards, ...forges]
   return { loot: all.filter((i) => inFront.has(i)), beyond: all.filter((i) => !inFront.has(i)) }
 }
@@ -82,7 +84,7 @@ function bestRooms(board, worth, begin) {
     if (value > best.value) best = { value, walked }
     const left = mostRooms - roomsIn(board, walked).length
     if (left <= 0) return
-    for (const { i, way, cost } of waysFrom(board, walked, (c) => isDoor(c) || isTrap(c))) {
+    for (const { i, way, cost } of waysFrom(board, walked, (c) => isDoor(c) || sealedLab(c))) {
       const fresh = roomsIn(board, way)
       if (!worth(i) || fresh.length > left) continue
       const next = new Set([...walked, ...way])
@@ -101,9 +103,10 @@ function openDoor(board, worth, begin) {
   const need = doorRooms(board)
   const rank = ({ i, cost }) => worth(i) - cost
   for (let left = need - roomsIn(board, walked).length; left > 0; left = need - roomsIn(board, walked).length) {
-    const [next] = waysFrom(board, walked, isDoor)
+    const choices = waysFrom(board, walked, isDoor)
       .filter(({ i, way }) => isRoom(board[i]) && roomsIn(board, way).length <= left)
-      .sort((a, b) => isTrap(board[a.i]) - isTrap(board[b.i]) || rank(b) - rank(a))
+      .sort((a, b) => sealedLab(board[a.i]) - sealedLab(board[b.i]) || rank(b) - rank(a))
+    const next = choices.find(({ way }) => !way.some((i) => sealedLab(board[i]))) ?? choices[0]
     if (!next) break
     walked = new Set([...walked, ...next.way])
   }
@@ -111,7 +114,7 @@ function openDoor(board, worth, begin) {
 }
 
 function withLoot(board, loot, begin, boss) {
-  const barriers = [(c) => isDoor(c) || isTrap(c), isDoor]
+  const barriers = [(c) => isDoor(c) || sealedLab(c), isDoor]
   if (!boss) barriers.push((c) => c.id === 'architect')
   return loot.reduce((walked, i) => {
     if (walked.has(i)) return walked
@@ -152,7 +155,7 @@ function dropSources(state, board) {
   const dead = vulnerableSpies(board, active, atlasRules(state).cap)
   const zantipi = findsZantipi(state)
   function kinds(i) {
-    if (isTrap(board[i]) || dead.includes(i)) return []
+    if (sealedLab(board[i]) || dead.includes(i)) return []
     return dropsOf(board[i]).filter((kind) => kind !== 'waystone' || zantipi)
   }
   return new Map([...active].map((i) => [i, kinds(i)]))
@@ -165,7 +168,7 @@ export function clearAdvice(state, board, slots = bagSize - (state.inventory?.le
   if (royalAtRisk(board) || (beginRun(board, state).step === 'atziri' && doorsNeed(board)))
     return { clear: false, reason: 'Protect Royal Access before opening the temple.' }
 
-  const routes = waysFrom(board, new Set([entrance]), isDoor)
+  const routes = waysFrom(safeFloor(board), new Set([entrance]), isDoor)
   const visits = routes.filter(({ i }) => isRoom(board[i]))
   if (!visits.length) return { clear: false, reason: 'Connect rooms to the entrance first.' }
   const active = new Set([entrance, ...routes.map(({ i }) => i)])
@@ -213,7 +216,8 @@ function pickRooms(state, board, sources, value) {
   }
   const { loot } = lootRooms(state, board)
   const target = boss === 'architect' ? board.map((c) => (c?.id === 'access' ? null : c)) : board
-  const route = new Set(boss ? bossRoute(target).tiles : [entrance])
+  const detour = boss && target.some(sealedLab) && bossRoute(safeFloor(target))
+  const route = new Set(boss ? (detour?.ready ? detour : bossRoute(target)).tiles : [entrance])
   const road = reachable(board.map((c, i) => (c && route.has(i) && !isDoor(c) ? c : null)))
   const visited = withLoot(board, loot, road, boss)
   const best = state.rush ? visited : bestRooms(board, worth, visited)
@@ -246,7 +250,7 @@ function visitReason(board, i, { boss, loot, drops }, kinds, value) {
       .map((kind) => medallions[kind][0])
     return 'Can drop ' + [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' or ') + '.'
   }
-  const why = isTrap(board[i]) ? 'Running it can cost you the Lab.' : boss ? 'It counts for the door.' : 'It’s on the way.'
+  const why = sealedLab(board[i]) ? 'Running it can cost you the Lab.' : boss ? 'It counts for the door.' : 'It’s on the way.'
   return rooms[board[i].id].name + '. ' + why
 }
 
@@ -257,7 +261,7 @@ export function advise(state, plan, board = plan.board) {
   const anything = Object.keys(medallions).filter((kind) => kind !== 'waystone' || findsZantipi(state))
   const expect = (run) => {
     const boss = run ? run.boss : bossToFight(state, board)
-    const tiles = run?.tiles ?? (boss ? sources.keys() : beforeArchitect(board))
+    const tiles = run?.tiles ?? (boss ? sources.keys() : beforeArchitect(state.rush ? board : safeFloor(board)))
     return expectedDrops(board, sources, tiles, boss ? anything : [])
   }
   const drops = expect(null)

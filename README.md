@@ -212,7 +212,7 @@ The Snake is one long chain of rooms. It starts beside the entrance, follows the
 3. When the solver pairs a Spymaster with a Garrison, play both this turn.
 4. **Lost a room in the middle?** The game usually leaves a Path there. With the right cards, the solver builds a second way around it, like in the picture at the top. The old Path is loose then and goes with one of the next runs. You can only [sacrifice it](#use-the-sacrifice-room-card) if the game lights it up.
 5. If your Snake can’t reach the Architect early on, the solver asks you to move him. Later it leaves him alone, because every kill costs you more rooms.
-6. Use Uromoti when the solver asks for it. Leave the Soul Core Infuser alone in an Alchemy Lab that belongs to your Snake.
+6. Use Uromoti when the solver asks for it. Keep Alchemy Labs on the Snake at tier II or lower. At tier III or IV the doors can lock. Go around the Lab if possible. Using the Soul Core Infuser can turn the Lab into a Path.
 
 **Why not pack the lanes side by side?** We tried that too, and it earns about the same. Every run takes about a tenth of your tiles and brings about six new cards, so a temple levels off at around 50 tiles however the lanes run.
 

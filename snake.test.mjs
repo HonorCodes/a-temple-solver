@@ -848,3 +848,25 @@ test('over thirty runs the Snake grows, takes no illegal step and keeps its room
   }
   assert.ok(length >= 10, length + ' rooms on average')
 })
+
+test('Full Temple keeps the H9 Alchemy Lab open instead of spending Quipolatl on it', () => {
+  for (const snake of [true, false]) {
+    const board = temple('F9:sacrifice G9:thaumaturge H9:alchemy I9:armoury E1:architect')
+    for (const cell of ['F9', 'G9', 'I9']) board[at(cell)].upgraded = true
+    for (const t of [2, 3]) {
+      board[at('H9')] = { ...tile('alchemy', t), upgraded: false }
+      const plan = planTurn({ ...state, snake, board, hand: [], inventory: ['upgrade'] })
+      assert.equal(plan.board[at('H9')].t, t)
+      assert.deepEqual(plan.spend, [])
+    }
+  }
+})
+
+test('the Snake avoids a second Thaumaturge that would shut a Lab on the chain', () => {
+  const board = temple('F9:path G9:thaumaturge H9:alchemy I9:armoury E1:architect F8:path I8:alchemy H8:thaumaturge')
+  const i = at('I8')
+  assert.equal(board[i].t, 2)
+  assert.equal(place(board, at('I7'), tile('thaumaturge'))[i].t, 3)
+  const plan = planTurn({ ...state, board, hand: hand('thaumaturge'), inventory: ['upgrade'] })
+  assert.equal(plan.board[i].t, 2)
+})

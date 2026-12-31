@@ -780,6 +780,7 @@ function moves(state, cards, limit, farm) {
     choices.sort((a, b) => b.rank - a.rank)
     for (const { i, degree, end, onward, join, bridge, bends, upgrades } of choices.slice(0, limit)) {
       const next = place(b, i, card, rules.cap)
+      if (farm && !rules.smithies && sealsLab(b, next, i)) continue
       const access = reachable(next)
       if ((route || state.remaining.length === 1) && royalAtRisk(next, access)) continue
       if (!access.has(i) || access.size <= active.size || [...active].some((j) => !access.has(j))) continue
@@ -969,6 +970,12 @@ export function raiseRoom(board, i, cap) {
   return upgradeOrder(board[i]) < 2 ? adjustTiers(board, next, cap) : next
 }
 
+export const sealedLab = (c) => c?.id === 'alchemy' && c.t >= 3
+
+export function sealsLab(before, board, i) {
+  return [i, ...adj[i]].some((j) => sealedLab(board[j]) && !sealedLab(before[j]))
+}
+
 function upgradeTarget(board, active, rules, spies) {
   const { cap } = rules
   const farmingValue = (layout) => farmValue(layout, active, rules)
@@ -977,6 +984,7 @@ function upgradeTarget(board, active, rules, spies) {
   for (const i of active) {
     const c = board[i]
     if (c.upgraded || c.locked || spies.includes(i) || c.t >= Math.min(cap, rooms[c.id].max)) continue
+    if (c.id === 'alchemy' && c.t >= 2 && (rules.snake || linked(board, i).length > 1)) continue
     if (rules.smithies && c.id === 'smithy' && c.t < 2) continue
     if (rules.layout && !isMatch(rules.layout[i], c)) continue
     const next = raiseRoom(board, i, cap)
@@ -1127,6 +1135,7 @@ function shelterForges(state, cards, rules) {
       for (const [i, near] of options(best.b, best.active)) {
         if (!isWanted(best.b, i, cards[n], near, best.active, rules)) continue
         const b = place(best.b, i, cards[n], rules.cap)
+        if (!rules.smithies && sealsLab(best.b, b, i)) continue
         const active = reachable(b)
         if (active.has(boss) !== best.active.has(boss) || royalAtRisk(b, active)) continue
         if (!active.has(i) || [...best.active].some((j) => !active.has(j) || b[j].id !== best.b[j].id)) continue
